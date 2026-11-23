@@ -170,7 +170,7 @@ struct PreviewSheet: View {
         }
         .overlay(alignment: .top) { header }
         .overlay(alignment: .bottom) { controls }
-        .frame(minWidth: 980, idealWidth: 1240, minHeight: 680, idealHeight: 880)
+        .frame(minWidth: 760, idealWidth: 1240, minHeight: 520, idealHeight: 880)
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(.leftArrow) { step(-1) }

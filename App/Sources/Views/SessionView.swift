@@ -54,6 +54,7 @@ struct SessionView: View {
                 .overlay(alignment: .bottom) {
                     if let progress {
                         ProgressHUD(sessionID: sessionID, session: session, progress: progress)
+                            .padding(.horizontal, 20)
                             .padding(.bottom, 22)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
@@ -367,12 +368,13 @@ private struct ProgressHUD: View {
                         .lineLimit(1)
                 }
             }
-            .frame(width: 340)
+            .frame(minWidth: 180, idealWidth: 340, maxWidth: 360)
 
             if progress.isRunning {
                 Button("Cancelar") { model.cancelImport(sessionID) }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
+                    .fixedSize()
             } else {
                 Button("Fechar", systemImage: "xmark") { model.dismissJob(sessionID) }
                     .labelStyle(.iconOnly)

@@ -24,7 +24,7 @@ struct SymbolTile: View {
 /// Tamanho das miniaturas da grade (⌘+ / ⌘− / pinça no trackpad).
 enum ThumbnailZoom {
     static let key = "thumbnailSize"
-    static let defaultSize: Double = 210
+    static let defaultSize: Double = 180
     static let range: ClosedRange<Double> = 120...420
 
     static func clamp(_ value: Double) -> Double {
