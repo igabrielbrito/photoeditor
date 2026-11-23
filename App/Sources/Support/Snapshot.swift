@@ -24,6 +24,10 @@ enum Snapshot {
             return
         }
         main.makeKeyAndOrderFront(nil)
+        if let screen = main.screen ?? NSScreen.main {
+            main.setFrame(screen.visibleFrame, display: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        }
 
         // Captura do sistema (com os materiais de vidro como aparecem na tela).
         let system = url.deletingPathExtension().appendingPathExtension("screen.png")

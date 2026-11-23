@@ -84,6 +84,16 @@ struct MenuBarLabel: View {
     var body: some View {
         let running = model.jobs.values.contains(where: \.isRunning)
         Image(systemName: running ? "camera.aperture" : "camera")
+            .task {
+                // Garante a janela principal ao abrir o app (o ícone do menu
+                // está sempre ativo, então é daqui que dá para abri-la).
+                try? await Task.sleep(for: .milliseconds(400))
+                let hasMainWindow = NSApp.windows.contains { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }
+                if !hasMainWindow {
+                    openWindow(id: "main")
+                    NSApp.activate()
+                }
+            }
             .onChange(of: model.cardInsertions) {
                 guard model.preferences.showWindowOnCard else { return }
                 openWindow(id: "main")

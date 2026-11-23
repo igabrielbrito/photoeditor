@@ -144,7 +144,7 @@ jobs:
           shoot "home-dark" --screen home -AppleInterfaceStyle Dark
           shoot "session-dark" --screen session -AppleInterfaceStyle Dark
           # Ícone como o Finder mostra
-          swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$APP" shots/icon.png || true
+          swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$PWD/$APP" "$PWD/shots/icon.png" || true
           ls -la shots
 
       - name: Publicar capturas na branch ${{ matrix.shots }}
