@@ -209,6 +209,12 @@ public struct EditingSettings: Equatable, Codable, Sendable {
     public var whiteBalanceStrength: Double
     /// Versão de processo usada quando o preset não informa uma.
     public var fallbackProcessVersion: String
+    /// Como prever preset e ajustes a partir dos exemplos.
+    public var method: PredictionMethod
+    /// Pesos da comparação entre fotos (ajustados pela calibração automática).
+    public var neighborWeights: NeighborWeights
+    /// Marca com palavra-chave as fotos em que você provavelmente usaria Denoise.
+    public var suggestDenoise: Bool
 
     public init(
         enabled: Bool = true,
@@ -221,7 +227,10 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         maxExposureShift: Double = 1.0,
         harmonizeWhiteBalance: Bool = false,
         whiteBalanceStrength: Double = 0.5,
-        fallbackProcessVersion: String = "15.4"
+        fallbackProcessVersion: String = "15.4",
+        method: PredictionMethod = .automatic,
+        neighborWeights: NeighborWeights = NeighborWeights(),
+        suggestDenoise: Bool = true
     ) {
         self.enabled = enabled
         self.defaultPresetID = defaultPresetID
@@ -234,11 +243,15 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         self.harmonizeWhiteBalance = harmonizeWhiteBalance
         self.whiteBalanceStrength = whiteBalanceStrength
         self.fallbackProcessVersion = fallbackProcessVersion
+        self.method = method
+        self.neighborWeights = neighborWeights
+        self.suggestDenoise = suggestDenoise
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, defaultPresetID, learnFromExamples, minimumExamples, neighbors, harmonizeExposure
         case exposureStrength, maxExposureShift, harmonizeWhiteBalance, whiteBalanceStrength, fallbackProcessVersion
+        case method, neighborWeights, suggestDenoise
     }
 
     public init(from decoder: Decoder) throws {
@@ -255,6 +268,51 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         harmonizeWhiteBalance = try c.decodeIfPresent(Bool.self, forKey: .harmonizeWhiteBalance) ?? d.harmonizeWhiteBalance
         whiteBalanceStrength = try c.decodeIfPresent(Double.self, forKey: .whiteBalanceStrength) ?? d.whiteBalanceStrength
         fallbackProcessVersion = try c.decodeIfPresent(String.self, forKey: .fallbackProcessVersion) ?? d.fallbackProcessVersion
+        method = (try? c.decodeIfPresent(PredictionMethod.self, forKey: .method)) ?? d.method
+        neighborWeights = (try? c.decodeIfPresent(NeighborWeights.self, forKey: .neighborWeights)) ?? d.neighborWeights
+        suggestDenoise = try c.decodeIfPresent(Bool.self, forKey: .suggestDenoise) ?? d.suggestDenoise
+    }
+}
+
+/// Como a pré-edição usa as fotos de exemplo.
+public enum PredictionMethod: String, Codable, CaseIterable, Sendable {
+    /// Usa o método que acertou mais na última avaliação com os seus dados.
+    case automatic
+    /// Fotos mais parecidas (vizinhos mais próximos).
+    case neighbors
+    /// Modelo treinado no Mac com os seus exemplos.
+    case model
+    /// Média dos dois.
+    case combined
+}
+
+/// Pesos da distância entre duas fotos na comparação por semelhança.
+public struct NeighborWeights: Equatable, Codable, Sendable {
+    /// Quantas fotos parecidas consultar.
+    public var neighbors: Int
+    /// Peso da diferença de ISO (por stop).
+    public var iso: Double
+    /// Peso da diferença de brilho médio.
+    public var luma: Double
+    /// Peso da diferença de temperatura de cor da câmera (por mired).
+    public var whiteBalance: Double
+
+    public init(neighbors: Int = 7, iso: Double = 0.08, luma: Double = 1.2, whiteBalance: Double = 1.0 / 150) {
+        self.neighbors = neighbors
+        self.iso = iso
+        self.luma = luma
+        self.whiteBalance = whiteBalance
+    }
+
+    enum CodingKeys: String, CodingKey { case neighbors, iso, luma, whiteBalance }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = NeighborWeights()
+        neighbors = try c.decodeIfPresent(Int.self, forKey: .neighbors) ?? d.neighbors
+        iso = try c.decodeIfPresent(Double.self, forKey: .iso) ?? d.iso
+        luma = try c.decodeIfPresent(Double.self, forKey: .luma) ?? d.luma
+        whiteBalance = try c.decodeIfPresent(Double.self, forKey: .whiteBalance) ?? d.whiteBalance
     }
 }
 

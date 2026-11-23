@@ -152,6 +152,42 @@ public final class ProfileStore {
         try encoder.encode(examples).write(to: folder.appendingPathComponent("examples.json"), options: .atomic)
     }
 
+    // MARK: - Modelo treinado e relatório
+
+    public func loadModel(for id: UUID) -> TrainedModel? {
+        let url = folder(for: id).appendingPathComponent("model.json")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? Self.makeDecoder().decode(TrainedModel.self, from: data)
+    }
+
+    public func saveModel(_ model: TrainedModel?, for id: UUID) throws {
+        let url = folder(for: id).appendingPathComponent("model.json")
+        guard let model else {
+            try? fileManager.removeItem(at: url)
+            return
+        }
+        try fileManager.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(model).write(to: url, options: .atomic)
+    }
+
+    public func loadReport(for id: UUID) -> LearningReport? {
+        let url = folder(for: id).appendingPathComponent("report.json")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? Self.makeDecoder().decode(LearningReport.self, from: data)
+    }
+
+    public func saveReport(_ report: LearningReport?, for id: UUID) throws {
+        let url = folder(for: id).appendingPathComponent("report.json")
+        guard let report else {
+            try? fileManager.removeItem(at: url)
+            return
+        }
+        try fileManager.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        try Self.makeEncoder().encode(report).write(to: url, options: .atomic)
+    }
+
     /// Acrescenta exemplos, substituindo os que tiverem o mesmo id.
     @discardableResult
     public func addExamples(_ new: [ExampleRecord], to id: UUID) throws -> Int {

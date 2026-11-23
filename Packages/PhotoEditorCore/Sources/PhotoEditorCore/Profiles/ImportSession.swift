@@ -61,8 +61,10 @@ public struct ImportSession: Identifiable, Equatable, Codable, Sendable {
     public var photos: [SessionPhoto]
     /// Pasta de exportação criada (ex.: no Google Drive).
     public var exportFolderPath: String?
+    /// Quanto tempo cada etapa levou (somando todas as partes importadas).
+    public var timings: ImportTimings?
 
-    public init(id: UUID = UUID(), eventName: String, folderPath: String, profileID: UUID, createdAt: Date = Date(), eventDate: Date, status: Status = .copying, photos: [SessionPhoto] = [], exportFolderPath: String? = nil) {
+    public init(id: UUID = UUID(), eventName: String, folderPath: String, profileID: UUID, createdAt: Date = Date(), eventDate: Date, status: Status = .copying, photos: [SessionPhoto] = [], exportFolderPath: String? = nil, timings: ImportTimings? = nil) {
         self.id = id
         self.eventName = eventName
         self.folderPath = folderPath
@@ -72,6 +74,7 @@ public struct ImportSession: Identifiable, Equatable, Codable, Sendable {
         self.status = status
         self.photos = photos
         self.exportFolderPath = exportFolderPath
+        self.timings = timings
     }
 
     public var folderURL: URL { URL(fileURLWithPath: folderPath, isDirectory: true) }
@@ -81,6 +84,65 @@ public struct ImportSession: Identifiable, Equatable, Codable, Sendable {
 
     public func count(of reason: CullReason) -> Int {
         photos.filter { $0.effectiveDecision?.allReasons.contains(reason) ?? false }.count
+    }
+}
+
+/// Tempo de cada etapa de uma importação.
+public struct ImportTimings: Codable, Equatable, Sendable {
+    public var startedAt: Date
+    public var finishedAt: Date?
+    public var copySeconds: Double
+    public var analysisSeconds: Double
+    public var decisionSeconds: Double
+    public var writeSeconds: Double
+    public var copiedFiles: Int
+    public var copiedBytes: Int64
+    public var analyzedPhotos: Int
+    /// Velocidade usada na análise ("Máxima", "Equilibrada", "Econômica").
+    public var analysisMode: String?
+    /// Animação usada durante a análise ("Completa", "Simples", "Desligada").
+    public var animation: String?
+    /// Quantas importações foram somadas (evento importado em partes).
+    public var parts: Int
+
+    public init(startedAt: Date = Date(), finishedAt: Date? = nil, copySeconds: Double = 0, analysisSeconds: Double = 0, decisionSeconds: Double = 0, writeSeconds: Double = 0, copiedFiles: Int = 0, copiedBytes: Int64 = 0, analyzedPhotos: Int = 0, analysisMode: String? = nil, animation: String? = nil, parts: Int = 1) {
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
+        self.copySeconds = copySeconds
+        self.analysisSeconds = analysisSeconds
+        self.decisionSeconds = decisionSeconds
+        self.writeSeconds = writeSeconds
+        self.copiedFiles = copiedFiles
+        self.copiedBytes = copiedBytes
+        self.analyzedPhotos = analyzedPhotos
+        self.analysisMode = analysisMode
+        self.animation = animation
+        self.parts = parts
+    }
+
+    /// Tempo total de processamento (sem contar a revisão).
+    public var totalSeconds: Double { copySeconds + analysisSeconds + decisionSeconds + writeSeconds }
+
+    /// Bytes por segundo na cópia.
+    public var copySpeed: Double? { copySeconds > 0.5 ? Double(copiedBytes) / copySeconds : nil }
+
+    public var photosPerSecond: Double? { analysisSeconds > 0.5 ? Double(analyzedPhotos) / analysisSeconds : nil }
+
+    /// Soma outra parte do mesmo evento.
+    public func adding(_ other: ImportTimings) -> ImportTimings {
+        var result = self
+        result.finishedAt = other.finishedAt ?? finishedAt
+        result.copySeconds += other.copySeconds
+        result.analysisSeconds += other.analysisSeconds
+        result.decisionSeconds += other.decisionSeconds
+        result.writeSeconds += other.writeSeconds
+        result.copiedFiles += other.copiedFiles
+        result.copiedBytes += other.copiedBytes
+        result.analyzedPhotos += other.analyzedPhotos
+        result.analysisMode = other.analysisMode ?? analysisMode
+        result.animation = other.animation ?? animation
+        result.parts += other.parts
+        return result
     }
 }
 

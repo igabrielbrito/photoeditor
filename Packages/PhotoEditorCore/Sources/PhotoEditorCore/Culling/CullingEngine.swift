@@ -251,3 +251,25 @@ public enum SequenceGrouper {
         return gap <= 0.7
     }
 }
+
+/// Detecção provisória de foto tremida enquanto as fotos ainda estão sendo
+/// analisadas (a decisão final compara com o evento inteiro).
+public struct RunningBlurDetector: Sendable {
+    private var logs: [Double] = []
+    public let floor: Double
+
+    public init(floor: Double = 20) {
+        self.floor = floor
+    }
+
+    /// Acrescenta a nitidez de uma foto e diz se ela parece tremida em relação às anteriores.
+    public mutating func add(_ sharpness: Double) -> Bool {
+        let value = log(max(sharpness, 0.0001))
+        defer { logs.append(value) }
+        if sharpness < floor { return true }
+        guard logs.count >= 8 else { return false }
+        let center = Stats.median(logs)
+        let spread = max(Stats.robustSpread(logs), 0.35)
+        return value < center - 2 * spread
+    }
+}

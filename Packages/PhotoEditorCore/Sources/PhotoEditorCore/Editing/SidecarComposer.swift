@@ -17,6 +17,7 @@ public enum SidecarComposer {
 
     public static let rejectedKeyword = "\(keywordPrefix): rejeitada"
     public static let highlightKeyword = "\(keywordPrefix): destaque"
+    public static let denoiseKeyword = "\(keywordPrefix): Denoise sugerido"
 
     public static func compose(
         decision: CullDecision?,
@@ -42,6 +43,9 @@ public enum SidecarComposer {
                 sidecar.rating = min(5, output.keptRating)
             }
             keywords += decision.allReasons.map(keyword(for:))
+        }
+        if plan?.denoiseSuggested == true {
+            keywords.append(denoiseKeyword)
         }
 
         if output.writeKeywords {
