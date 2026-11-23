@@ -20,7 +20,8 @@ App macOS (SwiftUI) que importa fotos do cartão, pré-seleciona e pré-edita gr
   (barra lateral, barra de ferramentas, controles flutuantes). Conteúdo (grade de fotos, formulários) sem vidro.
 - Sem fundos próprios em barra lateral/ferramentas; agrupar itens com `ToolbarSpacer`; uma ação em destaque por tela.
 - Estilos de texto do sistema (`.title2`, `.headline`, `.subheadline`...), SF Symbols, cor de destaque do sistema.
-- Conferir mudanças visuais pelas capturas do CI (branch `ci/screenshots`, gerada com `--demo --screen <tela>`).
+- Conferir mudanças visuais pelas capturas do CI (branches `ci/screenshots` e `ci/screenshots-27`,
+  geradas com `--demo --screen <tela>`).
 
 ## Branches e versões
 - `develop` recebe o trabalho; `main` é produção; releases por tag `vX.Y.Z` (ver `docs/FLUXO-DE-TRABALHO.md`).

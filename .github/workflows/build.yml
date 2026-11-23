@@ -31,8 +31,23 @@ permissions:
 
 jobs:
   build:
-    # Imagem com macOS 27 + Xcode 27 (SDK mais recente).
-    runs-on: xcode-27
+    name: Build (${{ matrix.sdk }})
+    # Dois builds em paralelo:
+    # - macOS 26 (macos-26, Xcode 26): máquina sempre disponível; garante o download.
+    # - macOS 27 (xcode-27, Xcode 27): SDK mais recente; a fila dessa imagem às vezes demora.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - sdk: macOS 26
+            runner: macos-26
+            suffix: sdk26
+            shots: ci/screenshots
+          - sdk: macOS 27
+            runner: xcode-27
+            suffix: sdk27
+            shots: ci/screenshots-27
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -91,7 +106,7 @@ jobs:
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
           NAME=$(basename "$APP" .app | tr ' ' '-')
-          ZIP="$NAME-${{ steps.meta.outputs.version }}-build${{ steps.meta.outputs.build }}.zip"
+          ZIP="$NAME-${{ steps.meta.outputs.version }}-build${{ steps.meta.outputs.build }}-${{ matrix.suffix }}.zip"
           ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
           ls -la "$ZIP"
@@ -127,23 +142,24 @@ jobs:
           swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$APP" shots/icon.png || true
           ls -la shots
 
-      - name: Publicar capturas na branch ci/screenshots
+      - name: Publicar capturas na branch ${{ matrix.shots }}
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd shots
           rm -f *.log
+          sw_vers > macos.txt
           git init -q
-          git checkout -q -b ci/screenshots
+          git checkout -q -b "${{ matrix.shots }}"
           git add .
-          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Capturas de tela do build ${{ steps.meta.outputs.build }} (${GITHUB_SHA::7})"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci/screenshots
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Capturas de tela do build ${{ steps.meta.outputs.build }} (${{ matrix.sdk }}, ${GITHUB_SHA::7})"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${{ matrix.shots }}"
 
       - uses: actions/upload-artifact@v4
         if: "!startsWith(github.ref, 'refs/tags/')"
         with:
-          name: capturas-build${{ steps.meta.outputs.build }}
+          name: capturas-build${{ steps.meta.outputs.build }}-${{ matrix.suffix }}
           path: shots
           retention-days: 14
 
@@ -153,23 +169,32 @@ jobs:
           path: ${{ steps.package.outputs.zip }}
           retention-days: 30
 
-      - name: Publicar pré-release "dev"
+      - name: Publicar na pré-release "dev"
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         env:
           GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ steps.package.outputs.zip }}
         run: |
-          gh release delete dev --yes --cleanup-tag || true
-          gh release create dev "${{ steps.package.outputs.zip }}" \
-            --prerelease \
-            --target "$GITHUB_SHA" \
+          gh release view dev >/dev/null 2>&1 || gh release create dev --prerelease --target "$GITHUB_SHA" \
+            --title "PhotoEditor Dev" --notes "Última versão de desenvolvimento." || true
+          # Remove o arquivo anterior deste SDK (e os de formato antigo, sem sufixo).
+          gh release view dev --json assets -q '.assets[].name' | while read -r asset; do
+            if [[ "$asset" == *"-${{ matrix.suffix }}.zip" || "$asset" != *"-sdk"* ]]; then
+              gh release delete-asset dev "$asset" -y || true
+            fi
+          done
+          gh release upload dev "$ZIP" --clobber
+          gh release edit dev \
             --title "PhotoEditor Dev ${{ steps.meta.outputs.version }} (build ${{ steps.meta.outputs.build }})" \
-            --notes "Última versão de desenvolvimento (branch develop, commit ${GITHUB_SHA::7}). Instala ao lado da versão de produção, com dados separados."
+            --notes "Última versão de desenvolvimento (branch develop, commit ${GITHUB_SHA::7}). Use o arquivo **-sdk27** (compilado com o SDK do macOS 27); o **-sdk26** é a alternativa caso o build do macOS 27 ainda não tenha saído. Instala ao lado da versão de produção, com dados separados."
 
       - name: Publicar release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ steps.package.outputs.zip }}
         run: |
-          gh release create "${GITHUB_REF#refs/tags/}" "${{ steps.package.outputs.zip }}" \
-            --title "PhotoEditor ${{ steps.meta.outputs.version }}" \
-            --generate-notes
+          TAG="${GITHUB_REF#refs/tags/}"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --title "PhotoEditor ${{ steps.meta.outputs.version }}" --generate-notes || true
+          gh release upload "$TAG" "$ZIP" --clobber
