@@ -22,11 +22,16 @@ Melhorias combinadas, na ordem sugerida. Cada uma só é feita quando o Gabriel 
       acontecendo de verdade ("Comparando com 1.240 fotos suas", "Sequência de 6 fotos: escolhida a 4ª",
       "IMG_4231: tremida"), miniaturas surgindo conforme são analisadas. Ao terminar, transição para a revisão.
       Visual sóbrio, no estilo Apple (nada de "Matrix").
-- [ ] Brilho HDR (EDR) em volta da área de conteúdo (borda viva, colorida, em movimento), velocidade ligada ao
-      ritmo da análise: acelera quando processa rápido, desacelera e assenta no fim. Metal +
-      `wantsExtendedDynamicRangeContent`; nas telas sem HDR, a mesma animação sem o brilho extra.
+- [ ] Brilho HDR (EDR) em volta da janela inteira, no estilo do brilho do Apple Intelligence/Siri: colorido mas
+      contido (laranja, rosa, roxo, azul, ciano), borda fina bem brilhante + halo suave para dentro, cores fluindo
+      em volta da janela, "respiração" de intensidade e uma ondulação discreta a cada acontecimento real
+      (sequência encontrada, foto rejeitada). Entrada: o brilho nasce das bordas ao tocar em Começar; saída: as
+      cores convergem para uma luz calma e apagam. Velocidade ligada ao ritmo da análise. Metal +
+      `wantsExtendedDynamicRangeContent`, desenhando só a faixa da borda; nas telas sem HDR, sem o brilho extra.
       Nunca durante a revisão das fotos.
 - [ ] Ajuste "Animação durante a análise": Completa (HDR) · Simples (sem HDR) · Desligada.
-      Automático: na tomada, brilho HDR máximo disponível; na bateria, brilho reduzido (mantém HDR);
-      Modo de Pouca Energia ou "Reduzir movimento" → simples. Pausa com a janela oculta ou em segundo plano;
-      limita a taxa de quadros durante a análise para não competir com ela.
+      Automático: na tomada, 120 Hz (ProMotion) e brilho HDR máximo disponível; na bateria, 60 Hz e brilho
+      reduzido (mantém HDR); Modo de Pouca Energia ou "Reduzir movimento" → simples. Continua com a janela
+      visível mesmo com outro app em foco; pausa só se a janela estiver escondida ou minimizada.
+- [ ] Durante a importação, impedir o Mac de dormir (senão a cópia para no meio) e, na tomada, manter a tela
+      acesa enquanto a animação roda (opcional), para quem está em volta ver o processo.
