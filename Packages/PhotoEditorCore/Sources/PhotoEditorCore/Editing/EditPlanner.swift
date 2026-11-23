@@ -222,7 +222,7 @@ public struct EditPlanner {
     func planFromExamples(_ photo: PhotoAnalysis) -> EditPlan? {
         let nearby = neighbors(of: photo)
         guard !nearby.isEmpty else { return nil }
-        let totalWeight = nearby.reduce(0) { $0 + $1.weight }
+        let totalWeight = nearby.reduce(0.0) { $0 + $1.weight }
 
         // 1. Preset: voto ponderado dos vizinhos.
         var votes: [String: Double] = [:]
@@ -254,7 +254,7 @@ public struct EditPlanner {
                 keys.insert(key)
             }
         }
-        let relevantWeight = relevant.reduce(0) { $0 + $1.weight }
+        let relevantWeight = relevant.reduce(0.0) { $0 + $1.weight }
         for key in keys where !key.hasPrefix("Crop") {
             let base = result.double(key) ?? 0
             var sum = 0.0
@@ -271,8 +271,8 @@ public struct EditPlanner {
         // 4. Balanço de branco relativo ao "como fotografado" de cada foto.
         let wbNeighbors = relevant.filter { $0.example.settings.double("Temperature") != nil && $0.example.asShotTemperature != nil }
         if let photoAsShot = photo.asShotTemperature, !wbNeighbors.isEmpty {
-            let weight = wbNeighbors.reduce(0) { $0 + $1.weight }
-            let miredShift = wbNeighbors.reduce(0) { partial, neighbor in
+            let weight = wbNeighbors.reduce(0.0) { $0 + $1.weight }
+            let miredShift = wbNeighbors.reduce(0.0) { partial, neighbor in
                 let finalMired = Stats.mired(neighbor.example.settings.double("Temperature")!)
                 let asShotMired = Stats.mired(neighbor.example.asShotTemperature!)
                 return partial + (finalMired - asShotMired) * neighbor.weight
@@ -283,8 +283,8 @@ public struct EditPlanner {
 
             let tintNeighbors = wbNeighbors.filter { $0.example.settings.double("Tint") != nil && $0.example.asShotTint != nil }
             if let photoTint = photo.asShotTint, !tintNeighbors.isEmpty {
-                let tintWeight = tintNeighbors.reduce(0) { $0 + $1.weight }
-                let tintShift = tintNeighbors.reduce(0) { partial, neighbor in
+                let tintWeight = tintNeighbors.reduce(0.0) { $0 + $1.weight }
+                let tintShift = tintNeighbors.reduce(0.0) { partial, neighbor in
                     partial + (neighbor.example.settings.double("Tint")! - neighbor.example.asShotTint!) * neighbor.weight
                 } / tintWeight
                 result.setNumber("Tint", (photoTint + tintShift).rounded())

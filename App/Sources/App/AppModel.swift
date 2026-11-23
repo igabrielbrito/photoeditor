@@ -48,10 +48,10 @@ final class AppModel {
     /// Aumenta a cada cartão conectado (a interface observa para trazer a janela).
     var cardInsertions = 0
 
-    @ObservationIgnored let preferences = Preferences()
-    @ObservationIgnored private let profileStore = ProfileStore(root: AppInfo.profilesDirectory)
-    @ObservationIgnored private let sessionStore = SessionStore(root: AppInfo.sessionsDirectory)
-    @ObservationIgnored private let volumeMonitor = VolumeMonitor()
+    let preferences = Preferences()
+    private let profileStore = ProfileStore(root: AppInfo.profilesDirectory)
+    private let sessionStore = SessionStore(root: AppInfo.sessionsDirectory)
+    private let volumeMonitor = VolumeMonitor()
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var started = false
 
@@ -178,11 +178,11 @@ final class AppModel {
             sessionID: sessionID,
             presets: presets[profileID] ?? [],
             examples: profileStore.loadExamples(for: profileID),
-            progress: { [weak self] progress in
-                await MainActor.run { self?.jobs[sessionID] = progress }
+            progress: { @MainActor [weak self] progress in
+                self?.jobs[sessionID] = progress
             },
-            checkpoint: { [weak self] session in
-                await MainActor.run { self?.store(session) }
+            checkpoint: { @MainActor [weak self] session in
+                self?.store(session)
             }
         )
 
@@ -392,8 +392,8 @@ final class AppModel {
     private func runLearning(profileID: UUID, folder: URL, knownAnalyses: [String: PhotoAnalysis], untouched: [String: String]) {
         guard learning == nil else { return }
         learning = LearningState(profileID: profileID, completed: 0, total: 0)
-        let pipeline = LearningPipeline(presets: presets[profileID] ?? []) { [weak self] done, total in
-            await MainActor.run { self?.learning = LearningState(profileID: profileID, completed: done, total: total) }
+        let pipeline = LearningPipeline(presets: presets[profileID] ?? []) { @MainActor [weak self] done, total in
+            self?.learning = LearningState(profileID: profileID, completed: done, total: total)
         }
         let store = profileStore
         Task { [weak self] in

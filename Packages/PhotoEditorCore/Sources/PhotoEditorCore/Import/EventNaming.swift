@@ -27,7 +27,7 @@ public enum EventNaming {
     /// Ex.: "2026-11-23 Culto Domingo Noite".
     public static func folderName(eventName: String, date: Date, calendar: Calendar = .current) -> String {
         let components = calendar.dateComponents([.year, .month, .day], from: date)
-        let datePart = String(format: "%04d-%02d-%02d", components.year ?? 0, components.month ?? 0, components.day ?? 0)
+        let datePart = String(format: "%04ld-%02ld-%02ld", components.year ?? 0, components.month ?? 0, components.day ?? 0)
         let name = sanitize(eventName)
         return name.isEmpty ? datePart : "\(datePart) \(name)"
     }
@@ -63,7 +63,10 @@ public enum CameraNames {
             name = name.replacingOccurrences(of: long, with: short)
         }
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_-"))
-        let result = name.unicodeScalars.filter { allowed.contains($0) }.map(String.init).joined()
+        var result = ""
+        for scalar in name.unicodeScalars where allowed.contains(scalar) {
+            result.unicodeScalars.append(scalar)
+        }
         return result.isEmpty ? "CAM" : result
     }
 }

@@ -54,7 +54,7 @@ struct SessionView: View {
                 }
                 .sheet(isPresented: $previewing) {
                     if let selectedID {
-                        PreviewSheet(session: session, photoIDs: visiblePhotos.map(\.id), selectedID: Binding(get: { selectedID }, set: { self.selectedID = $0 }))
+                        PreviewSheet(session: session, photoIDs: visiblePhotos.map(\.id), selectedID: Binding(get: { self.selectedID ?? selectedID }, set: { self.selectedID = $0 }))
                     }
                 }
         }

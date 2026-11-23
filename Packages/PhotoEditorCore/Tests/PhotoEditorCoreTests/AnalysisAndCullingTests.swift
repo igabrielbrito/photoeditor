@@ -36,7 +36,7 @@ final class CullingTests: XCTestCase {
     private func event(count: Int = 12) -> [PhotoAnalysis] {
         let start = Date(timeIntervalSince1970: 1_700_000_000)
         return (0..<count).map { index in
-            Fixtures.photo(String(format: "IMG_%04d.CR2", index), sharpness: 300 + Double(index * 10), date: start.addingTimeInterval(Double(index) * 30))
+            Fixtures.photo(String(format: "IMG_%04ld.CR2", index), sharpness: 300 + Double(index * 10), date: start.addingTimeInterval(Double(index) * 30))
         }
     }
 
