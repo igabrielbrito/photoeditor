@@ -17,10 +17,7 @@ struct PhotoEditorApp: App {
                 .environment(model)
                 .environmentObject(model.preferences)
                 .frame(minWidth: 960, minHeight: 620)
-                .task {
-                    model.start()
-                    Snapshot.scheduleIfRequested()
-                }
+                .task { model.start() }
         }
         .defaultSize(width: 1320, height: 860)
         .commands { AppCommands(model: model) }
@@ -43,6 +40,11 @@ struct PhotoEditorApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if AppInfo.isDemo { NSApp.activate() }
+        Snapshot.scheduleIfRequested()
+    }
+
     /// Fechar a janela não encerra o app: ele continua no menu para avisar
     /// quando um cartão for conectado.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
