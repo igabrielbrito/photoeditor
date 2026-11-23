@@ -1,0 +1,21 @@
+# Xcode (o projeto é gerado pelo XcodeGen a partir do project.yml)
+*.xcodeproj/
+*.xcworkspace/
+!Packages/**/*.xcworkspace/
+xcuserdata/
+DerivedData/
+build/
+*.xcresult
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Package.resolved
+
+# macOS
+.DS_Store
+
+# Saídas
+*.zip
+*.dmg
+build.log

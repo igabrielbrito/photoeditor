@@ -1,0 +1,122 @@
+# Build do app para macOS.
+#
+# - push em `develop`  → build "PhotoEditor Dev", publicado na pré-release "dev"
+#                        (sempre a última versão de desenvolvimento).
+# - tag `vX.Y.Z`       → build "PhotoEditor" de produção, publicado como release.
+# - pull request p/ main → só compila (confere que dá para lançar).
+# - manual (workflow_dispatch) → compila o canal escolhido.
+name: Build macOS
+
+on:
+  push:
+    branches: [develop]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Canal
+        type: choice
+        options: [Dev, Release]
+        default: Dev
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ambiente
+        run: |
+          xcodebuild -version
+          swift --version
+          brew install xcodegen
+
+      - name: Canal e versão
+        id: meta
+        run: |
+          VERSION=$(grep -E '^MARKETING_VERSION' App/Config/Base.xcconfig | sed -E 's/.*= *//')
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            CONFIG=Release
+            TAG="${GITHUB_REF#refs/tags/}"
+            if [[ "$TAG" != "v$VERSION" ]]; then
+              echo "::error::A tag $TAG não bate com MARKETING_VERSION ($VERSION) em App/Config/Base.xcconfig"
+              exit 1
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            CONFIG="${{ github.event.inputs.channel }}"
+          else
+            CONFIG=Dev
+          fi
+          BUILD=${{ github.run_number }}
+          echo "config=$CONFIG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "Canal: $CONFIG · versão $VERSION · build $BUILD"
+
+      - name: Gerar projeto
+        run: xcodegen generate
+
+      - name: Compilar
+        run: |
+          xcodebuild \
+            -project PhotoEditor.xcodeproj \
+            -scheme PhotoEditor \
+            -configuration "${{ steps.meta.outputs.config }}" \
+            -destination 'generic/platform=macOS' \
+            -derivedDataPath build \
+            CURRENT_PROJECT_VERSION="${{ steps.meta.outputs.build }}" \
+            build > build.log 2>&1 || {
+              grep -E "error:" -B2 -A4 build.log | head -400
+              tail -40 build.log
+              exit 1
+            }
+          grep -E "\.swift:[0-9]+:[0-9]+: warning:" build.log | sort -u | head -60 || true
+          tail -3 build.log
+
+      - name: Empacotar
+        id: package
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          NAME=$(basename "$APP" .app | tr ' ' '-')
+          ZIP="$NAME-${{ steps.meta.outputs.version }}-build${{ steps.meta.outputs.build }}.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          ls -la "$ZIP"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.zip }}
+          path: ${{ steps.package.outputs.zip }}
+          retention-days: 30
+
+      - name: Publicar pré-release "dev"
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete dev --yes --cleanup-tag || true
+          gh release create dev "${{ steps.package.outputs.zip }}" \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "PhotoEditor Dev ${{ steps.meta.outputs.version }} (build ${{ steps.meta.outputs.build }})" \
+            --notes "Última versão de desenvolvimento (branch develop, commit ${GITHUB_SHA::7}). Instala ao lado da versão de produção, com dados separados."
+
+      - name: Publicar release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF#refs/tags/}" "${{ steps.package.outputs.zip }}" \
+            --title "PhotoEditor ${{ steps.meta.outputs.version }}" \
+            --generate-notes

@@ -1,0 +1,8 @@
+// Canal de desenvolvimento ("PhotoEditor Dev"): outro identificador e outra
+// pasta de dados, para poder testar sem mexer na versão de produção.
+#include "Base.xcconfig"
+
+APP_CHANNEL = dev
+APP_PRODUCT_NAME = PhotoEditor Dev
+APP_DISPLAY_NAME = PhotoEditor Dev
+PRODUCT_BUNDLE_IDENTIFIER = io.github.igabrielbrito.photoeditor.dev

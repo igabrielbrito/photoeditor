@@ -1,0 +1,130 @@
+import Foundation
+
+/// Ajustes de revelação no formato do Camera Raw / Lightroom (`crs:`).
+///
+/// `values` guarda os atributos simples (ex.: `Exposure2012 = "+0.35"`), pelo
+/// nome local, sem o prefixo `crs:`. `elements` guarda os ajustes estruturados
+/// (curvas, perfil/Look, máscaras...) como nós XML completos, que são copiados
+/// sem interpretação, para não perder nada do preset.
+public struct DevelopSettings: Equatable, Hashable, Codable, Sendable {
+    public var values: [String: String]
+    public var elements: [XMPNode]
+
+    public init(values: [String: String] = [:], elements: [XMPNode] = []) {
+        self.values = values
+        self.elements = elements
+    }
+
+    public static let empty = DevelopSettings()
+
+    public var isEmpty: Bool { values.isEmpty && elements.isEmpty }
+
+    public subscript(key: String) -> String? {
+        get { values[key] }
+        set { values[key] = newValue }
+    }
+
+    public func double(_ key: String) -> Double? {
+        guard let raw = values[key] else { return nil }
+        return Self.parseNumber(raw)
+    }
+
+    public func element(_ localName: String) -> XMPNode? {
+        elements.first(where: { $0.localName == localName })
+    }
+
+    /// Define um valor numérico respeitando o estilo do Lightroom: sinal
+    /// explícito (`+0.50`) para ajustes com sinal e número de casas decimais
+    /// adequado a cada parâmetro.
+    public mutating func setNumber(_ key: String, _ value: Double) {
+        values[key] = Self.format(value, for: key, previous: values[key])
+    }
+
+    /// Junta dois conjuntos de ajustes. Os valores de `other` têm prioridade.
+    public func merging(_ other: DevelopSettings) -> DevelopSettings {
+        var result = self
+        for (key, value) in other.values { result.values[key] = value }
+        for element in other.elements {
+            if let index = result.elements.firstIndex(where: { $0.name == element.name }) {
+                result.elements[index] = element
+            } else {
+                result.elements.append(element)
+            }
+        }
+        return result
+    }
+
+    /// Remove chaves de metadados de preset, deixando só ajustes de imagem.
+    public func removingPresetMetadata() -> DevelopSettings {
+        var result = self
+        for key in Self.presetMetadataKeys { result.values.removeValue(forKey: key) }
+        result.elements.removeAll { Self.presetMetadataKeys.contains($0.localName) }
+        return result
+    }
+
+    // MARK: - Leitura a partir de um rdf:Description
+
+    /// Extrai os ajustes `crs:` de um `rdf:Description` (preset ou sidecar).
+    public init(description: XMPNode) {
+        var values: [String: String] = [:]
+        var elements: [XMPNode] = []
+        for attribute in description.attributes where attribute.name.hasPrefix("crs:") {
+            values[String(attribute.name.dropFirst(4))] = attribute.value
+        }
+        for child in description.children where child.prefix == "crs" {
+            // Algumas ferramentas escrevem valores simples como elementos de texto.
+            if child.children.isEmpty, child.attributes.isEmpty, let text = child.text {
+                values[child.localName] = text
+            } else {
+                elements.append(child)
+            }
+        }
+        self.init(values: values, elements: elements)
+    }
+
+    // MARK: - Constantes
+
+    /// Campos que descrevem o preset em si e nunca devem ir para a foto.
+    public static let presetMetadataKeys: Set<String> = [
+        "PresetType", "Cluster", "UUID", "SupportsAmount", "SupportsAmount2", "SupportsColor",
+        "SupportsMonochrome", "SupportsHighDynamicRange", "SupportsNormalDynamicRange",
+        "SupportsSceneReferred", "SupportsOutputReferred", "RequiresRGBTables",
+        "CameraModelRestriction", "Copyright", "ContactInfo", "Name", "ShortName", "SortName",
+        "Group", "Description", "ShowInPresets", "ShowInQuickActions", "PresetGroup"
+    ]
+
+    /// Parâmetros que, por convenção do Lightroom, levam sinal explícito.
+    public static let signedKeys: Set<String> = [
+        "Exposure2012", "Exposure", "Contrast2012", "Highlights2012", "Shadows2012",
+        "Whites2012", "Blacks2012", "Clarity2012", "Texture", "Dehaze", "Vibrance",
+        "Saturation", "Tint", "ParametricShadows", "ParametricDarks", "ParametricLights",
+        "ParametricHighlights", "PostCropVignetteAmount", "ShadowTint", "IncrementalTemperature",
+        "IncrementalTint"
+    ]
+
+    static func decimals(for key: String, previous: String?) -> Int {
+        if key.hasPrefix("Exposure") { return 2 }
+        if let previous, let dot = previous.firstIndex(of: ".") {
+            return previous.distance(from: previous.index(after: dot), to: previous.endIndex)
+        }
+        return 0
+    }
+
+    static func format(_ value: Double, for key: String, previous: String?) -> String {
+        guard value.isFinite, abs(value) < 1e9 else { return previous ?? "0" }
+        let decimals = decimals(for: key, previous: previous)
+        let signed = signedKeys.contains(key) || (previous?.hasPrefix("+") ?? false) || (previous?.hasPrefix("-") ?? false)
+        let factor = pow(10.0, Double(decimals))
+        var rounded = (value * factor).rounded() / factor
+        if rounded == 0 { rounded = 0 } // evita "-0"
+        var text = decimals == 0 ? String(Int(rounded)) : String(format: "%.\(decimals)f", rounded)
+        if signed && rounded > 0 { text = "+" + text }
+        return text
+    }
+
+    static func parseNumber(_ raw: String) -> Double? {
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("+") { return Double(trimmed.dropFirst()) }
+        return Double(trimmed)
+    }
+}

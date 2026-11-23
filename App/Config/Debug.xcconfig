@@ -1,0 +1,2 @@
+// Build de depuração no Xcode (canal dev).
+#include "Dev.xcconfig"

@@ -1,0 +1,7 @@
+// Produção ("PhotoEditor").
+#include "Base.xcconfig"
+
+APP_CHANNEL = production
+APP_PRODUCT_NAME = PhotoEditor
+APP_DISPLAY_NAME = PhotoEditor
+PRODUCT_BUNDLE_IDENTIFIER = io.github.igabrielbrito.photoeditor

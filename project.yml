@@ -1,0 +1,53 @@
+# Projeto Xcode gerado pelo XcodeGen (https://github.com/yonaskolb/XcodeGen).
+# O .xcodeproj não fica no Git: rode `scripts/bootstrap.sh` (ou `xcodegen`) para gerá-lo.
+
+name: PhotoEditor
+options:
+  bundleIdPrefix: io.github.igabrielbrito
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  developmentLanguage: pt-BR
+
+configs:
+  Debug: debug
+  Dev: release
+  Release: release
+
+configFiles:
+  Debug: App/Config/Debug.xcconfig
+  Dev: App/Config/Dev.xcconfig
+  Release: App/Config/Release.xcconfig
+
+packages:
+  PhotoEditorCore:
+    path: Packages/PhotoEditorCore
+
+targets:
+  PhotoEditor:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources
+    dependencies:
+      - package: PhotoEditorCore
+    settings:
+      base:
+        ENABLE_PREVIEWS: YES
+
+schemes:
+  PhotoEditor:
+    build:
+      targets:
+        PhotoEditor: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+    profile:
+      config: Dev
+    analyze:
+      config: Debug
+    archive:
+      config: Release

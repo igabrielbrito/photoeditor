@@ -1,0 +1,21 @@
+# Testes do núcleo (PhotoEditorCore) em Linux: rápidos e baratos.
+# Rodam em todo push e em todo pull request.
+name: Testes
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: PhotoEditorCore
+    runs-on: ubuntu-latest
+    container: swift:6.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testar
+        run: swift test --package-path Packages/PhotoEditorCore

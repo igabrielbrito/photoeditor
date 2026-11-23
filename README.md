@@ -1,2 +1,57 @@
-# photoeditor
-Lightroom editor robot
+# PhotoEditor
+
+App para Mac que prepara as fotos de um evento para o Lightroom: conecta o
+cartão, ele copia, pré-seleciona e pré-edita. Você abre o Lightroom com tudo
+pronto e só dá o toque final.
+
+Tudo roda **no próprio Mac, sem internet** (funciona no meio de um retiro).
+
+## Como funciona
+
+1. **Conecte o cartão.** O app aparece com o número de fotos e avisa se o
+   cartão ainda tem fotos de um evento já importado.
+2. **Assistente em 3 passos:** nome do evento (sugerido pela data: "Culto
+   Domingo Noite"), perfil e o que fazer, resumo. Ele lembra as últimas escolhas.
+3. **Cópia verificada** para `<pasta>/<AAAA-MM-DD> <Evento>/`. O cartão nunca é alterado.
+4. **Análise local** de cada foto: nitidez, exposição, rostos/olhos, cenas
+   repetidas em sequência e nota estética (macOS 15+).
+5. **Pré-seleção:** marca como rejeitadas as desfocadas, estouradas e repetidas
+   (cada regra pode rejeitar, só marcar ou ser ignorada).
+6. **Pré-edição:** aplica o preset do perfil e uniformiza a exposição; com fotos
+   de exemplo, escolhe preset e ajustes com base no que você fez em fotos parecidas.
+7. **XMP ao lado de cada RAW** com preset, ajustes, marcação e palavras-chave.
+   No Lightroom, abra a pasta na aba **Local**.
+
+Depois de editar no Lightroom, use **Aprender com minhas edições** na tela do
+evento: o perfil melhora a cada culto.
+
+## Instalar
+
+- **Desenvolvimento:** baixe o `.zip` da pré-release
+  [dev](../../releases/tag/dev) (sempre a última versão da branch `develop`).
+- **Produção:** baixe a última [release](../../releases/latest).
+
+Descompacte e arraste para Aplicativos. Na primeira vez, o macOS bloqueia
+apps baixados fora da App Store: abra **Ajustes do Sistema → Privacidade e
+Segurança** e clique em **Abrir Mesmo Assim**.
+
+"PhotoEditor Dev" e "PhotoEditor" podem ficar instalados juntos; cada um tem
+os próprios perfis e configurações.
+
+## Desenvolver
+
+Requisitos: macOS 14+, Xcode 16+ e [Homebrew](https://brew.sh).
+
+```bash
+./scripts/bootstrap.sh          # gera o projeto (XcodeGen) e abre no Xcode
+./scripts/bootstrap.sh --test   # também roda os testes do núcleo
+```
+
+- `Packages/PhotoEditorCore`: lógica pura e testada (XMP, seleção,
+  pré-edição, importação, perfis). Roda em macOS e Linux.
+- `App/`: interface SwiftUI e integração com o macOS (Vision, ImageIO,
+  cartões, Lightroom).
+
+Mais detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md),
+[docs/FLUXO-DE-TRABALHO.md](docs/FLUXO-DE-TRABALHO.md) e
+[docs/TESTE-LIGHTROOM.md](docs/TESTE-LIGHTROOM.md).
