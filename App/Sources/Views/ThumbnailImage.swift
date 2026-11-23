@@ -34,11 +34,12 @@ struct ThumbnailImage: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(.quaternary.opacity(0.5))
+            Rectangle().fill(.fill.tertiary)
             if let image {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
+                    .transition(.opacity)
             } else if url == nil {
                 Image(systemName: "photo")
                     .font(.title)
@@ -50,16 +51,22 @@ struct ThumbnailImage: View {
                 image = nil
                 return
             }
-            image = ThumbnailCache.shared.image(for: url)
-            if image == nil { image = await ThumbnailCache.shared.load(url) }
+            if let cached = ThumbnailCache.shared.image(for: url) {
+                image = cached
+                return
+            }
+            let loaded = await ThumbnailCache.shared.load(url)
+            withAnimation(.easeOut(duration: 0.15)) { image = loaded }
         }
     }
 }
 
-/// Prévia grande, gerada a partir do RAW na hora.
+/// Prévia grande, gerada a partir do RAW na hora (ou a miniatura, se o RAW não estiver disponível).
 struct LargePreview: View {
     let url: URL
+    var fallback: URL?
     @State private var image: NSImage?
+    @State private var failed = false
 
     var body: some View {
         ZStack {
@@ -67,17 +74,26 @@ struct LargePreview: View {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
+            } else if failed {
+                ContentUnavailableView("Foto indisponível", systemImage: "photo.badge.exclamationmark", description: Text("O arquivo original não foi encontrado."))
             } else {
                 ProgressView()
+                    .controlSize(.large)
             }
         }
         .task(id: url) {
             image = nil
+            failed = false
             let target = url
-            image = await Task.detached(priority: .userInitiated) { () -> NSImage? in
-                guard let cg = PhotoAnalyzer.preview(of: target, maxSize: 2400) else { return nil }
-                return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+            let backup = fallback
+            let loaded = await Task.detached(priority: .userInitiated) { () -> NSImage? in
+                if let cg = PhotoAnalyzer.preview(of: target, maxSize: 2400) {
+                    return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+                }
+                return backup.flatMap { NSImage(contentsOf: $0) }
             }.value
+            image = loaded
+            failed = loaded == nil
         }
     }
 }

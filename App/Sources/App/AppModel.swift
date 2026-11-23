@@ -47,10 +47,12 @@ final class AppModel {
     var alert: AppAlert?
     /// Aumenta a cada cartão conectado (a interface observa para trazer a janela).
     var cardInsertions = 0
+    /// Modo demonstração: abre a foto grande ao mostrar o evento.
+    var demoOpensPreview = false
 
     let preferences = Preferences()
-    private let profileStore = ProfileStore(root: AppInfo.profilesDirectory)
-    private let sessionStore = SessionStore(root: AppInfo.sessionsDirectory)
+    let profileStore = ProfileStore(root: AppInfo.profilesDirectory)
+    let sessionStore = SessionStore(root: AppInfo.sessionsDirectory)
     private let volumeMonitor = VolumeMonitor()
     @ObservationIgnored private var tasks: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var started = false
@@ -68,10 +70,20 @@ final class AppModel {
             if session.status == .copying || session.status == .analyzing { session.status = .failed }
             return session
         }
+        if AppInfo.isDemo {
+            DemoData.install(into: self)
+            return
+        }
         volumeMonitor.onChange = { [weak self] in self?.refreshCards(announce: true) }
         volumeMonitor.start()
         refreshCards(announce: false)
         Notifications.requestAuthorization()
+    }
+
+    /// Esconde o aviso de uma importação que já terminou.
+    func dismissJob(_ id: UUID) {
+        guard jobs[id]?.isRunning == false else { return }
+        jobs[id] = nil
     }
 
     func reloadPresetsAndExamples(for id: UUID) {

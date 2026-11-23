@@ -27,6 +27,9 @@ evento: o perfil melhora a cada culto.
 
 ## Instalar
 
+Precisa do **macOS 26 (Tahoe)** ou mais novo.
+
+
 - **Desenvolvimento:** baixe o `.zip` da pré-release
   [dev](../../releases/tag/dev) (sempre a última versão da branch `develop`).
 - **Produção:** baixe a última [release](../../releases/latest).
@@ -40,7 +43,7 @@ os próprios perfis e configurações.
 
 ## Desenvolver
 
-Requisitos: macOS 14+, Xcode 16+ e [Homebrew](https://brew.sh).
+Requisitos: macOS 26 (Tahoe) ou mais novo, Xcode 26+ e [Homebrew](https://brew.sh).
 
 ```bash
 ./scripts/bootstrap.sh          # gera o projeto (XcodeGen) e abre no Xcode
@@ -51,6 +54,15 @@ Requisitos: macOS 14+, Xcode 16+ e [Homebrew](https://brew.sh).
   pré-edição, importação, perfis). Roda em macOS e Linux.
 - `App/`: interface SwiftUI e integração com o macOS (Vision, ImageIO,
   cartões, Lightroom).
+
+Modo demonstração (dados de exemplo, sem tocar nos seus dados):
+
+```bash
+"PhotoEditor Dev.app/Contents/MacOS/PhotoEditor Dev" --demo --screen session
+```
+
+A cada push na `develop`, o CI tira capturas de todas as telas e publica na
+branch `ci/screenshots`.
 
 Mais detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md),
 [docs/FLUXO-DE-TRABALHO.md](docs/FLUXO-DE-TRABALHO.md) e

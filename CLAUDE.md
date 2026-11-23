@@ -12,6 +12,14 @@ App macOS (SwiftUI) que importa fotos do cartão, pré-seleciona e pré-edita gr
   com testes em `Tests/`. Integração com o macOS e telas ficam em `App/`.
 - Tipos salvos em disco (`Profile` e afins) decodificam com valores padrão (`decodeIfPresent`) para manter compatibilidade.
 
+## Design (macOS 26, Liquid Glass)
+- Alvo mínimo macOS 26: usar as APIs de Liquid Glass direto, sem `#available`.
+- Vidro (`glassEffect`, `.buttonStyle(.glass/.glassProminent)`) só na camada de navegação e controles
+  (barra lateral, barra de ferramentas, controles flutuantes). Conteúdo (grade de fotos, formulários) sem vidro.
+- Sem fundos próprios em barra lateral/ferramentas; agrupar itens com `ToolbarSpacer`; uma ação em destaque por tela.
+- Estilos de texto do sistema (`.title2`, `.headline`, `.subheadline`...), SF Symbols, cor de destaque do sistema.
+- Conferir mudanças visuais pelas capturas do CI (branch `ci/screenshots`, gerada com `--demo --screen <tela>`).
+
 ## Branches e versões
 - `develop` recebe o trabalho; `main` é produção; releases por tag `vX.Y.Z` (ver `docs/FLUXO-DE-TRABALHO.md`).
 - Ao mudar algo visível, atualizar `CHANGELOG.md` (seção "Não lançado").

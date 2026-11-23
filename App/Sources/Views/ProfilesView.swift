@@ -1,46 +1,17 @@
 import PhotoEditorCore
 import SwiftUI
 
+/// Perfis: escolhidos na barra de ferramentas, editados num formulário no
+/// estilo dos Ajustes do Sistema.
 struct ProfilesView: View {
     @Environment(AppModel.self) private var model
     @State private var selectedID: UUID?
+    @State private var confirmDelete = false
+
+    private var selected: Profile? { selectedID.flatMap { model.profile($0) } }
 
     var body: some View {
-        HStack(spacing: 0) {
-            List(selection: $selectedID) {
-                ForEach(model.profiles) { profile in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(profile.name, systemImage: profile.symbol)
-                        Text("\(model.presets[profile.id]?.count ?? 0) presets · \(model.exampleCounts[profile.id] ?? 0) exemplos")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, 28)
-                    }
-                    .padding(.vertical, 3)
-                    .tag(profile.id)
-                    .contextMenu {
-                        Button("Duplicar") { selectedID = model.addProfile(copying: profile).id }
-                        Button("Apagar", role: .destructive) { model.deleteProfile(profile.id) }
-                            .disabled(model.profiles.count <= 1)
-                    }
-                }
-            }
-            .frame(width: 240)
-            .safeAreaInset(edge: .bottom) {
-                HStack {
-                    Button {
-                        selectedID = model.addProfile().id
-                    } label: {
-                        Label("Novo perfil", systemImage: "plus")
-                    }
-                    .buttonStyle(.borderless)
-                    Spacer()
-                }
-                .padding(10)
-            }
-
-            Divider()
-
+        Group {
             if let selectedID, model.profile(selectedID) != nil {
                 ProfileEditor(profileID: selectedID)
                     .id(selectedID)
@@ -49,6 +20,43 @@ struct ProfilesView: View {
             }
         }
         .navigationTitle("Perfis")
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Perfil", selection: $selectedID) {
+                    ForEach(model.profiles) { profile in
+                        Label(profile.name, systemImage: profile.symbol).tag(Optional(profile.id))
+                    }
+                }
+                .pickerStyle(.menu)
+                .fixedSize()
+                .help("Perfil em edição")
+            }
+            ToolbarItem {
+                Menu {
+                    Button("Novo Perfil", systemImage: "plus") { selectedID = model.addProfile().id }
+                    if let selected {
+                        Button("Duplicar \"\(selected.name)\"", systemImage: "plus.square.on.square") {
+                            selectedID = model.addProfile(copying: selected).id
+                        }
+                        Divider()
+                        Button("Apagar \"\(selected.name)\"…", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                            .disabled(model.profiles.count <= 1)
+                    }
+                } label: {
+                    Label("Ações do perfil", systemImage: "ellipsis")
+                }
+                .menuIndicator(.hidden)
+            }
+        }
+        .confirmationDialog("Apagar o perfil \"\(selected?.name ?? "")\"?", isPresented: $confirmDelete) {
+            Button("Apagar", role: .destructive) {
+                guard let id = selectedID else { return }
+                model.deleteProfile(id)
+                selectedID = model.profiles.first?.id
+            }
+        } message: {
+            Text("Os presets e exemplos deste perfil serão apagados do PhotoEditor. Suas fotos não são afetadas.")
+        }
         .onAppear {
             if selectedID == nil { selectedID = model.currentProfile?.id }
         }
@@ -72,6 +80,7 @@ struct ProfileEditor: View {
 
     var body: some View {
         Form {
+            header
             general
             presetsSection
             learningSection
@@ -80,14 +89,36 @@ struct ProfileEditor: View {
             outputSection
         }
         .formStyle(.grouped)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
         .confirmationDialog("Esquecer os \(exampleCount) exemplos deste perfil?", isPresented: $confirmClearExamples) {
-            Button("Esquecer exemplos", role: .destructive) { model.clearExamples(of: profileID) }
+            Button("Esquecer Exemplos", role: .destructive) { model.clearExamples(of: profileID) }
         } message: {
             Text("As fotos não são apagadas. O perfil volta a usar só o preset padrão até aprender de novo.")
         }
     }
 
     // MARK: - Seções
+
+    private var header: some View {
+        Section {
+            HStack(spacing: 16) {
+                Image(systemName: profile.wrappedValue.symbol)
+                    .font(.largeTitle)
+                    .foregroundStyle(.white)
+                    .frame(width: 60, height: 60)
+                    .background(.tint, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(profile.wrappedValue.name)
+                        .font(.title2.weight(.semibold))
+                    Text("\(presets.count) presets · \(exampleCount) fotos de exemplo · seleção \(profile.wrappedValue.culling.rigor.label.lowercased())")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 6)
+        }
+    }
 
     private var general: some View {
         Section("Geral") {
@@ -103,7 +134,7 @@ struct ProfileEditor: View {
             }
             Toggle(isOn: profile.importing.resolveNameCollisionsWithCamera) {
                 Text("Diferenciar câmeras com o mesmo nome de arquivo")
-                Text("Se a 5D e a 6D gerarem IMG_1234, a segunda vira IMG_1234_6D.")
+                Text("Se duas câmeras gerarem IMG_1234, a segunda vira IMG_1234_6D.")
             }
         }
     }
@@ -111,7 +142,7 @@ struct ProfileEditor: View {
     private var presetsSection: some View {
         Section {
             if presets.isEmpty {
-                Text("Nenhum preset ainda. Importe os presets que você usa nesse tipo de trabalho.")
+                Label("Nenhum preset ainda. Importe os presets que você usa neste tipo de trabalho.", systemImage: "camera.filters")
                     .foregroundStyle(.secondary)
             } else {
                 Picker("Preset padrão", selection: profile.editing.defaultPresetID) {
@@ -122,32 +153,32 @@ struct ProfileEditor: View {
                 }
                 DisclosureGroup("\(presets.count) presets neste perfil") {
                     ForEach(presets) { preset in
-                        HStack {
+                        LabeledContent {
+                            HStack(spacing: 8) {
+                                if preset.id == profile.wrappedValue.editing.defaultPresetID {
+                                    Text("Padrão")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Button("Remover", systemImage: "minus.circle") { model.removePreset(preset, from: profileID) }
+                                    .labelStyle(.iconOnly)
+                                    .buttonStyle(.borderless)
+                                    .help("Remover do perfil")
+                            }
+                        } label: {
                             Text(preset.displayName)
-                            Spacer()
-                            if preset.id == profile.wrappedValue.editing.defaultPresetID {
-                                Text("Padrão").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Button {
-                                model.removePreset(preset, from: profileID)
-                            } label: {
-                                Image(systemName: "minus.circle")
-                            }
-                            .buttonStyle(.borderless)
-                            .help("Remover do perfil")
                         }
                     }
                 }
             }
             HStack {
-                Button("Importar presets…") { importPresets(startingAt: nil) }
-                Button("Abrir presets do Lightroom…") { importPresets(startingAt: AppModel.lightroomPresetsFolder) }
+                Button("Importar Presets…") { importPresets(startingAt: nil) }
+                Button("Abrir Presets do Lightroom…") { importPresets(startingAt: AppModel.lightroomPresetsFolder) }
             }
         } header: {
             Text("Presets")
         } footer: {
             Text("Arquivos .xmp exportados do Lightroom (ou uma pasta com vários). O preset padrão é usado enquanto o perfil não tiver exemplos suficientes.")
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -155,13 +186,14 @@ struct ProfileEditor: View {
         Section {
             Toggle(isOn: profile.editing.learnFromExamples) {
                 Text("Aprender com as minhas edições")
-                Text("Para cada foto nova, procura as fotos mais parecidas que você já editou e repete o preset e os ajustes que você usou nelas.")
+                Text("Para cada foto nova, procura as fotos mais parecidas que você já editou e repete o preset e os ajustes delas.")
             }
             LabeledContent("Fotos de exemplo") {
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text("\(exampleCount)").monospacedDigit()
                     if exampleCount < profile.wrappedValue.editing.minimumExamples {
-                        Text("(mínimo \(profile.wrappedValue.editing.minimumExamples))").foregroundStyle(.secondary)
+                        Text("(mínimo \(profile.wrappedValue.editing.minimumExamples))")
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -169,7 +201,7 @@ struct ProfileEditor: View {
                 LabeledContent("Mínimo para começar", value: "\(profile.wrappedValue.editing.minimumExamples)")
             }
             HStack {
-                Button("Adicionar fotos editadas…") {
+                Button("Adicionar Fotos Editadas…") {
                     if let folder = Finder.chooseFolder(
                         title: "Fotos editadas",
                         message: "Escolha uma pasta exportada do Lightroom com \"Original + Configurações\" (RAW + XMP), ou a pasta de um evento já editado na aba Local.",
@@ -179,45 +211,44 @@ struct ProfileEditor: View {
                     }
                 }
                 .disabled(model.learning != nil)
-                Button("Esquecer exemplos…") { confirmClearExamples = true }
+                Button("Esquecer Exemplos…") { confirmClearExamples = true }
                     .disabled(exampleCount == 0)
             }
         } header: {
             Text("Aprendizado")
         } footer: {
-            Text("Depois de editar um evento no Lightroom, use \"Aprender com minhas edições\" na tela do evento: o perfil fica melhor a cada culto.")
-                .foregroundStyle(.secondary)
+            Text("Depois de editar um evento no Lightroom, use \"Aprender com Minhas Edições\" na tela do evento: o perfil fica melhor a cada evento.")
         }
     }
 
     private var cullingSection: some View {
-        Section("Pré-seleção") {
+        Section {
             Toggle("Pré-selecionar fotos", isOn: profile.culling.enabled)
             Picker("Rigor", selection: profile.culling.rigor) {
                 ForEach(Rigor.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
-            rulePicker("Desfocadas ou tremidas", selection: profile.culling.blur)
-            rulePicker("Estouradas ou muito escuras", selection: profile.culling.badExposure)
-            rulePicker("Repetidas (mesma cena em sequência)", selection: profile.culling.duplicates)
+            rulePicker("Desfocadas ou tremidas", symbol: "camera.metering.unknown", selection: profile.culling.blur)
+            rulePicker("Estouradas ou muito escuras", symbol: "sun.max", selection: profile.culling.badExposure)
+            rulePicker("Repetidas em sequência", symbol: "square.on.square", selection: profile.culling.duplicates)
             if profile.wrappedValue.culling.duplicates != .ignore {
                 Stepper(value: profile.culling.keepPerSequence, in: 1...5) {
                     LabeledContent("Manter por sequência", value: "\(profile.wrappedValue.culling.keepPerSequence)")
                 }
             }
-            VStack(alignment: .leading, spacing: 4) {
-                rulePicker("Olhos fechados", selection: profile.culling.eyesClosed)
-                Text("Em cultos, muita gente fecha os olhos orando ou adorando. \"Só marcar\" deixa a decisão com você.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            rulePicker("Olhos fechados", symbol: "eye.slash", selection: profile.culling.eyesClosed)
+        } header: {
+            Text("Pré-seleção")
+        } footer: {
+            Text("Em cultos, muita gente fecha os olhos orando ou adorando. \"Só marcar\" deixa a decisão com você.")
         }
-        .disabled(false)
     }
 
-    private func rulePicker(_ title: String, selection: Binding<RuleAction>) -> some View {
-        Picker(title, selection: selection) {
+    private func rulePicker(_ title: String, symbol: String, selection: Binding<RuleAction>) -> some View {
+        Picker(selection: selection) {
             ForEach(RuleAction.allCases, id: \.self) { Text($0.label).tag($0) }
+        } label: {
+            Label(title, systemImage: symbol)
         }
     }
 
@@ -233,15 +264,11 @@ struct ProfileEditor: View {
                     Slider(value: profile.editing.exposureStrength, in: 0...1)
                         .frame(maxWidth: 220)
                 }
-                LabeledContent("Correção máxima") {
-                    Picker("", selection: profile.editing.maxExposureShift) {
-                        Text("0,5 EV").tag(0.5)
-                        Text("1 EV").tag(1.0)
-                        Text("1,5 EV").tag(1.5)
-                        Text("2 EV").tag(2.0)
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 120)
+                Picker("Correção máxima", selection: profile.editing.maxExposureShift) {
+                    Text("0,5 EV").tag(0.5)
+                    Text("1 EV").tag(1.0)
+                    Text("1,5 EV").tag(1.5)
+                    Text("2 EV").tag(2.0)
                 }
             }
             Toggle(isOn: profile.editing.harmonizeWhiteBalance) {
@@ -278,7 +305,6 @@ struct ProfileEditor: View {
             Text("Marcações no Lightroom")
         } footer: {
             Text("Destaques são as 10% melhores fotos mantidas do evento.")
-                .foregroundStyle(.secondary)
         }
     }
 
@@ -300,7 +326,7 @@ struct ProfileEditor: View {
 
     static let symbols = ["music.mic", "person.2", "camera.aperture", "heart", "leaf", "building.2", "airplane", "sparkles", "person.crop.square", "figure.2.and.child.holdinghands"]
     static let symbolNames: [String: String] = [
-        "music.mic": "Culto / show",
+        "music.mic": "Culto ou show",
         "person.2": "Casal",
         "camera.aperture": "Geral",
         "heart": "Casamento",

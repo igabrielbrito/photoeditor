@@ -94,6 +94,57 @@ jobs:
           echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
           ls -la "$ZIP"
 
+      - name: Verificar ícone
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$APP/Contents/Info.plist"
+          INFO=$(xcrun --sdk macosx assetutil --info "$APP/Contents/Resources/Assets.car")
+          echo "$INFO" | grep -E '"(Name|AssetType|Appearance)"' | sort | uniq -c | head -30
+          echo "$INFO" | grep -q 'AppIcon' || { echo "::error::Ícone AppIcon não encontrado no Assets.car"; exit 1; }
+
+      - name: Capturas de tela (modo demonstração)
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")
+          mkdir -p shots
+          shoot() {
+            local name=$1; shift
+            "$APP/Contents/MacOS/$EXE" --demo "$@" --snapshot "$PWD/shots/$name.png" > "shots/$name.log" 2>&1 &
+            local pid=$!
+            for _ in $(seq 1 60); do kill -0 $pid 2>/dev/null || break; sleep 0.5; done
+            kill $pid 2>/dev/null || true
+            sleep 1
+          }
+          for screen in home session progress import profiles preview; do
+            shoot "$screen" --screen "$screen"
+          done
+          shoot "home-dark" --screen home -AppleInterfaceStyle Dark
+          shoot "session-dark" --screen session -AppleInterfaceStyle Dark
+          # Ícone como o Finder mostra
+          swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$APP" shots/icon.png || true
+          ls -la shots
+
+      - name: Publicar capturas na branch ci/screenshots
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots
+          rm -f *.log
+          git init -q
+          git checkout -q -b ci/screenshots
+          git add .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Capturas de tela do build ${{ steps.meta.outputs.build }} (${GITHUB_SHA::7})"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci/screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        with:
+          name: capturas-build${{ steps.meta.outputs.build }}
+          path: shots
+          retention-days: 14
+
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.package.outputs.zip }}

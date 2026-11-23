@@ -88,11 +88,9 @@ struct PhotoAnalyzer: Sendable {
 
         var aesthetic: Double?
         var utility: Bool?
-        if #available(macOS 15.0, *) {
-            if let scores = try? await Aesthetics.scores(for: preview) {
-                aesthetic = scores.overall
-                utility = scores.isUtility
-            }
+        if let scores = try? await Aesthetics.scores(for: preview) {
+            aesthetic = scores.overall
+            utility = scores.isUtility
         }
 
         var temperature: Double?
@@ -270,8 +268,7 @@ struct PhotoAnalyzer: Sendable {
     }
 }
 
-/// Nota estética do macOS 15+ (a mesma tecnologia que o app Fotos usa para destaques).
-@available(macOS 15.0, *)
+/// Nota estética do macOS (a mesma tecnologia que o app Fotos usa para destaques).
 enum Aesthetics {
     struct Scores {
         var overall: Double

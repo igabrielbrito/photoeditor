@@ -7,91 +7,101 @@ struct HomeView: View {
     private var recent: [ImportSession] { Array(model.sessions.prefix(12)) }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
-                if model.cards.isEmpty {
-                    EmptyCardState()
-                } else {
-                    VStack(alignment: .leading, spacing: 14) {
-                        SectionTitle(model.cards.count == 1 ? "Cartão conectado" : "Cartões conectados")
-                        ForEach(model.cards) { card in
-                            CardTile(card: card)
-                        }
-                    }
+        Group {
+            if model.cards.isEmpty && recent.isEmpty {
+                ContentUnavailableView {
+                    Label("Conecte um cartão", systemImage: "sdcard")
+                } description: {
+                    Text("Quando o cartão da câmera for conectado, ele aparece aqui pronto para importar. Também dá para processar uma pasta que já está no Mac.")
+                } actions: {
+                    Button("Escolher Pasta…") { model.requestImportFromFolder() }
+                        .buttonStyle(.glass)
+                        .controlSize(.large)
                 }
-
-                if !recent.isEmpty {
-                    VStack(alignment: .leading, spacing: 14) {
-                        SectionTitle("Recentes")
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 230, maximum: 320), spacing: 18)], spacing: 18) {
-                            ForEach(recent) { session in
-                                SessionTile(session: session, progress: model.jobs[session.id])
-                            }
-                        }
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 36) {
+                        cardsSection
+                        if !recent.isEmpty { recentSection }
                     }
+                    .padding(.horizontal, 28)
+                    .padding(.vertical, 24)
+                    .frame(maxWidth: 1180, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .padding(32)
-            .frame(maxWidth: 1100, alignment: .leading)
-            .frame(maxWidth: .infinity)
         }
         .navigationTitle("Início")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button {
+                Button("Importar Pasta", systemImage: "folder.badge.plus") {
                     model.requestImportFromFolder()
-                } label: {
-                    Label("Importar pasta", systemImage: "folder.badge.plus")
                 }
                 .help("Processar fotos que já estão no Mac (⇧⌘I)")
             }
         }
     }
-}
 
-struct SectionTitle: View {
-    let text: String
+    // MARK: - Cartões
 
-    init(_ text: String) { self.text = text }
-
-    var body: some View {
-        Text(text)
-            .font(.title3.weight(.semibold))
-    }
-}
-
-private struct EmptyCardState: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        ContentUnavailableView {
-            Label("Conecte um cartão", systemImage: "sdcard")
-        } description: {
-            Text("Quando o cartão da câmera for conectado, ele aparece aqui pronto para importar. Você também pode processar uma pasta que já está no Mac.")
-        } actions: {
-            Button("Escolher pasta…") { model.requestImportFromFolder() }
+    @ViewBuilder
+    private var cardsSection: some View {
+        if model.cards.isEmpty {
+            HStack(spacing: 14) {
+                Image(systemName: "sdcard")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nenhum cartão conectado")
+                        .font(.headline)
+                    Text("Conecte o cartão da câmera para importar um novo evento.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Escolher Pasta…") { model.requestImportFromFolder() }
+                    .buttonStyle(.glass)
+            }
+            .padding(18)
+            .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(model.cards) { card in
+                    CardRow(card: card)
+                }
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 300)
-        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    // MARK: - Recentes
+
+    private var recentSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Recentes")
+                .font(.title2.weight(.semibold))
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 220, maximum: 300), spacing: 22, alignment: .top)], alignment: .leading, spacing: 26) {
+                ForEach(recent) { session in
+                    SessionTile(session: session, progress: model.jobs[session.id])
+                }
+            }
+        }
     }
 }
 
-private struct CardTile: View {
+/// Um cartão conectado: o ponto de partida do fluxo.
+private struct CardRow: View {
     @Environment(AppModel.self) private var model
     let card: CameraCard
 
     var body: some View {
-        HStack(alignment: .center, spacing: 20) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.accentColor.gradient)
-                Image(systemName: "sdcard.fill")
-                    .font(.system(size: 30, weight: .medium))
-                    .foregroundStyle(.white)
-            }
-            .frame(width: 72, height: 72)
+        HStack(alignment: .center, spacing: 18) {
+            Image(systemName: "sdcard.fill")
+                .font(.largeTitle)
+                .foregroundStyle(.white)
+                .frame(width: 64, height: 64)
+                .background(.tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(card.name)
                     .font(.title2.weight(.semibold))
                 if let count = card.photoCount {
@@ -99,7 +109,7 @@ private struct CardTile: View {
                         .foregroundStyle(.secondary)
                     if card.previouslyImportedCount > 0 {
                         Label(previousSummary, systemImage: "clock.arrow.circlepath")
-                            .font(.callout)
+                            .font(.subheadline)
                             .foregroundStyle(.orange)
                     }
                 } else {
@@ -112,29 +122,21 @@ private struct CardTile: View {
 
             Spacer(minLength: 16)
 
-            Button {
-                model.eject(card)
-            } label: {
-                Image(systemName: "eject")
-            }
-            .buttonStyle(.borderless)
-            .controlSize(.large)
-            .help("Ejetar \(card.name)")
+            Button("Ejetar", systemImage: "eject.fill") { model.eject(card) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.extraLarge)
+                .help("Ejetar \(card.name)")
 
-            Button {
-                model.requestImport(card: card)
-            } label: {
-                Text("Importar…")
-                    .frame(minWidth: 90)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .keyboardShortcut(.defaultAction)
-            .disabled(card.photoCount == 0)
+            Button("Importar…") { model.requestImport(card: card) }
+                .buttonStyle(.glassProminent)
+                .controlSize(.extraLarge)
+                .keyboardShortcut(.defaultAction)
+                .disabled(card.photoCount == 0)
         }
         .padding(20)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.separator.opacity(0.6)))
+        .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
     private func summary(count: Int) -> String {
@@ -151,13 +153,14 @@ private struct CardTile: View {
     }
 }
 
+/// Evento recente, no estilo dos álbuns do app Fotos.
 private struct SessionTile: View {
     @Environment(AppModel.self) private var model
     let session: ImportSession
     let progress: JobProgress?
 
     private var cover: URL? {
-        let photo = session.photos.first(where: { $0.decision?.isSequencePick == true || $0.decision?.isHighlight == true })
+        let photo = session.photos.first(where: { $0.decision?.isSequencePick == true && $0.verdict == .keep })
             ?? session.photos.first(where: { $0.verdict == .keep && $0.analysis != nil })
         guard let photo else { return nil }
         return AppInfo.thumbnailsDirectory(for: session.id).appendingPathComponent(photo.id + ".jpg")
@@ -167,36 +170,37 @@ private struct SessionTile: View {
         Button {
             model.selection = .session(session.id)
         } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                ThumbnailImage(url: cover, contentMode: .fill)
-                    .frame(height: 150)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                    .overlay(alignment: .bottomLeading) {
+            VStack(alignment: .leading, spacing: 9) {
+                Color.clear
+                    .aspectRatio(3 / 2, contentMode: .fit)
+                    .overlay { ThumbnailImage(url: cover, contentMode: .fill) }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(alignment: .bottom) {
                         if let progress, progress.isRunning {
                             ProgressView(value: progress.fraction)
-                                .progressViewStyle(.linear)
-                                .tint(.white)
+                                .padding(10)
+                                .glassEffect(.regular, in: .rect(cornerRadius: 10))
                                 .padding(10)
                         }
                     }
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(session.eventName.isEmpty ? "Sem nome" : session.eventName)
                         .font(.headline)
                         .lineLimit(1)
                     Text(detail)
-                        .font(.callout)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                .padding(12)
             }
-            .background(.background.secondary)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.separator.opacity(0.6)))
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Button("Abrir no Lightroom", systemImage: "arrow.up.forward.app") { model.openInLightroom(session) }
+                .disabled(session.status != .ready)
+            Button("Mostrar no Finder", systemImage: "folder") { Finder.reveal(session.folderURL) }
+        }
     }
 
     private var detail: String {

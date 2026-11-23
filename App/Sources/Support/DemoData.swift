@@ -1,0 +1,238 @@
+import AppKit
+import CoreImage
+import Foundation
+import PhotoEditorCore
+
+/// Dados de exemplo para `--demo`: um cartão conectado, eventos com fotos
+/// analisadas e um perfil com presets. Usado para capturas de tela e para
+/// testar a interface sem cartão nem fotos de verdade.
+///
+/// `--screen home|session|progress|import|profiles|preview` escolhe a tela inicial.
+@MainActor
+enum DemoData {
+    static func install(into model: AppModel) {
+        let fileManager = FileManager.default
+        try? fileManager.removeItem(at: AppInfo.sessionsDirectory)
+
+        // Perfil com presets
+        if let profile = model.profiles.first {
+            installPresets(in: profile, model: model)
+        }
+        guard let profile = model.profiles.first else { return }
+
+        let calendar = Calendar.current
+        let sunday = calendar.nextDate(after: Date().addingTimeInterval(-8 * 86400), matching: DateComponents(hour: 19, minute: 30, weekday: 1), matchingPolicy: .nextTime) ?? Date()
+        let wednesday = calendar.nextDate(after: sunday.addingTimeInterval(-7 * 86400), matching: DateComponents(hour: 20, minute: 0, weekday: 4), matchingPolicy: .nextTime) ?? Date()
+
+        let main = makeSession(name: "Culto Domingo Noite", date: sunday, count: 64, seed: 1, profile: profile)
+        let older = makeSession(name: "Culto Quarta Noite", date: wednesday, count: 36, seed: 7, profile: profile)
+        var running = makeSession(name: "Conferência de Jovens", date: Date(), count: 48, seed: 13, profile: profile)
+        running.status = .analyzing
+        for index in running.photos.indices where index >= 28 {
+            running.photos[index].analysis = nil
+            running.photos[index].decision = nil
+        }
+
+        model.sessions = [running, main, older]
+        for session in model.sessions { try? model.sessionStore.save(session) }
+        model.jobs[running.id] = JobProgress(phase: .analyzing, completed: 28, total: 48, phaseStartedAt: Date().addingTimeInterval(-40))
+
+        model.cards = [CameraCard(
+            volume: URL(fileURLWithPath: "/Volumes/EOS_DIGITAL"),
+            name: "EOS_DIGITAL",
+            photoCount: 842,
+            totalBytes: 21_400_000_000,
+            newestDate: Date().addingTimeInterval(-2 * 3600),
+            oldestDate: Date().addingTimeInterval(-4 * 3600),
+            previouslyImported: [(eventName: "Culto Quarta Noite", count: 36)]
+        )]
+
+        switch AppInfo.argument("--screen") ?? "home" {
+        case "session":
+            model.selection = .session(main.id)
+        case "preview":
+            model.selection = .session(main.id)
+            model.demoOpensPreview = true
+        case "progress":
+            model.selection = .session(running.id)
+        case "import":
+            model.selection = .home
+            if let card = model.cards.first { model.requestImport(card: card) }
+        case "profiles":
+            model.selection = .profiles
+        default:
+            model.selection = .home
+        }
+    }
+
+    // MARK: - Sessões
+
+    private static func makeSession(name: String, date: Date, count: Int, seed: UInt64, profile: Profile) -> ImportSession {
+        var generator = SeededGenerator(seed: seed)
+        let id = UUID()
+        let thumbnails = AppInfo.thumbnailsDirectory(for: id)
+        try? FileManager.default.createDirectory(at: thumbnails, withIntermediateDirectories: true)
+
+        var photos: [SessionPhoto] = []
+        var analyses: [PhotoAnalysis] = []
+        for index in 0..<count {
+            let fileName = String(format: "IMG_%04ld.CR2", 4200 + index)
+            let scene = index / 4
+            var rng = SeededGenerator(seed: seed &* 1000 &+ UInt64(scene))
+            let hue = Double.random(in: 0...1, using: &rng)
+            let sharp = index % 11 == 5 ? 18.0 : Double.random(in: 180...900, using: &generator)
+            let bright = index % 17 == 9 ? 0.86 : Double.random(in: 0.18...0.45, using: &generator)
+            if let image = renderStageImage(hue: hue, brightness: bright, blur: sharp < 50, variant: index, generator: &generator) {
+                PhotoAnalyzer.writeJPEG(image, to: thumbnails.appendingPathComponent(fileName + ".jpg"))
+            }
+            var faces: [FaceInfo] = []
+            if index % 3 == 0 {
+                let closed = index % 13 == 6
+                faces.append(FaceInfo(
+                    bounds: NormalizedRect(x: 0.4, y: 0.25, width: 0.12, height: 0.18),
+                    captureQuality: Double.random(in: 0.3...0.8, using: &generator),
+                    leftEyeOpenness: closed ? 0.05 : 0.3,
+                    rightEyeOpenness: closed ? 0.06 : 0.32,
+                    sharpness: sharp
+                ))
+            }
+            let analysis = PhotoAnalysis(
+                id: fileName,
+                captureDate: date.addingTimeInterval(Double(scene) * 45 + Double(index % 4) * 0.4),
+                cameraModel: index % 5 == 0 ? "Canon EOS 6D" : "Canon EOS 5D Mark III",
+                lensModel: "EF24-70mm f/2.8L II USM",
+                iso: Double([1600, 2500, 3200, 6400][index % 4]),
+                shutterSeconds: 1.0 / 200,
+                aperture: 2.8,
+                focalLength: Double([35, 50, 70, 24][index % 4]),
+                asShotTemperature: Double.random(in: 3600...5600, using: &generator),
+                asShotTint: 4,
+                sharpness: sharp,
+                exposure: ExposureStats(meanLuma: bright, highlightClip: bright > 0.8 ? 0.35 : 0.01, shadowClip: 0.1),
+                faces: faces,
+                featurePrint: [Float(scene), Float(hue), 0.2],
+                aestheticScore: Double.random(in: -0.3...0.8, using: &generator)
+            )
+            analyses.append(analysis)
+            photos.append(SessionPhoto(id: fileName, analysis: analysis))
+        }
+
+        var session = ImportSession(
+            id: id,
+            eventName: name,
+            folderPath: NSTemporaryDirectory() + EventNaming.folderName(eventName: name, date: date),
+            profileID: profile.id,
+            eventDate: date,
+            status: .ready,
+            photos: photos
+        )
+        let decisions = CullingEngine.evaluate(analyses, settings: profile.culling, output: profile.output)
+        let presetID = profile.editing.defaultPresetID
+        for index in session.photos.indices {
+            session.photos[index].decision = decisions[session.photos[index].id]
+            var settings = DevelopSettings()
+            settings.setNumber("Exposure2012", Double(index % 7) * 0.1 - 0.2)
+            settings["WhiteBalance"] = "Custom"
+            settings.setNumber("Temperature", 4200 + Double(index % 5) * 100)
+            settings.setNumber("Tint", 6)
+            session.photos[index].plan = EditPlan(presetID: presetID, settings: settings, source: .preset)
+        }
+        if session.photos.count > 10 { session.photos[10].override = .keep }
+        return session
+    }
+
+    // MARK: - Imagens de exemplo (palco com luzes)
+
+    private static func renderStageImage(hue: Double, brightness: Double, blur: Bool, variant: Int, generator: inout SeededGenerator) -> CGImage? {
+        let width = 480, height = 320
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        let base = NSColor(hue: hue, saturation: 0.7, brightness: brightness * 0.5, alpha: 1).cgColor
+        let deep = NSColor(hue: hue, saturation: 0.9, brightness: 0.04, alpha: 1).cgColor
+        let gradient = CGGradient(colorsSpace: nil, colors: [base, deep] as CFArray, locations: [0, 1])!
+        context.drawLinearGradient(gradient, start: CGPoint(x: 0, y: CGFloat(height)), end: CGPoint(x: 0, y: 0), options: [])
+
+        // Feixes de luz
+        for beam in 0..<4 {
+            let x = CGFloat(Double(beam) / 3 * Double(width))
+            let color = NSColor(hue: (hue + Double(beam) * 0.08).truncatingRemainder(dividingBy: 1), saturation: 0.6, brightness: 1, alpha: 0.22).cgColor
+            context.setFillColor(color)
+            context.move(to: CGPoint(x: x, y: CGFloat(height)))
+            context.addLine(to: CGPoint(x: x - 70 + CGFloat(variant % 3) * 20, y: 0))
+            context.addLine(to: CGPoint(x: x + 70, y: 0))
+            context.closePath()
+            context.fillPath()
+        }
+        // Luzes
+        for _ in 0..<6 {
+            let x = CGFloat.random(in: 0...CGFloat(width), using: &generator)
+            let y = CGFloat.random(in: CGFloat(height) * 0.6...CGFloat(height), using: &generator)
+            let radius = CGFloat.random(in: 18...60, using: &generator)
+            let light = NSColor(hue: (hue + 0.1).truncatingRemainder(dividingBy: 1), saturation: 0.3, brightness: 1, alpha: 0.9).cgColor
+            let clear = NSColor(hue: hue, saturation: 0.3, brightness: 1, alpha: 0).cgColor
+            let glow = CGGradient(colorsSpace: nil, colors: [light, clear] as CFArray, locations: [0, 1])!
+            context.drawRadialGradient(glow, startCenter: CGPoint(x: x, y: y), startRadius: 0, endCenter: CGPoint(x: x, y: y), endRadius: radius, options: [])
+        }
+        // Silhuetas
+        context.setFillColor(NSColor(white: 0.02, alpha: 0.92).cgColor)
+        for person in 0..<5 {
+            let x = CGFloat(40 + person * 95 + (variant % 4) * 6)
+            let headY = CGFloat(110 + (person % 2) * 14)
+            context.fillEllipse(in: CGRect(x: x, y: headY, width: 34, height: 40))
+            context.fill(CGRect(x: x - 14, y: 0, width: 62, height: headY - 4))
+        }
+        if brightness > 0.8 {
+            context.setFillColor(NSColor(white: 1, alpha: 0.75).cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        guard let image = context.makeImage() else { return nil }
+        guard blur else { return image }
+        let filtered = CIImage(cgImage: image).clampedToExtent().applyingGaussianBlur(sigma: 6).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+        return CIContext().createCGImage(filtered, from: filtered.extent)
+    }
+
+    // MARK: - Presets
+
+    private static func installPresets(in profile: Profile, model: AppModel) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("photoeditor-demo-presets", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let names = ["Palco Quente", "Palco Frio", "Louvor Suave", "Pregação Natural", "Preto e Branco"]
+        for (index, name) in names.enumerated() {
+            let xml = """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/">
+             <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+              <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
+               crs:PresetType="Normal" crs:UUID="DEMO\(index)" crs:ProcessVersion="15.4"
+               crs:Contrast2012="+\(10 + index)" crs:Highlights2012="-40" crs:HasSettings="True">
+               <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">\(name)</rdf:li></rdf:Alt></crs:Name>
+               <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Cultos</rdf:li></rdf:Alt></crs:Group>
+              </rdf:Description>
+             </rdf:RDF>
+            </x:xmpmeta>
+            """
+            try? xml.write(to: folder.appendingPathComponent("\(name).xmp"), atomically: true, encoding: .utf8)
+        }
+        _ = try? model.profileStore.importPresets(from: [folder], into: profile.id)
+        model.reloadPresetsAndExamples(for: profile.id)
+        if var updated = model.profile(profile.id) {
+            updated.editing.defaultPresetID = "DEMO0"
+            model.save(updated)
+        }
+    }
+}
+
+/// Gerador pseudoaleatório determinístico (mesmas imagens a cada execução).
+struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+
+    init(seed: UInt64) { state = seed &+ 0x9E3779B97F4A7C15 }
+
+    mutating func next() -> UInt64 {
+        state = state &* 6364136223846793005 &+ 1442695040888963407
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+}

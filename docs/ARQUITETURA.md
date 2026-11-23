@@ -42,6 +42,14 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - **Perfis versionáveis.** Todos os tipos salvos decodificam com valores padrão,
   então versões novas do app abrem perfis antigos.
 
+## Design
+
+- macOS 26 (Tahoe) ou mais novo. Liquid Glass na navegação e nos controles; o conteúdo fica sem vidro.
+- Ícone em `App/Resources/AppIcon.icon` (formato do Icon Composer): fundo + camada SVG do diafragma.
+  Gerado por script; pode ser aberto e ajustado no Icon Composer (Xcode → Open Developer Tool).
+- `--demo` carrega dados de exemplo numa pasta separada; `--screen home|session|progress|import|profiles|preview`
+  escolhe a tela; `--snapshot arquivo.png` salva a janela e fecha (usado pelo CI).
+
 ## Onde ficam os dados
 
 - Perfis, presets e exemplos: `~/Library/Application Support/<id do app>/Profiles`

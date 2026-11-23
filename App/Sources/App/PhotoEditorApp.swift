@@ -7,27 +7,23 @@ struct PhotoEditorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var model = AppModel()
 
+    init() {
+        TipsSetup.configure()
+    }
+
     var body: some Scene {
         Window(AppInfo.displayName, id: "main") {
             RootView()
                 .environment(model)
                 .environmentObject(model.preferences)
-                .frame(minWidth: 940, minHeight: 600)
-                .task { model.start() }
+                .frame(minWidth: 960, minHeight: 620)
+                .task {
+                    model.start()
+                    Snapshot.scheduleIfRequested()
+                }
         }
-        .defaultSize(width: 1280, height: 820)
-        .commands {
-            CommandGroup(replacing: .newItem) {
-                Button("Importar pasta…") { model.requestImportFromFolder() }
-                    .keyboardShortcut("i", modifiers: [.command, .shift])
-            }
-            CommandGroup(after: .sidebar) {
-                Button("Início") { model.selection = .home }
-                    .keyboardShortcut("1", modifiers: .command)
-                Button("Perfis") { model.selection = .profiles }
-                    .keyboardShortcut("2", modifiers: .command)
-            }
-        }
+        .defaultSize(width: 1320, height: 860)
+        .commands { AppCommands(model: model) }
 
         Settings {
             SettingsView()
@@ -54,6 +50,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
+// MARK: - Menus
+
+struct AppCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            ForEach(model.cards) { card in
+                Button("Importar \(card.name)…", systemImage: "sdcard") { model.requestImport(card: card) }
+            }
+            Button("Importar Pasta…", systemImage: "folder.badge.plus") { model.requestImportFromFolder() }
+                .keyboardShortcut("i", modifiers: [.command, .shift])
+        }
+        CommandGroup(before: .sidebar) {
+            Button("Início", systemImage: "house") { model.selection = .home }
+                .keyboardShortcut("1", modifiers: .command)
+            Button("Perfis", systemImage: "slider.horizontal.3") { model.selection = .profiles }
+                .keyboardShortcut("2", modifiers: .command)
+            Divider()
+        }
+    }
+}
+
 /// Ícone na barra de menus. Fica sempre ativo, então é ele que traz a janela
 /// de volta quando um cartão é conectado com a janela fechada.
 struct MenuBarLabel: View {
@@ -76,29 +95,44 @@ struct MenuBarContent: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        ForEach(model.sessions.filter { model.jobs[$0.id]?.isRunning == true }) { session in
-            if let job = model.jobs[session.id] {
-                Text("\(session.eventName): \(job.title)")
-            }
-        }
-        if model.cards.isEmpty {
-            Text("Nenhum cartão conectado")
-        } else {
-            ForEach(model.cards) { card in
-                Button("Importar \(card.name)…") {
-                    show()
-                    model.requestImport(card: card)
+        let running = model.sessions.filter { model.jobs[$0.id]?.isRunning == true }
+        if !running.isEmpty {
+            Section("Em andamento") {
+                ForEach(running) { session in
+                    if let job = model.jobs[session.id] {
+                        Button("\(session.eventName): \(job.title)", systemImage: "hourglass") {
+                            model.selection = .session(session.id)
+                            show()
+                        }
+                    }
                 }
             }
         }
-        Divider()
-        Button("Abrir \(AppInfo.displayName)") { show() }
-            .keyboardShortcut("o")
-        SettingsLink { Text("Ajustes…") }
+        Section {
+            if model.cards.isEmpty {
+                Button("Nenhum cartão conectado", systemImage: "sdcard") {}
+                    .disabled(true)
+            } else {
+                ForEach(model.cards) { card in
+                    Button("Importar \(card.name)…", systemImage: "sdcard") {
+                        show()
+                        model.requestImport(card: card)
+                    }
+                }
+            }
+        }
+        Section {
+            Button("Abrir \(AppInfo.displayName)", systemImage: "macwindow") { show() }
+                .keyboardShortcut("o")
+            SettingsLink {
+                Label("Ajustes…", systemImage: "gearshape")
+            }
             .keyboardShortcut(",")
-        Divider()
-        Button("Encerrar") { NSApp.terminate(nil) }
-            .keyboardShortcut("q")
+        }
+        Section {
+            Button("Encerrar \(AppInfo.displayName)", systemImage: "power") { NSApp.terminate(nil) }
+                .keyboardShortcut("q")
+        }
     }
 
     private func show() {

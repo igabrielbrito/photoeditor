@@ -5,6 +5,17 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Design (macOS 26 · Liquid Glass)
+- Requer macOS 26 (Tahoe): interface nativa com Liquid Glass na barra lateral, na barra de ferramentas e nos controles flutuantes.
+- Ícone em camadas (Icon Composer), com as aparências clara, escura, transparente e colorida feitas pelo sistema.
+- Barra de ferramentas agrupada: filtro Todas/Mantidas/Rejeitadas, filtro por motivo, tamanho das miniaturas e "Abrir no Lightroom" em destaque.
+- Progresso da importação num painel de vidro flutuante, sem empurrar o conteúdo.
+- Foto grande com controles de vidro (anterior, manter, rejeitar, próxima).
+- Assistente de importação com cabeçalho por passo e botões padrão do sistema.
+- Perfis editados num formulário no estilo dos Ajustes do Sistema, escolhidos na barra de ferramentas.
+- Busca de eventos na barra lateral, menus com ícones e dicas nativas (TipKit).
+- Modo demonstração (`--demo`) e capturas de tela automáticas no CI.
+
 ### Adicionado
 - Detecção do cartão da câmera (pasta DCIM) com contagem de fotos e aviso de fotos já importadas.
 - Assistente de importação em 3 passos (evento, o que fazer, resumo), lembrando as últimas escolhas.

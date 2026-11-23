@@ -1,6 +1,8 @@
+import AppKit
 import PhotoEditorCore
 import SwiftUI
 
+/// Ajustes (⌘,): janela padrão do macOS com abas na barra de ferramentas.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @EnvironmentObject private var preferences: Preferences
@@ -9,13 +11,11 @@ struct SettingsView: View {
 
     var body: some View {
         TabView {
-            general
-                .tabItem { Label("Geral", systemImage: "gearshape") }
-            about
-                .tabItem { Label("Sobre", systemImage: "info.circle") }
+            Tab("Geral", systemImage: "gearshape") { general }
+            Tab("Pastas", systemImage: "folder") { folders }
+            Tab("Sobre", systemImage: "info.circle") { about }
         }
-        .frame(width: 540)
-        .padding(.vertical, 8)
+        .frame(width: 560)
     }
 
     private var general: some View {
@@ -23,9 +23,11 @@ struct SettingsView: View {
             Section("Cartões") {
                 Toggle("Mostrar o app quando um cartão for conectado", isOn: $preferences.showWindowOnCard)
                 Toggle("Ejetar o cartão depois de copiar", isOn: $preferences.ejectAfterImport)
+            }
+            Section {
                 Toggle(isOn: $launchAtLogin) {
-                    Text("Abrir ao iniciar a sessão")
-                    Text("Fica no menu, esperando o cartão. Usa pouquíssimos recursos.")
+                    Text("Abrir ao iniciar sessão")
+                    Text("O app fica no menu, esperando o cartão, e usa pouquíssimos recursos.")
                 }
                 .onChange(of: launchAtLogin) {
                     do {
@@ -36,40 +38,56 @@ struct SettingsView: View {
                     }
                 }
                 if let launchError {
-                    Text(launchError).font(.caption).foregroundStyle(.red)
+                    Label(launchError, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
                 }
             }
+            Section("Lightroom") {
+                LabeledContent("Aplicativo") {
+                    if Lightroom.isInstalled {
+                        Label(Lightroom.name, systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                    } else {
+                        Label("Não encontrado", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
 
+    private var folders: some View {
+        Form {
             Section {
-                LabeledContent("Pastas de evento em") {
+                LabeledContent("Pastas de evento") {
                     FolderButton(path: preferences.destinationRootPath) {
                         if let url = Finder.chooseFolder(title: "Onde criar as pastas de evento?", startingAt: preferences.destinationRoot).first {
                             preferences.destinationRootPath = url.path
                         }
                     }
                 }
-                LabeledContent("Pastas de exportação em") {
+            } footer: {
+                Text("Se esta pasta estiver no iCloud (Mesa ou Documentos), deixe-a como \"Manter Baixado\" para o Lightroom sempre encontrar os arquivos. Num lugar com internet ruim, prefira uma pasta fora do iCloud.")
+            }
+            Section {
+                LabeledContent("Pastas de exportação") {
                     HStack {
-                        FolderButton(path: preferences.exportRootPath ?? "Não definido") {
+                        FolderButton(path: preferences.exportRootPath ?? "Não definida") {
                             if let url = Finder.chooseFolder(title: "Onde criar as pastas de exportação?").first {
                                 preferences.exportRootPath = url.path
                             }
                         }
                         if preferences.exportRootPath != nil {
-                            Button("Limpar") { preferences.exportRootPath = nil }
-                                .buttonStyle(.link)
+                            Button("Limpar", systemImage: "xmark.circle.fill") { preferences.exportRootPath = nil }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                                .help("Não criar pastas de exportação")
                         }
                     }
                 }
-            } header: {
-                Text("Pastas")
             } footer: {
-                Text("Se a pasta das fotos estiver no iCloud (Mesa/Documentos), deixe-a como \"Manter baixado\" para o Lightroom sempre encontrar os arquivos.")
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Lightroom") {
-                LabeledContent("Aplicativo", value: Lightroom.isInstalled ? Lightroom.name : "Não encontrado")
+                Text("Com o Google Drive para desktop, escolha a pasta compartilhada da equipe. O que você exportar do Lightroom para lá sobe sozinho.")
             }
         }
         .formStyle(.grouped)
@@ -78,15 +96,27 @@ struct SettingsView: View {
     private var about: some View {
         Form {
             Section {
-                LabeledContent("Versão", value: AppInfo.versionDescription)
+                HStack(spacing: 16) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 64, height: 64)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(AppInfo.displayName)
+                            .font(.title2.weight(.semibold))
+                        Text("Versão \(AppInfo.versionDescription)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            Section {
                 LabeledContent("Canal", value: AppInfo.isDevelopmentBuild ? "Desenvolvimento" : "Produção")
                 LabeledContent("Dados do app") {
                     Button("Mostrar no Finder") { Finder.reveal(AppInfo.supportDirectory) }
                         .buttonStyle(.link)
                 }
             } footer: {
-                Text("Todo o processamento acontece neste Mac. Nenhuma foto sai do computador.")
-                    .foregroundStyle(.secondary)
+                Label("Todo o processamento acontece neste Mac. Nenhuma foto sai do computador.", systemImage: "lock")
             }
         }
         .formStyle(.grouped)

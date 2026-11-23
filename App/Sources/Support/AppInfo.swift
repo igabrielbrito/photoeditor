@@ -38,10 +38,24 @@ enum AppInfo {
     /// Gravado nos sidecars para identificar quem os escreveu.
     static var creatorTool: String { "PhotoEditor \(version)" }
 
+    // MARK: - Modo demonstração (capturas de tela e testes de interface)
+
+    /// `--demo`: dados de exemplo numa pasta separada, sem tocar nos dados reais.
+    static let isDemo = ProcessInfo.processInfo.arguments.contains("--demo")
+
+    /// Valor de um argumento de linha de comando (`--screen session` → "session").
+    static func argument(_ name: String) -> String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }
+
+    private static var dataFolderName: String { isDemo ? bundleIdentifier + ".demo" : bundleIdentifier }
+
     static var supportDirectory: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        let url = base.appendingPathComponent(bundleIdentifier, isDirectory: true)
+        let url = base.appendingPathComponent(dataFolderName, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
@@ -49,7 +63,7 @@ enum AppInfo {
     static var cachesDirectory: URL {
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        let url = base.appendingPathComponent(bundleIdentifier, isDirectory: true)
+        let url = base.appendingPathComponent(dataFolderName, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }

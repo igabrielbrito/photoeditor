@@ -5,7 +5,7 @@ name: PhotoEditor
 options:
   bundleIdPrefix: io.github.igabrielbrito
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: pt-BR
 

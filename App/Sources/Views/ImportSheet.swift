@@ -16,9 +16,17 @@ struct ImportSheet: View {
 
         var title: String {
             switch self {
-            case .event: return "Evento"
-            case .actions: return "O que fazer"
-            case .summary: return "Resumo"
+            case .event: return "Sobre o evento"
+            case .actions: return "O que fazer com as fotos"
+            case .summary: return "Tudo pronto para começar"
+            }
+        }
+
+        var message: String {
+            switch self {
+            case .event: return "O nome e a data viram o nome da pasta."
+            case .actions: return "Escolha o perfil e as etapas automáticas."
+            case .summary: return "Confira antes de começar. O cartão nunca é alterado."
             }
         }
     }
@@ -55,7 +63,6 @@ struct ImportSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
             Group {
                 switch step {
                 case .event: eventStep
@@ -64,70 +71,85 @@ struct ImportSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            Divider()
+            .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .trailing)), removal: .opacity))
             footer
         }
-        .frame(width: 600, height: 560)
+        .frame(width: 620, height: 640)
         .task { await prepare() }
     }
 
     // MARK: - Cabeçalho e rodapé
 
     private var header: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 12) {
-                Image(systemName: request.isCard ? "sdcard.fill" : "folder.fill")
-                    .font(.title2)
-                    .foregroundStyle(Color.accentColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(request.isCard ? "Importar \(request.title)" : "Processar \(request.title)")
-                        .font(.headline)
-                    Group {
-                        if let scan {
-                            Text("\(Format.photos(scan.count)) · \(Format.size(scan.bytes))")
-                        } else {
-                            Text("Lendo fotos…")
-                        }
-                    }
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                }
-                Spacer()
-            }
-            HStack(spacing: 8) {
+        VStack(spacing: 10) {
+            Image(systemName: request.isCard ? "sdcard.fill" : "folder.fill")
+                .font(.largeTitle)
+                .foregroundStyle(.white)
+                .frame(width: 64, height: 64)
+                .background(.tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            Text(step.title)
+                .font(.title2.weight(.semibold))
+            Text(step.message)
+                .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
                 ForEach(Step.allCases, id: \.self) { item in
-                    StepPill(index: item.rawValue + 1, title: item.title, state: item == step ? .current : (item.rawValue < step.rawValue ? .done : .upcoming))
-                    if item != Step.allCases.last {
-                        Rectangle().fill(.separator).frame(height: 1).frame(maxWidth: 40)
-                    }
+                    Capsule()
+                        .fill(item == step ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.secondary))
+                        .frame(width: item == step ? 20 : 7, height: 7)
                 }
             }
+            .padding(.top, 4)
+            .accessibilityElement()
+            .accessibilityLabel("Passo \(step.rawValue + 1) de \(Step.allCases.count)")
         }
-        .padding(20)
+        .multilineTextAlignment(.center)
+        .padding(.top, 28)
+        .padding(.bottom, 6)
+        .padding(.horizontal, 32)
+        .animation(.snappy, value: step)
     }
 
     private var footer: some View {
         HStack {
+            Group {
+                if let scan {
+                    Label("\(Format.photos(scan.count)) · \(Format.size(scan.bytes))", systemImage: request.isCard ? "sdcard" : "folder")
+                } else {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text("Lendo \(request.title)…")
+                    }
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+
+            Spacer()
+
             Button("Cancelar") { dismiss() }
                 .keyboardShortcut(.cancelAction)
-            Spacer()
             if step != .event {
-                Button("Voltar") { withAnimation(.snappy) { step = Step(rawValue: step.rawValue - 1) ?? .event } }
+                Button("Voltar") { go(-1) }
             }
             if step == .summary {
                 Button("Começar") { start() }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
                     .disabled(!canStart)
             } else {
-                Button("Continuar") { withAnimation(.snappy) { step = Step(rawValue: step.rawValue + 1) ?? .summary } }
+                Button("Continuar") { go(1) }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
                     .disabled(eventName.trimmingCharacters(in: .whitespaces).isEmpty && copyToEventFolder)
             }
         }
         .controlSize(.large)
-        .padding(16)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+    }
+
+    private func go(_ offset: Int) {
+        withAnimation(.snappy) {
+            step = Step(rawValue: step.rawValue + offset) ?? step
+        }
     }
 
     private var canStart: Bool {
@@ -140,11 +162,12 @@ struct ImportSheet: View {
     private var eventStep: some View {
         Form {
             Section {
-                TextField("Nome do evento", text: $eventName, prompt: Text("Culto Domingo Noite"))
+                TextField("Nome", text: $eventName, prompt: Text("Culto Domingo Noite"))
                 DatePicker("Data", selection: $eventDate, displayedComponents: .date)
             } footer: {
                 if copyToEventFolder {
-                    Text("Pasta: \(EventNaming.folderName(eventName: eventName, date: eventDate))")
+                    Label(EventNaming.folderName(eventName: eventName, date: eventDate), systemImage: "folder")
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
@@ -180,6 +203,7 @@ struct ImportSheet: View {
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     // MARK: - Passo 2: ações
@@ -195,43 +219,57 @@ struct ImportSheet: View {
             } footer: {
                 if let profile {
                     Text(profileDescription(profile))
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             }
 
             Section {
                 Toggle(isOn: $cull) {
-                    Text("Pré-selecionar")
-                    Text("Marca como rejeitadas as fotos desfocadas, estouradas e repetidas. Nada é apagado.")
+                    Label {
+                        Text("Pré-selecionar")
+                        Text("Marca como rejeitadas as fotos desfocadas, estouradas e repetidas. Nada é apagado.")
+                    } icon: {
+                        Image(systemName: "checkmark.circle")
+                    }
                 }
                 Toggle(isOn: $edit) {
-                    Text("Pré-editar")
-                    Text(editDescription)
+                    Label {
+                        Text("Pré-editar")
+                        Text(editDescription)
+                    } icon: {
+                        Image(systemName: "wand.and.stars")
+                    }
                 }
             }
 
             Section {
                 Toggle(isOn: $createExportFolder) {
-                    Text("Criar pasta de exportação")
-                    if let root = preferences.exportRootPath {
-                        Text("Dentro de \(URL(fileURLWithPath: root).lastPathComponent), com o mesmo nome do evento.")
-                    } else {
-                        Text("Escolha onde (por exemplo, a pasta da equipe no Google Drive).")
+                    Label {
+                        Text("Criar pasta de exportação")
+                        if let root = preferences.exportRootPath {
+                            Text("Dentro de \(URL(fileURLWithPath: root).lastPathComponent), com o nome do evento.")
+                        } else {
+                            Text("Por exemplo, na pasta da equipe no Google Drive.")
+                        }
+                    } icon: {
+                        Image(systemName: "square.and.arrow.up")
                     }
                 }
                 if createExportFolder {
                     LabeledContent("Local") {
-                        FolderButton(path: preferences.exportRootPath ?? "Escolher…") {
-                            chooseExportRoot()
-                        }
+                        FolderButton(path: preferences.exportRootPath ?? "Escolher…") { chooseExportRoot() }
                     }
                 }
                 if request.isCard {
-                    Toggle("Ejetar o cartão ao terminar de copiar", isOn: $ejectWhenDone)
+                    Toggle(isOn: $ejectWhenDone) {
+                        Label("Ejetar o cartão ao terminar de copiar", systemImage: "eject")
+                    }
                 }
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
         .onChange(of: createExportFolder) {
             if createExportFolder, preferences.exportRootPath == nil { chooseExportRoot() }
         }
@@ -253,7 +291,7 @@ struct ImportSheet: View {
     private func profileDescription(_ profile: Profile) -> String {
         let presets = model.presets[profile.id]?.count ?? 0
         let examples = model.exampleCounts[profile.id] ?? 0
-        return "\(presets) preset(s) · \(examples) foto(s) de exemplo · seleção \(profile.culling.rigor.label.lowercased())"
+        return "\(presets) presets · \(examples) fotos de exemplo · seleção \(profile.culling.rigor.label.lowercased())"
     }
 
     private func chooseExportRoot() {
@@ -278,24 +316,34 @@ struct ImportSheet: View {
                         symbol: copyToEventFolder ? "doc.on.doc" : "folder",
                         title: copyToEventFolder ? "Copiar \(Format.photos(newPhotoCount))" : "Processar \(Format.photos(newPhotoCount)) no lugar",
                         detail: copyToEventFolder
-                            ? "Para \(URL(fileURLWithPath: preferences.destinationRootPath).lastPathComponent)/\(EventNaming.folderName(eventName: eventName, date: eventDate)), com verificação. \(skipPreviouslyImported && scan.previousCount > 0 ? "\(scan.previousCount) já importadas ficam de fora." : "")"
+                            ? "Para \(URL(fileURLWithPath: preferences.destinationRootPath).lastPathComponent)/\(EventNaming.folderName(eventName: eventName, date: eventDate)), conferindo cada arquivo.\(skipPreviouslyImported && scan.previousCount > 0 ? " \(scan.previousCount) já importadas ficam de fora." : "")"
                             : request.source.path
                     )
                 }
                 if let profile {
                     SummaryRow(symbol: profile.symbol, title: "Perfil \(profile.name)", detail: profileDescription(profile))
                 }
-                SummaryRow(symbol: cull ? "checkmark.circle" : "circle", title: cull ? "Pré-seleção ligada" : "Sem pré-seleção", detail: cull ? "Rejeitadas ficam marcadas no Lightroom. Você revisa antes." : "Todas as fotos ficam como mantidas.")
-                SummaryRow(symbol: edit ? "wand.and.stars" : "circle", title: edit ? "Pré-edição ligada" : "Sem pré-edição", detail: edit ? editDescription : "As fotos chegam ao Lightroom sem ajustes.")
+                SummaryRow(
+                    symbol: cull ? "checkmark.circle" : "circle",
+                    title: cull ? "Pré-seleção ligada" : "Sem pré-seleção",
+                    detail: cull ? "As rejeitadas ficam marcadas no Lightroom. Você revisa antes." : "Todas as fotos ficam como mantidas."
+                )
+                SummaryRow(
+                    symbol: edit ? "wand.and.stars" : "circle",
+                    title: edit ? "Pré-edição ligada" : "Sem pré-edição",
+                    detail: edit ? editDescription : "As fotos chegam ao Lightroom sem ajustes."
+                )
                 if createExportFolder, let root = preferences.exportRootPath {
                     SummaryRow(symbol: "square.and.arrow.up", title: "Pasta de exportação", detail: "\(URL(fileURLWithPath: root).lastPathComponent)/\(EventNaming.folderName(eventName: eventName, date: eventDate))")
                 }
             } footer: {
-                Text("Tudo acontece neste Mac, sem internet. O cartão nunca é alterado.")
+                Label("Tudo acontece neste Mac, sem internet.", systemImage: "lock")
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
     // MARK: - Ações
@@ -308,26 +356,29 @@ struct ImportSheet: View {
         ejectWhenDone = preferences.ejectAfterImport
         copyToEventFolder = request.isCard
 
-        let extensions = (model.currentProfile?.importing ?? ImportSettings()).extensions
-        let source = request.source
-        let result = await Task.detached(priority: .userInitiated) { () -> ScanSummary in
-            let files = ImportScanner.scan(source, extensions: extensions)
-            let ledger = ImportLedger.load(from: AppInfo.ledgerURL)
-            let previous = ledger.previouslyImported(files).map { (eventName: $0.entry.eventName, count: $0.files.count) }
-            let dates = files.compactMap(\.modificationDate)
-            return ScanSummary(
-                count: files.count,
-                bytes: files.reduce(0) { $0 + $1.size },
-                date: EventNaming.representativeDate(dates),
-                previous: previous
-            )
-        }.value
+        let result: ScanSummary
+        if AppInfo.isDemo {
+            result = ScanSummary(count: 842, bytes: 21_400_000_000, date: Date(), previous: [(eventName: "Culto Quarta Noite", count: 36)])
+        } else {
+            let extensions = (model.currentProfile?.importing ?? ImportSettings()).extensions
+            let source = request.source
+            result = await Task.detached(priority: .userInitiated) { () -> ScanSummary in
+                let files = ImportScanner.scan(source, extensions: extensions)
+                let ledger = ImportLedger.load(from: AppInfo.ledgerURL)
+                let previous = ledger.previouslyImported(files).map { (eventName: $0.entry.eventName, count: $0.files.count) }
+                let dates = files.compactMap(\.modificationDate)
+                return ScanSummary(
+                    count: files.count,
+                    bytes: files.reduce(0) { $0 + $1.size },
+                    date: EventNaming.representativeDate(dates),
+                    previous: previous
+                )
+            }.value
+        }
         scan = result
 
-        // Data e nome sugeridos pelas fotos novas.
-        if let date = result.date {
-            eventDate = date
-        }
+        // Data e nome sugeridos pelas fotos.
+        if let date = result.date { eventDate = date }
         if eventName.isEmpty {
             let prefix = model.currentProfile?.eventNamePrefix ?? ""
             eventName = request.isCard || copyToEventFolder
@@ -340,11 +391,12 @@ struct ImportSheet: View {
         guard let profile else { return }
         preferences.createExportFolder = createExportFolder
         preferences.ejectAfterImport = ejectWhenDone
+        let trimmed = eventName.trimmingCharacters(in: .whitespaces)
         let configuration = ImportConfiguration(
             source: request.source,
             volume: request.volume,
             copyToEventFolder: copyToEventFolder,
-            eventName: eventName.trimmingCharacters(in: .whitespaces).isEmpty ? request.title : eventName.trimmingCharacters(in: .whitespaces),
+            eventName: trimmed.isEmpty ? request.title : trimmed,
             eventDate: eventDate,
             destinationRoot: preferences.destinationRoot,
             profile: profile,
@@ -361,41 +413,18 @@ struct ImportSheet: View {
 
 // MARK: - Componentes
 
-private struct StepPill: View {
-    enum Phase { case done, current, upcoming }
-    let index: Int
-    let title: String
-    let state: Phase
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ZStack {
-                Circle().fill(state == .upcoming ? AnyShapeStyle(.quaternary) : AnyShapeStyle(Color.accentColor))
-                if state == .done {
-                    Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundStyle(.white)
-                } else {
-                    Text("\(index)").font(.caption.weight(.semibold)).foregroundStyle(state == .current ? .white : .secondary)
-                }
-            }
-            .frame(width: 20, height: 20)
-            Text(title)
-                .font(.callout.weight(state == .current ? .semibold : .regular))
-                .foregroundStyle(state == .upcoming ? .secondary : .primary)
-        }
-    }
-}
-
 struct FolderButton: View {
     let path: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: "folder")
+            Label {
                 Text(displayPath)
                     .lineLimit(1)
                     .truncationMode(.middle)
+            } icon: {
+                Image(systemName: "folder")
             }
         }
         .help(path)
@@ -412,17 +441,17 @@ private struct SummaryRow: View {
     let detail: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: symbol)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 20)
+        Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 Text(detail)
-                    .font(.callout)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        } icon: {
+            Image(systemName: symbol)
+                .foregroundStyle(.tint)
         }
         .padding(.vertical, 2)
     }
