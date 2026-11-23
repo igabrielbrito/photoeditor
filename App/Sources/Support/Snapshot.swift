@@ -1,17 +1,29 @@
 import AppKit
 import Foundation
 
-/// `--snapshot <arquivo.png>`: alguns segundos depois de abrir, salva uma
-/// imagem da janela (e das folhas abertas) e encerra o app. Usado pelo CI
-/// para gerar capturas de tela de cada tela no modo demonstração.
+/// `--snapshot <arquivo.png>`: alguns segundos depois de abrir, ajusta a
+/// janela ao tamanho da tela, salva uma renderização própria dela (e das
+/// folhas abertas), avisa o CI (`<arquivo>.ready`) para tirar a foto da tela
+/// com o vidro de verdade e, quando o CI responde (`<arquivo>.done`), fecha.
 @MainActor
 enum Snapshot {
     static func scheduleIfRequested() {
         guard let path = AppInfo.argument("--snapshot") else { return }
         let delay = Double(AppInfo.argument("--snapshot-delay") ?? "") ?? 6
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            capture(to: URL(fileURLWithPath: path))
-            NSApp.terminate(nil)
+            let url = URL(fileURLWithPath: path)
+            capture(to: url)
+            waitForCI(url)
+            exit(0)
+        }
+    }
+
+    /// `--appearance dark|light` (só no modo demonstração).
+    static func applyAppearanceIfRequested() {
+        switch AppInfo.argument("--appearance") {
+        case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
+        case "light": NSApp.appearance = NSAppearance(named: .aqua)
+        default: break
         }
     }
 
@@ -26,30 +38,25 @@ enum Snapshot {
         main.makeKeyAndOrderFront(nil)
         if let screen = main.screen ?? NSScreen.main {
             main.setFrame(screen.visibleFrame, display: true)
-            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
         }
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
 
-        // Captura do sistema (com os materiais de vidro como aparecem na tela).
-        let system = url.deletingPathExtension().appendingPathExtension("screen.png")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        process.arguments = ["-x", "-o", "-R\(Int(main.frame.minX)),\(Int(screenHeight - main.frame.maxY)),\(Int(main.frame.width)),\(Int(main.frame.height))", system.path]
-        if (try? process.run()) != nil {
-            // Sem permissão de gravação de tela o comando pode travar: limite de 5 s.
-            let deadline = Date().addingTimeInterval(5)
-            while process.isRunning && Date() < deadline { usleep(100_000) }
-            if process.isRunning { process.terminate() }
-        }
-
-        // Renderização própria (funciona mesmo sem permissão de gravação de tela).
         render(main, to: url)
         if let sheet = main.attachedSheet {
             render(sheet, to: url.deletingPathExtension().appendingPathExtension("sheet.png"))
         }
     }
 
-    private static var screenHeight: CGFloat {
-        NSScreen.screens.first?.frame.height ?? 0
+    private static func waitForCI(_ url: URL) {
+        let ready = URL(fileURLWithPath: url.path + ".ready")
+        let done = URL(fileURLWithPath: url.path + ".done")
+        FileManager.default.createFile(atPath: ready.path, contents: Data())
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline && !FileManager.default.fileExists(atPath: done.path) {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        }
+        try? FileManager.default.removeItem(at: ready)
+        try? FileManager.default.removeItem(at: done)
     }
 
     private static func render(_ window: NSWindow, to url: URL) {

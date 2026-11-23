@@ -127,22 +127,36 @@ jobs:
           mkdir -p shots
           shoot() {
             local name=$1; shift
-            # Abre pelo LaunchServices (como um clique no Finder) e espera fechar.
-            open -n -W "$APP" --args --demo "$@" --snapshot "$PWD/shots/$name.png" &
-            local pid=$!
-            for _ in $(seq 1 90); do kill -0 $pid 2>/dev/null || break; sleep 0.5; done
-            if kill -0 $pid 2>/dev/null; then
-              echo "::warning::A captura $name não terminou a tempo"
-              pkill -f "$APP/Contents/MacOS/$EXE" || true
-              kill $pid 2>/dev/null || true
+            local png="$PWD/shots/$name.png"
+            # Abre pelo LaunchServices (como um clique no Finder).
+            open -n "$APP" --args --demo "$@" --snapshot "$png"
+            local ready=""
+            for _ in $(seq 1 60); do
+              if [[ -f "$png.ready" ]]; then ready=1; break; fi
+              sleep 0.5
+            done
+            local pid
+            pid=$(pgrep -nf "$APP/Contents/MacOS/$EXE" || true)
+            if [[ -n "$ready" ]]; then
+              # Foto da tela de verdade (com o vidro), tirada pelo shell.
+              screencapture -x -o "shots/$name.screen.png" || echo "::warning::screencapture falhou em $name"
+              touch "$png.done"
+            else
+              echo "::warning::A captura $name não ficou pronta"
+              [[ -n "$pid" ]] && sample "$pid" 3 -file "shots/$name.sample.txt" >/dev/null 2>&1 || true
             fi
+            for _ in $(seq 1 30); do
+              pgrep -f "$APP/Contents/MacOS/$EXE" >/dev/null || break
+              sleep 0.5
+            done
+            pkill -f "$APP/Contents/MacOS/$EXE" || true
             sleep 1
           }
           for screen in home session progress import profiles preview; do
             shoot "$screen" --screen "$screen"
           done
-          shoot "home-dark" --screen home -AppleInterfaceStyle Dark
-          shoot "session-dark" --screen session -AppleInterfaceStyle Dark
+          shoot "home-dark" --screen home --appearance dark
+          shoot "session-dark" --screen session --appearance dark
           # Ícone como o Finder mostra
           swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$PWD/$APP" "$PWD/shots/icon.png" || true
           ls -la shots

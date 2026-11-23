@@ -24,7 +24,7 @@ struct ProfilesView: View {
             ToolbarItem(placement: .principal) {
                 Picker("Perfil", selection: $selectedID) {
                     ForEach(model.profiles) { profile in
-                        Label(profile.name, systemImage: profile.symbol).tag(Optional(profile.id))
+                        Text(profile.name).tag(Optional(profile.id))
                     }
                 }
                 .pickerStyle(.menu)

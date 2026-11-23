@@ -21,9 +21,10 @@ struct SessionView: View {
     @State private var filter: VerdictFilter = .all
     @State private var reason: CullReason?
     @State private var selectedID: String?
-    @State private var showInspector = true
+    @AppStorage("showInspector") private var showInspector = true
+    @AppStorage(ThumbnailZoom.key) private var cellSize: Double = ThumbnailZoom.defaultSize
+    @State private var pinchBase: Double?
     @State private var previewing = false
-    @State private var cellSize: Double = 200
     @State private var columns = 4
     @FocusState private var gridFocused: Bool
 
@@ -83,10 +84,12 @@ struct SessionView: View {
     }
 
     private func subtitle(_ session: ImportSession) -> String {
-        var parts = [Format.day(session.eventDate), Format.photos(session.photos.count)]
+        var parts = [Format.shortDay(session.eventDate)]
         if session.status == .ready {
             parts.append("\(session.keptCount) mantidas")
             parts.append("\(session.rejectedCount) rejeitadas")
+        } else {
+            parts.append(Format.photos(session.photos.count))
         }
         return parts.joined(separator: " · ")
     }
@@ -158,6 +161,15 @@ struct SessionView: View {
                 .focusable()
                 .focusEffectDisabled()
                 .focused($gridFocused)
+                .simultaneousGesture(
+                    MagnifyGesture()
+                        .onChanged { value in
+                            let base = pinchBase ?? cellSize
+                            pinchBase = base
+                            cellSize = ThumbnailZoom.clamp(base * value.magnification)
+                        }
+                        .onEnded { _ in pinchBase = nil }
+                )
                 .onKeyPress(.leftArrow) { move(-1, in: photos, proxy: proxy) }
                 .onKeyPress(.rightArrow) { move(1, in: photos, proxy: proxy) }
                 .onKeyPress(.upArrow) { move(-columns, in: photos, proxy: proxy) }
@@ -269,19 +281,6 @@ struct SessionView: View {
             .help(reason.map { "Mostrando: \($0.pluralLabel.lowercased())" } ?? "Filtrar por motivo")
         }
 
-        ToolbarItem {
-            Slider(value: $cellSize, in: 120...380) {
-                Text("Tamanho")
-            } minimumValueLabel: {
-                Image(systemName: "photo").imageScale(.small)
-            } maximumValueLabel: {
-                Image(systemName: "photo").imageScale(.large)
-            }
-            .labelsHidden()
-            .frame(width: 140)
-            .help("Tamanho das miniaturas")
-        }
-
         ToolbarSpacer(.fixed)
 
         ToolbarItem {
@@ -340,52 +339,50 @@ private struct ProgressHUD: View {
     let progress: JobProgress
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
-            HStack(spacing: 16) {
-                Image(systemName: symbol)
-                    .font(.title2)
-                    .foregroundStyle(tint)
-                    .symbolEffect(.pulse, isActive: progress.isRunning)
-                    .frame(width: 30)
+        HStack(spacing: 16) {
+            Image(systemName: symbol)
+                .font(.title2)
+                .foregroundStyle(tint)
+                .symbolEffect(.pulse, isActive: progress.isRunning)
+                .frame(width: 30)
 
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(title).font(.headline)
-                        Spacer(minLength: 16)
-                        if progress.isRunning, let remaining = progress.remainingSeconds {
-                            Text(Format.duration(remaining))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
-                        }
-                    }
-                    if progress.isRunning {
-                        ProgressView(value: progress.fraction)
-                    }
-                    if !detail.isEmpty {
-                        Text(detail)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(title).font(.headline)
+                    Spacer(minLength: 16)
+                    if progress.isRunning, let remaining = progress.remainingSeconds {
+                        Text(Format.duration(remaining))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
+                            .monospacedDigit()
                     }
                 }
-                .frame(width: 340)
-
                 if progress.isRunning {
-                    Button("Cancelar") { model.cancelImport(sessionID) }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                } else {
-                    Button("Fechar", systemImage: "xmark") { model.dismissJob(sessionID) }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.circle)
+                    ProgressView(value: progress.fraction)
+                }
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-            .glassEffect(.regular, in: .rect(cornerRadius: 26))
+            .frame(width: 340)
+
+            if progress.isRunning {
+                Button("Cancelar") { model.cancelImport(sessionID) }
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+            } else {
+                Button("Fechar", systemImage: "xmark") { model.dismissJob(sessionID) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.circle)
+            }
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .glassEffect(.regular, in: .rect(cornerRadius: 26))
         .task(id: progress.phase) {
             // "Pronto" some sozinho depois de alguns segundos.
             guard progress.phase == .done else { return }

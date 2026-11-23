@@ -20,3 +20,20 @@ struct SymbolTile: View {
             .accessibilityHidden(true)
     }
 }
+
+/// Tamanho das miniaturas da grade (⌘+ / ⌘− / pinça no trackpad).
+enum ThumbnailZoom {
+    static let key = "thumbnailSize"
+    static let defaultSize: Double = 210
+    static let range: ClosedRange<Double> = 120...420
+
+    static func clamp(_ value: Double) -> Double {
+        min(max(value, range.lowerBound), range.upperBound)
+    }
+
+    static func step(_ direction: Int) {
+        let defaults = UserDefaults.standard
+        let current = defaults.object(forKey: key) as? Double ?? defaultSize
+        defaults.set(clamp(current + Double(direction) * 45), forKey: key)
+    }
+}

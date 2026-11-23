@@ -41,7 +41,10 @@ struct PhotoEditorApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if AppInfo.isDemo { NSApp.activate() }
+        if AppInfo.isDemo {
+            Snapshot.applyAppearanceIfRequested()
+            NSApp.activate()
+        }
         Snapshot.scheduleIfRequested()
     }
 
@@ -64,6 +67,13 @@ struct AppCommands: Commands {
             }
             Button("Importar Pasta…", systemImage: "folder.badge.plus") { model.requestImportFromFolder() }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Aumentar Miniaturas") { ThumbnailZoom.step(1) }
+                .keyboardShortcut("+", modifiers: .command)
+            Button("Diminuir Miniaturas") { ThumbnailZoom.step(-1) }
+                .keyboardShortcut("-", modifiers: .command)
+            Divider()
         }
         CommandGroup(before: .sidebar) {
             Button("Início", systemImage: "house") { model.selection = .home }
