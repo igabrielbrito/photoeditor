@@ -25,6 +25,23 @@ Tudo roda **no próprio Mac, sem internet** (funciona no meio de um retiro).
 Depois de editar no Lightroom, use **Aprender com minhas edições** na tela do
 evento: o perfil melhora a cada culto.
 
+### Aprendizado
+- Cada perfil aprende com as suas fotos editadas (RAW + XMP, e o `.acr` do
+  Lightroom quando existe). Três métodos: fotos parecidas, modelo treinado no
+  Mac e combinado; no automático, usa o que acertou mais.
+- **Perfis → Precisão → Treinar e Avaliar** mede o acerto com as suas próprias
+  fotos (separadas por evento) e calibra a comparação. **Copiar Relatório**
+  gera um texto só com números, para compartilhar.
+
+### Durante o culto
+- **Importar em partes:** troque o cartão no intervalo e importe; no fim,
+  escolha "Adicionar a …" (o app sugere sozinho) e a pré-seleção é refeita com
+  o evento inteiro.
+- **Tela de análise** com o que está acontecendo foto a foto e brilho HDR em
+  volta da janela (Ajustes → Análise: completa, simples ou desligada; prévia).
+- **Velocidade da análise:** automática (máxima na tomada, equilibrada na
+  bateria, econômica no Modo de Pouca Energia). O Mac não dorme durante a importação.
+
 ## Instalar
 
 Feito para o **macOS 27**; funciona a partir do macOS 26 (Tahoe).
