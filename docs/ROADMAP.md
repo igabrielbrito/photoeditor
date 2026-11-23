@@ -17,7 +17,16 @@ Melhorias combinadas, na ordem sugerida. Cada uma só é feita quando o Gabriel 
 - [ ] Resumo de tempo por evento, para medir o ganho real.
 
 ## Interface
-- [ ] Animação de "inteligência" durante a análise, com brilho HDR (EDR) nas telas XDR/mini-LED
-      (Metal + `wantsExtendedDynamicRangeContent`), e versão normal nas outras telas. Só no painel de progresso,
-      nunca por cima das fotos (para não atrapalhar o julgamento de cor); respeitar "Reduzir movimento" e
-      janela inativa; mostrar o que está sendo feito de verdade (sequências encontradas, presets comparados...).
+- [ ] Tela de análise: enquanto importa/analisa (um evento por vez), o conteúdo vira uma "cena" grande, em vez
+      do painel pequeno: contador grande, uma linha de status que troca com transição suave mostrando o que está
+      acontecendo de verdade ("Comparando com 1.240 fotos suas", "Sequência de 6 fotos: escolhida a 4ª",
+      "IMG_4231: tremida"), miniaturas surgindo conforme são analisadas. Ao terminar, transição para a revisão.
+      Visual sóbrio, no estilo Apple (nada de "Matrix").
+- [ ] Brilho HDR (EDR) em volta da área de conteúdo (borda viva, colorida, em movimento), velocidade ligada ao
+      ritmo da análise: acelera quando processa rápido, desacelera e assenta no fim. Metal +
+      `wantsExtendedDynamicRangeContent`; nas telas sem HDR, a mesma animação sem o brilho extra.
+      Nunca durante a revisão das fotos.
+- [ ] Ajuste "Animação durante a análise": Completa (HDR) · Simples (sem HDR) · Desligada.
+      Automático: na tomada, brilho HDR máximo disponível; na bateria, brilho reduzido (mantém HDR);
+      Modo de Pouca Energia ou "Reduzir movimento" → simples. Pausa com a janela oculta ou em segundo plano;
+      limita a taxa de quadros durante a análise para não competir com ela.
