@@ -82,11 +82,7 @@ struct ImportSheet: View {
 
     private var header: some View {
         VStack(spacing: 10) {
-            Image(systemName: request.isCard ? "sdcard.fill" : "folder.fill")
-                .font(.largeTitle)
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 64)
-                .background(.tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            SymbolTile(symbol: request.isCard ? "sdcard.fill" : "folder.fill")
             Text(step.title)
                 .font(.title2.weight(.semibold))
             Text(step.message)

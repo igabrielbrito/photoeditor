@@ -249,7 +249,7 @@ struct PreviewSheet: View {
                         verdictButton("Rejeitar", symbol: "xmark", key: "X", verdict: .reject, photo: photo)
                     }
                     .padding(6)
-                    .glassEffect(.regular, in: .capsule)
+                    .glassEffect(.regular.interactive(), in: .capsule)
                 }
 
                 Button("Próxima", systemImage: "chevron.right") { _ = step(1) }

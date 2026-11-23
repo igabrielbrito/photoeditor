@@ -103,11 +103,7 @@ struct ProfileEditor: View {
     private var header: some View {
         Section {
             HStack(spacing: 16) {
-                Image(systemName: profile.wrappedValue.symbol)
-                    .font(.largeTitle)
-                    .foregroundStyle(.white)
-                    .frame(width: 60, height: 60)
-                    .background(.tint, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                SymbolTile(symbol: profile.wrappedValue.symbol, size: 60)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(profile.wrappedValue.name)
                         .font(.title2.weight(.semibold))

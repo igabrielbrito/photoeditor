@@ -70,7 +70,7 @@ struct PhotoAnalyzer: Sendable {
             for (index, observation) in observations.enumerated() {
                 let box = observation.boundingBox
                 // Vision usa origem no canto inferior esquerdo.
-                let rect = NormalizedRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
+                let rect = PhotoEditorCore.NormalizedRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
                 faces.append(FaceInfo(
                     bounds: rect,
                     captureQuality: qualities[index],

@@ -95,11 +95,7 @@ private struct CardRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 18) {
-            Image(systemName: "sdcard.fill")
-                .font(.largeTitle)
-                .foregroundStyle(.white)
-                .frame(width: 64, height: 64)
-                .background(.tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            SymbolTile(symbol: "sdcard.fill")
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.name)

@@ -44,7 +44,7 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 
 ## Design
 
-- macOS 26 (Tahoe) ou mais novo. Liquid Glass na navegação e nos controles; o conteúdo fica sem vidro.
+- Compilado com o SDK do macOS 27; funciona a partir do macOS 26. Liquid Glass na navegação e nos controles; o conteúdo fica sem vidro.
 - Ícone em `App/Resources/AppIcon.icon` (formato do Icon Composer): fundo + camada SVG do diafragma.
   Gerado por script; pode ser aberto e ajustado no Icon Composer (Xcode → Open Developer Tool).
 - `--demo` carrega dados de exemplo numa pasta separada; `--screen home|session|progress|import|profiles|preview`

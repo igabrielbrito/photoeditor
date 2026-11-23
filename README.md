@@ -27,7 +27,7 @@ evento: o perfil melhora a cada culto.
 
 ## Instalar
 
-Precisa do **macOS 26 (Tahoe)** ou mais novo.
+Feito para o **macOS 27**; funciona a partir do macOS 26 (Tahoe).
 
 
 - **Desenvolvimento:** baixe o `.zip` da pré-release
@@ -43,7 +43,7 @@ os próprios perfis e configurações.
 
 ## Desenvolver
 
-Requisitos: macOS 26 (Tahoe) ou mais novo, Xcode 26+ e [Homebrew](https://brew.sh).
+Requisitos: macOS 26 ou mais novo, Xcode 27 (SDK do macOS 27) e [Homebrew](https://brew.sh).
 
 ```bash
 ./scripts/bootstrap.sh          # gera o projeto (XcodeGen) e abre no Xcode

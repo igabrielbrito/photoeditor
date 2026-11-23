@@ -444,6 +444,9 @@ private struct PhotoCell: View {
     let photo: SessionPhoto
     let thumbnail: URL
     let isSelected: Bool
+    @Environment(\.appearsActive) private var appearsActive
+
+    private var selectionColor: Color { appearsActive ? .accentColor : .secondary }
 
     var body: some View {
         let rejected = photo.verdict == .reject
@@ -457,13 +460,13 @@ private struct PhotoCell: View {
                 .overlay(alignment: .topLeading) { statusBadge(rejected: rejected) }
                 .overlay(alignment: .topTrailing) {
                     if photo.override != nil {
-                        badge("hand.raised.fill", color: .accentColor)
+                        badge("hand.raised.fill", color: selectionColor)
                             .help("Decisão sua")
                     }
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 3)
+                        .strokeBorder(isSelected ? selectionColor : Color.clear, lineWidth: 3)
                 }
 
             HStack(spacing: 5) {

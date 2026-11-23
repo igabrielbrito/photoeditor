@@ -5,8 +5,9 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
-### Design (macOS 26 · Liquid Glass)
-- Requer macOS 26 (Tahoe): interface nativa com Liquid Glass na barra lateral, na barra de ferramentas e nos controles flutuantes.
+### Design (macOS 27 · Liquid Glass)
+- Compilado com o SDK do macOS 27 (funciona a partir do macOS 26): Liquid Glass na barra lateral, na barra de ferramentas e nos controles flutuantes.
+- Seleção e ícones ficam cinza quando a janela não está ativa; vidro interativo nos controles da foto grande.
 - Ícone em camadas (Icon Composer), com as aparências clara, escura, transparente e colorida feitas pelo sistema.
 - Barra de ferramentas agrupada: filtro Todas/Mantidas/Rejeitadas, filtro por motivo, tamanho das miniaturas e "Abrir no Lightroom" em destaque.
 - Progresso da importação num painel de vidro flutuante, sem empurrar o conteúdo.

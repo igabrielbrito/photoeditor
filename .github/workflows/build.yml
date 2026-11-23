@@ -31,13 +31,15 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Imagem com macOS 27 + Xcode 27 (SDK mais recente).
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
       - name: Ambiente
         run: |
+          sw_vers
           xcodebuild -version
           swift --version
           brew install xcodegen
