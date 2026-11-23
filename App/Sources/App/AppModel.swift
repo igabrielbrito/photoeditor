@@ -30,6 +30,13 @@ struct LearningState: Equatable {
     var total: Int
 }
 
+/// Treino e avaliação de um perfil em andamento.
+struct TrainingState: Equatable {
+    var profileID: UUID
+    var stage: String
+    var fraction: Double
+}
+
 /// Estado central do app.
 @Observable
 @MainActor
@@ -49,6 +56,14 @@ final class AppModel {
     var cardInsertions = 0
     /// Modo demonstração: abre a foto grande ao mostrar o evento.
     var demoOpensPreview = false
+    /// Estado ao vivo das importações (alimenta a tela de análise).
+    var live: [UUID: LiveAnalysis] = [:]
+    /// Último relatório de precisão de cada perfil.
+    var reports: [UUID: LearningReport] = [:]
+    var training: TrainingState?
+    @ObservationIgnored var models: [UUID: TrainedModel] = [:]
+    let power = PowerMonitor.shared
+    @ObservationIgnored private let sleepGuard = SleepGuard()
 
     let preferences = Preferences()
     let profileStore = ProfileStore(root: AppInfo.profilesDirectory)
@@ -70,6 +85,7 @@ final class AppModel {
             if session.status == .copying || session.status == .analyzing { session.status = .failed }
             return session
         }
+        power.start()
         if AppInfo.isDemo {
             DemoData.install(into: self)
             return
@@ -89,6 +105,22 @@ final class AppModel {
     func reloadPresetsAndExamples(for id: UUID) {
         presets[id] = profileStore.loadPresets(for: id)
         exampleCounts[id] = profileStore.loadExamples(for: id).count
+        reports[id] = profileStore.loadReport(for: id)
+        models[id] = profileStore.loadModel(for: id)
+    }
+
+    /// Como a animação da análise deve rodar agora (preferência + energia + acessibilidade).
+    var glowPolicy: GlowPolicy {
+        GlowPolicy.resolve(
+            preferences.analysisAnimation,
+            onAC: power.onAC,
+            lowPower: power.lowPowerMode,
+            reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        )
+    }
+
+    var analysisPlan: AnalysisPlan {
+        AnalysisPlan.resolve(preferences.analysisSpeed, onAC: power.onAC, lowPower: power.lowPowerMode)
     }
 
     // MARK: - Cartões
@@ -167,31 +199,55 @@ final class AppModel {
     }
 
     func startImport(_ configuration: ImportConfiguration) {
-        let sessionID = UUID()
+        var configuration = configuration
         let profileID = configuration.profile.id
-        preferences.lastProfileID = profileID.uuidString
-        preferences.lastCull = configuration.cull
-        preferences.lastEdit = configuration.edit
+        if !configuration.resumeOnly {
+            preferences.lastProfileID = profileID.uuidString
+            preferences.lastCull = configuration.cull
+            preferences.lastEdit = configuration.edit
+        }
+        configuration.analysis = analysisPlan
+        configuration.animationLabel = glowPolicy.label
 
-        let placeholder = ImportSession(
-            id: sessionID,
-            eventName: configuration.eventName,
-            folderPath: configuration.source.path,
-            profileID: profileID,
-            eventDate: configuration.eventDate,
-            status: .copying
-        )
-        sessions.insert(placeholder, at: 0)
+        let sessionID: UUID
+        if let existing = configuration.appendTo {
+            sessionID = existing.id
+            if let index = sessions.firstIndex(where: { $0.id == existing.id }) {
+                configuration.appendTo = sessions[index]
+                sessions[index].status = configuration.resumeOnly ? .analyzing : .copying
+            }
+        } else {
+            sessionID = UUID()
+            let placeholder = ImportSession(
+                id: sessionID,
+                eventName: configuration.eventName,
+                folderPath: configuration.source.path,
+                profileID: profileID,
+                eventDate: configuration.eventDate,
+                status: .copying
+            )
+            sessions.insert(placeholder, at: 0)
+        }
         jobs[sessionID] = JobProgress(phase: .scanning)
+        live[sessionID] = LiveAnalysis()
         selection = .session(sessionID)
+        sleepGuard.begin(
+            keepDisplayOn: preferences.keepDisplayAwake && power.onAC && glowPolicy.enabled,
+            reason: "Importando e analisando fotos"
+        )
 
         let pipeline = ImportPipeline(
             configuration: configuration,
             sessionID: sessionID,
             presets: presets[profileID] ?? [],
             examples: profileStore.loadExamples(for: profileID),
+            model: models[profileID],
+            preferredMethod: reports[profileID]?.bestMethod,
             progress: { @MainActor [weak self] progress in
                 self?.jobs[sessionID] = progress
+            },
+            event: { @MainActor [weak self] event in
+                self?.live[sessionID]?.apply(event)
             },
             checkpoint: { @MainActor [weak self] session in
                 self?.store(session)
@@ -217,14 +273,49 @@ final class AppModel {
             } catch {
                 self?.finishFailed(sessionID, phase: .failed(error.localizedDescription))
             }
-            self?.tasks[sessionID] = nil
+            guard let self else { return }
+            self.tasks[sessionID] = nil
+            if !self.jobs.values.contains(where: \.isRunning) { self.sleepGuard.end() }
         }
+    }
+
+    /// Continua a análise das fotos que ficaram sem analisar (importação interrompida).
+    func resumeAnalysis(_ sessionID: UUID) {
+        guard tasks[sessionID] == nil, let session = session(sessionID) else { return }
+        guard let profile = profile(session.profileID) ?? currentProfile else { return }
+        startImport(ImportConfiguration(
+            source: session.folderURL,
+            volume: nil,
+            copyToEventFolder: false,
+            eventName: session.eventName,
+            eventDate: session.eventDate,
+            destinationRoot: preferences.destinationRoot,
+            profile: profile,
+            cull: preferences.lastCull,
+            edit: preferences.lastEdit,
+            exportRoot: nil,
+            ejectWhenDone: false,
+            skipPreviouslyImported: true,
+            appendTo: session,
+            resumeOnly: true
+        ))
+    }
+
+    func pendingAnalysisCount(_ session: ImportSession) -> Int {
+        session.photos.filter { $0.analysis == nil && $0.error == nil }.count
+    }
+
+    /// Eventos que podem receber mais fotos (importação em partes).
+    var appendableSessions: [ImportSession] {
+        sessions.filter { $0.status == .ready && jobs[$0.id]?.isRunning != true }
     }
 
     private func finishFailed(_ id: UUID, phase: JobProgress.Phase) {
         jobs[id] = JobProgress(phase: phase)
         if let index = sessions.firstIndex(where: { $0.id == id }) {
-            sessions[index].status = .failed
+            // Um evento que já tinha fotos prontas continua utilizável.
+            let usable = sessions[index].photos.contains { $0.decision != nil }
+            sessions[index].status = usable ? .ready : .failed
             if sessions[index].photos.isEmpty {
                 // Nada foi copiado: não deixa uma sessão vazia na lista.
                 sessions.remove(at: index)
@@ -284,7 +375,7 @@ final class AppModel {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
               let profile = profile(sessions[index].profileID) else { return }
         var session = sessions[index]
-        ImportPipeline.decide(&session, profile: profile, cull: true, edit: true, presets: presets[profile.id] ?? [], examples: profileStore.loadExamples(for: profile.id))
+        ImportPipeline.decide(&session, profile: profile, cull: true, edit: true, presets: presets[profile.id] ?? [], examples: profileStore.loadExamples(for: profile.id), model: models[profile.id], preferredMethod: reports[profile.id]?.bestMethod)
         let written = ImportPipeline.writeSidecars(&session, profile: profile)
         sessions[index] = session
         try? sessionStore.save(session)
@@ -386,7 +477,7 @@ final class AppModel {
     // MARK: - Aprendizado
 
     func learn(fromFolder folder: URL, profileID: UUID) {
-        runLearning(profileID: profileID, folder: folder, knownAnalyses: [:], untouched: [:])
+        runLearning(profileID: profileID, folder: folder, source: folder.lastPathComponent, knownAnalyses: [:], untouched: [:])
     }
 
     /// Aprende com as edições que você fez no Lightroom nas fotos deste evento.
@@ -398,18 +489,18 @@ final class AppModel {
             if let analysis = photo.analysis { analyses[photo.id] = analysis }
             if let hash = photo.writtenSidecarHash { untouched[photo.id] = hash }
         }
-        runLearning(profileID: session.profileID, folder: session.folderURL, knownAnalyses: analyses, untouched: untouched)
+        runLearning(profileID: session.profileID, folder: session.folderURL, source: session.eventName, knownAnalyses: analyses, untouched: untouched)
     }
 
-    private func runLearning(profileID: UUID, folder: URL, knownAnalyses: [String: PhotoAnalysis], untouched: [String: String]) {
+    private func runLearning(profileID: UUID, folder: URL, source: String, knownAnalyses: [String: PhotoAnalysis], untouched: [String: String]) {
         guard learning == nil else { return }
         learning = LearningState(profileID: profileID, completed: 0, total: 0)
-        let pipeline = LearningPipeline(presets: presets[profileID] ?? []) { @MainActor [weak self] done, total in
+        let pipeline = LearningPipeline(presets: presets[profileID] ?? [], analysis: analysisPlan) { @MainActor [weak self] done, total in
             self?.learning = LearningState(profileID: profileID, completed: done, total: total)
         }
         let store = profileStore
         Task { [weak self] in
-            let result = await pipeline.learn(from: folder, knownAnalyses: knownAnalyses, untouchedHashes: untouched)
+            let result = await pipeline.learn(from: folder, source: source, knownAnalyses: knownAnalyses, untouchedHashes: untouched)
             let total = (try? store.addExamples(result.examples, to: profileID)) ?? 0
             guard let self else { return }
             self.learning = nil
@@ -419,9 +510,58 @@ final class AppModel {
             if !result.examples.isEmpty {
                 message += " Preset reconhecido em \(recognized) delas."
             }
+            if result.withDenoise > 0 { message += " Denoise usado em \(result.withDenoise)." }
             if result.skippedUnedited > 0 { message += " \(Format.photos(result.skippedUnedited)) sem edição foram ignoradas." }
             if result.skippedRejected > 0 { message += " \(Format.photos(result.skippedRejected)) rejeitadas foram ignoradas." }
+            if total >= LearningTrainer.minimumExamples {
+                message += " O perfil está sendo treinado e avaliado em segundo plano."
+                self.train(profileID: profileID, announce: false)
+            }
             self.alert = AppAlert(title: "Aprendizado concluído", message: message)
+        }
+    }
+
+    // MARK: - Treino e avaliação
+
+    /// Calibra a comparação, treina o modelo e mede a precisão com as suas fotos.
+    func train(profileID: UUID, announce: Bool = true) {
+        guard training == nil, let profile = profile(profileID) else { return }
+        let examples = profileStore.loadExamples(for: profileID)
+        guard examples.count >= LearningTrainer.minimumExamples else {
+            alert = AppAlert(
+                title: "Poucos exemplos",
+                message: "Para treinar e avaliar são necessárias pelo menos \(LearningTrainer.minimumExamples) fotos editadas. Este perfil tem \(examples.count)."
+            )
+            return
+        }
+        training = TrainingState(profileID: profileID, stage: "Preparando", fraction: 0)
+        let presets = presets[profileID] ?? []
+        let settings = profile.editing
+        let store = profileStore
+        Task.detached(priority: .utility) { [weak self] in
+            var lastUpdate = Date.distantPast
+            let outcome = LearningTrainer.run(examples: examples, presets: presets, settings: settings) { stage, fraction in
+                let now = Date()
+                guard now.timeIntervalSince(lastUpdate) > 0.15 || fraction >= 1 else { return }
+                lastUpdate = now
+                Task { @MainActor in
+                    self?.training = TrainingState(profileID: profileID, stage: stage, fraction: fraction)
+                }
+            }
+            try? store.saveModel(outcome?.model, for: profileID)
+            try? store.saveReport(outcome?.report, for: profileID)
+            await MainActor.run {
+                guard let self else { return }
+                self.training = nil
+                if let outcome, var profile = self.profile(profileID) {
+                    profile.editing.neighborWeights = outcome.weights
+                    self.save(profile)
+                }
+                self.reloadPresetsAndExamples(for: profileID)
+                if announce, let report = outcome?.report {
+                    self.alert = AppAlert(title: "Treino concluído", message: report.shortSummary)
+                }
+            }
         }
     }
 }

@@ -25,6 +25,7 @@ struct SessionView: View {
     @AppStorage(ThumbnailZoom.key) private var cellSize: Double = ThumbnailZoom.defaultSize
     @State private var pinchBase: Double?
     @State private var previewing = false
+    @State private var showingSummary = false
     @State private var columns = 4
     @FocusState private var gridFocused: Bool
 
@@ -48,24 +49,49 @@ struct SessionView: View {
         }
     }
 
+    /// Durante a importação (e logo depois), a tela de análise ocupa o conteúdo.
+    private var showsStage: Bool {
+        guard let progress else { return false }
+        return progress.isRunning || progress.phase == .done
+    }
+
     var body: some View {
         if let session {
-            content(session)
-                .overlay(alignment: .bottom) {
-                    if let progress {
-                        ProgressHUD(sessionID: sessionID, session: session, progress: progress)
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 22)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
+            Group {
+                if showsStage, let progress {
+                    AnalysisStage(
+                        eventName: session.eventName.isEmpty ? "Sem nome" : session.eventName,
+                        progress: progress,
+                        live: model.live[sessionID] ?? LiveAnalysis(),
+                        onCancel: { model.cancelImport(sessionID) },
+                        onReview: { withAnimation(.smooth(duration: 0.5)) { model.dismissJob(sessionID) } },
+                        onOpenLightroom: session.status == .ready ? { model.openInLightroom(session) } : nil
+                    )
+                    .transition(.opacity)
+                } else {
+                    content(session)
+                        .overlay(alignment: .bottom) {
+                            if let progress, !progress.isRunning, progress.phase != .done {
+                                ProgressHUD(sessionID: sessionID, session: session, progress: progress)
+                                    .padding(.horizontal, 20)
+                                    .padding(.bottom, 22)
+                                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
+                        }
+                        .transition(.opacity)
                 }
+            }
+                .animation(.smooth(duration: 0.5), value: showsStage)
                 .animation(.smooth, value: progress?.phase)
                 .navigationTitle(session.eventName.isEmpty ? "Sem nome" : session.eventName)
                 .navigationSubtitle(subtitle(session))
                 .toolbar { toolbar(session) }
-                .inspector(isPresented: $showInspector) {
+                .inspector(isPresented: Binding(get: { showInspector && !showsStage }, set: { showInspector = $0 })) {
                     inspector(session)
                         .inspectorColumnWidth(min: 270, ideal: 310, max: 400)
+                }
+                .sheet(isPresented: $showingSummary) {
+                    SessionSummarySheet(session: session)
                 }
                 .sheet(isPresented: $previewing) {
                     PreviewSheet(
@@ -108,7 +134,16 @@ struct SessionView: View {
                     Text("As fotos aparecem aqui assim que forem analisadas.")
                 }
             } else {
-                ContentUnavailableView("Sem fotos analisadas", systemImage: "photo.on.rectangle", description: Text("A importação foi interrompida antes da análise."))
+                ContentUnavailableView {
+                    Label("Sem fotos analisadas", systemImage: "photo.on.rectangle")
+                } description: {
+                    Text("A importação foi interrompida antes da análise.")
+                } actions: {
+                    if model.pendingAnalysisCount(session) > 0 {
+                        Button("Continuar Análise") { model.resumeAnalysis(session.id) }
+                            .buttonStyle(.glassProminent)
+                    }
+                }
             }
         } else if visiblePhotos.isEmpty {
             ContentUnavailableView {
@@ -307,6 +342,11 @@ struct SessionView: View {
                     Button("Abrir Pasta de Exportação", systemImage: "square.and.arrow.up") { Finder.open(URL(fileURLWithPath: export)) }
                 }
                 Divider()
+                Button("Resumo do Evento", systemImage: "chart.bar.doc.horizontal") { showingSummary = true }
+                if model.pendingAnalysisCount(session) > 0 && progress?.isRunning != true {
+                    Button("Continuar Análise (\(model.pendingAnalysisCount(session)))", systemImage: "play.circle") { model.resumeAnalysis(session.id) }
+                }
+                Divider()
                 Button("Aprender com Minhas Edições", systemImage: "sparkles") { model.learn(fromSession: session.id) }
                     .disabled(session.status != .ready || model.learning != nil)
                 Button("Refazer com o Perfil Atual", systemImage: "arrow.clockwise") { model.reprocess(session.id) }
@@ -403,6 +443,7 @@ private struct ProgressHUD: View {
         case .scanning: return "magnifyingglass"
         case .copying: return "sdcard"
         case .analyzing: return "sparkle.magnifyingglass"
+        case .deciding: return "square.stack.3d.up"
         case .writing: return "square.and.pencil"
         case .done: return "checkmark.circle.fill"
         case .failed: return "exclamationmark.triangle.fill"

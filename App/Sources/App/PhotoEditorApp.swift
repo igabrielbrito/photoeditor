@@ -22,6 +22,14 @@ struct PhotoEditorApp: App {
         .defaultSize(width: 1320, height: 860)
         .commands { AppCommands(model: model) }
 
+        Window("Prévia da Análise", id: "analysis-preview") {
+            AnalysisPreviewView()
+                .environment(model)
+                .environmentObject(model.preferences)
+        }
+        .defaultSize(width: 1040, height: 720)
+        .windowResizability(.contentMinSize)
+
         Settings {
             SettingsView()
                 .environment(model)

@@ -7,8 +7,11 @@ import PhotoEditorCore
 /// - uma pasta exportada do Lightroom com "Original + Configurações" (RAW + XMP);
 /// - a pasta de um evento depois que você terminou de editar na aba Local
 ///   (o Lightroom grava as suas edições no XMP de cada foto).
+///
+/// Também lê o arquivo `.acr` ao lado do XMP (Denoise com IA, máscaras), quando existir.
 struct LearningPipeline: Sendable {
     let presets: [LightroomPreset]
+    let analysis: AnalysisPlan
     let progress: @Sendable (Int, Int) async -> Void
 
     struct Result: Sendable {
@@ -16,17 +19,25 @@ struct LearningPipeline: Sendable {
         var skippedUnedited: Int
         var skippedRejected: Int
         var failed: Int
+        var withDenoise: Int
+    }
+
+    private struct Candidate {
+        var file: SourceFile
+        var relative: String
+        var settings: DevelopSettings
+        var usedDenoise: Bool
     }
 
     /// - Parameter knownAnalyses: análises já feitas (evita reanalisar fotos de uma sessão).
     /// - Parameter untouchedHashes: hashes dos XMP que o próprio app gravou (fotos que você não editou).
-    func learn(from folder: URL, knownAnalyses: [String: PhotoAnalysis] = [:], untouchedHashes: [String: String] = [:]) async -> Result {
+    func learn(from folder: URL, source: String? = nil, knownAnalyses: [String: PhotoAnalysis] = [:], untouchedHashes: [String: String] = [:]) async -> Result {
         let files = ImportScanner.scan(folder, extensions: ImportSettings.rawExtensions)
-        var result = Result(examples: [], skippedUnedited: 0, skippedRejected: 0, failed: 0)
-        let analyzer = PhotoAnalyzer(thumbnailsFolder: nil)
+        var result = Result(examples: [], skippedUnedited: 0, skippedRejected: 0, failed: 0, withDenoise: 0)
 
-        for (index, file) in files.enumerated() {
-            await progress(index + 1, files.count)
+        // 1. Ler os ajustes (rápido)
+        var candidates: [Candidate] = []
+        for file in files {
             let relative = file.url.path.replacingOccurrences(of: folder.path + "/", with: "")
             let sidecarURL = Sidecar.sidecarURL(for: file.url)
             guard let data = try? Data(contentsOf: sidecarURL), let xml = String(data: data, encoding: .utf8) else {
@@ -46,19 +57,38 @@ struct LearningPipeline: Sendable {
                 result.skippedRejected += 1
                 continue
             }
-            var analysis = knownAnalyses[relative]
-            if analysis?.featurePrint == nil {
-                analysis = try? await analyzer.analyze(file.url, id: relative)
+            var settings = sidecar.settings.removingPresetMetadata()
+            var denoise = AuxiliarySidecar.usesDenoise(settings)
+            if let auxiliary = try? Data(contentsOf: AuxiliarySidecar.url(for: file.url)) {
+                let contents = AuxiliarySidecar.read(auxiliary)
+                settings = settings.merging(contents.settings.removingPresetMetadata())
+                denoise = denoise || contents.mentionsDenoise || AuxiliarySidecar.usesDenoise(contents.settings)
             }
+            candidates.append(Candidate(file: file, relative: relative, settings: settings, usedDenoise: denoise))
+        }
+
+        // 2. Analisar em paralelo o que ainda não foi analisado
+        let missing = candidates.filter { knownAnalyses[$0.relative]?.featurePrint == nil }.map(\.relative)
+        let analyzer = PhotoAnalyzer(thumbnailsFolder: nil)
+        let total = missing.count
+        let progress = self.progress
+        let outcomes = (try? await ImportPipeline.analyzeAll(missing, in: folder, analyzer: analyzer, plan: analysis) { _, done in
+            await progress(done, total)
+        }) ?? [:]
+
+        // 3. Montar os exemplos
+        let eventName = source ?? folder.lastPathComponent
+        for candidate in candidates {
+            let analysis = knownAnalyses[candidate.relative] ?? outcomes[candidate.relative]?.analysis
             guard let analysis, let print = analysis.featurePrint else {
                 result.failed += 1
                 continue
             }
-            let settings = sidecar.settings.removingPresetMetadata()
-            let preset = PresetMatcher.bestMatch(for: settings, among: presets)
+            let preset = PresetMatcher.bestMatch(for: candidate.settings, among: presets)
+            if candidate.usedDenoise { result.withDenoise += 1 }
             result.examples.append(ExampleRecord(
-                id: file.fingerprint,
-                fileName: file.fileName,
+                id: candidate.file.fingerprint,
+                fileName: candidate.file.fileName,
                 featurePrint: print,
                 iso: analysis.iso,
                 meanLuma: analysis.exposure.meanLuma,
@@ -66,7 +96,9 @@ struct LearningPipeline: Sendable {
                 asShotTint: analysis.asShotTint,
                 cameraModel: analysis.cameraModel,
                 presetID: preset?.id,
-                settings: settings
+                settings: candidate.settings,
+                source: eventName,
+                usedDenoise: candidate.usedDenoise
             ))
         }
         return result

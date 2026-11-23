@@ -10,6 +10,9 @@ import PhotoEditorCore
 /// `--screen home|session|progress|import|profiles|preview` escolhe a tela inicial.
 @MainActor
 enum DemoData {
+    /// Mantém a simulação viva enquanto o app roda.
+    private static var activeSimulator: AnalysisSimulator?
+
     static func install(into model: AppModel) {
         let fileManager = FileManager.default
         try? fileManager.removeItem(at: AppInfo.sessionsDirectory)
@@ -55,6 +58,17 @@ enum DemoData {
             model.demoOpensPreview = true
         case "progress":
             model.selection = .session(running.id)
+            // Importação simulada: a tela de análise e o brilho ficam vivos.
+            let simulator = AnalysisSimulator(total: 72)
+            simulator.loops = false
+            simulator.onUpdate = { [weak model] progress, live in
+                guard let model else { return }
+                if progress.phase == .done { return }
+                model.jobs[running.id] = progress
+                model.live[running.id] = live
+            }
+            simulator.start()
+            activeSimulator = simulator
         case "import":
             model.selection = .home
             if let card = model.cards.first { model.requestImport(card: card) }
@@ -143,6 +157,26 @@ enum DemoData {
 
     // MARK: - Imagens de exemplo (palco com luzes)
 
+    /// Miniaturas de exemplo (geradas uma vez no cache), para prévias e simulações.
+    static func sampleThumbnails(count: Int) -> [URL] {
+        let folder = AppInfo.cachesDirectory.appendingPathComponent("Samples", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var generator = SeededGenerator(seed: 99)
+        var urls: [URL] = []
+        for index in 0..<count {
+            let url = folder.appendingPathComponent("sample-\(index).jpg")
+            if !FileManager.default.fileExists(atPath: url.path) {
+                let hue = Double(index % 8) / 8
+                let brightness = 0.2 + Double(index % 5) * 0.06
+                if let image = renderStageImage(hue: hue, brightness: brightness, blur: index % 9 == 4, variant: index, generator: &generator) {
+                    PhotoAnalyzer.writeJPEG(image, to: url)
+                }
+            }
+            urls.append(url)
+        }
+        return urls
+    }
+
     private static func renderStageImage(hue: Double, brightness: Double, blur: Bool, variant: Int, generator: inout SeededGenerator) -> CGImage? {
         let width = 480, height = 320
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -214,10 +248,55 @@ enum DemoData {
             try? xml.write(to: folder.appendingPathComponent("\(name).xmp"), atomically: true, encoding: .utf8)
         }
         _ = try? model.profileStore.importPresets(from: [folder], into: profile.id)
+        installExamples(in: profile, model: model)
         model.reloadPresetsAndExamples(for: profile.id)
         if var updated = model.profile(profile.id) {
             updated.editing.defaultPresetID = "DEMO0"
             model.save(updated)
+        }
+    }
+}
+
+extension DemoData {
+    /// Exemplos sintéticos (para a seção de precisão aparecer preenchida no modo demonstração).
+    static func installExamples(in profile: Profile, model: AppModel) {
+        let presets = model.profileStore.loadPresets(for: profile.id)
+        guard !presets.isEmpty else { return }
+        var generator = SeededGenerator(seed: 5)
+        let sources = ["Culto Domingo Manhã", "Culto Domingo Noite", "Culto Quarta Noite", "Conferência"]
+        var examples: [ExampleRecord] = []
+        for index in 0..<120 {
+            let preset = presets[index % min(3, presets.count)]
+            var print = [Float](repeating: 0, count: 32)
+            print[index % min(3, presets.count)] = 3
+            for j in print.indices { print[j] += Float(Double.random(in: -0.3...0.3, using: &generator)) }
+            let luma = Double.random(in: 0.15...0.5, using: &generator)
+            let asShot = Double.random(in: 3600...5400, using: &generator)
+            let iso = [800.0, 1600, 3200, 6400][index % 4]
+            var settings = preset.settings
+            settings.setNumber("Exposure2012", (preset.settings.double("Exposure2012") ?? 0) + 0.7 - 1.6 * luma + Double.random(in: -0.08...0.08, using: &generator))
+            settings["WhiteBalance"] = "Custom"
+            settings.setNumber("Temperature", Stats.kelvin(fromMired: Stats.mired(asShot) + 25))
+            settings.setNumber("Tint", 8)
+            examples.append(ExampleRecord(
+                id: "demo-\(index)",
+                fileName: String(format: "IMG_%04ld.CR2", 1000 + index),
+                featurePrint: print,
+                iso: iso,
+                meanLuma: luma,
+                asShotTemperature: asShot,
+                asShotTint: 3,
+                cameraModel: "Canon EOS 5D Mark III",
+                presetID: preset.id,
+                settings: settings,
+                source: sources[index % sources.count],
+                usedDenoise: iso >= 3200
+            ))
+        }
+        try? model.profileStore.saveExamples(examples, for: profile.id)
+        if let outcome = LearningTrainer.run(examples: examples, presets: presets, settings: profile.editing) {
+            try? model.profileStore.saveModel(outcome.model, for: profile.id)
+            try? model.profileStore.saveReport(outcome.report, for: profile.id)
         }
     }
 }

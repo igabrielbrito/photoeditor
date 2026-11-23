@@ -41,8 +41,26 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(lastEdit, forKey: "lastEdit") }
     }
 
+    /// Animação durante a análise.
+    @Published var analysisAnimation: AnalysisAnimation {
+        didSet { defaults.set(analysisAnimation.rawValue, forKey: "analysisAnimation") }
+    }
+
+    /// Velocidade da análise (quantos núcleos usar).
+    @Published var analysisSpeed: AnalysisSpeed {
+        didSet { defaults.set(analysisSpeed.rawValue, forKey: "analysisSpeed") }
+    }
+
+    /// Na tomada, mantém a tela acesa enquanto a análise roda.
+    @Published var keepDisplayAwake: Bool {
+        didSet { defaults.set(keepDisplayAwake, forKey: "keepDisplayAwake") }
+    }
+
     init() {
         let defaults = UserDefaults.standard
+        analysisAnimation = defaults.string(forKey: "analysisAnimation").flatMap(AnalysisAnimation.init(rawValue:)) ?? .full
+        analysisSpeed = defaults.string(forKey: "analysisSpeed").flatMap(AnalysisSpeed.init(rawValue:)) ?? .automatic
+        keepDisplayAwake = defaults.object(forKey: "keepDisplayAwake") as? Bool ?? true
         let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first?.path
             ?? NSHomeDirectory() + "/Desktop"
         destinationRootPath = defaults.string(forKey: "destinationRootPath") ?? desktop
@@ -57,4 +75,27 @@ final class Preferences: ObservableObject {
 
     var destinationRoot: URL { URL(fileURLWithPath: destinationRootPath, isDirectory: true) }
     var exportRoot: URL? { exportRootPath.map { URL(fileURLWithPath: $0, isDirectory: true) } }
+}
+
+/// Animação mostrada enquanto o app analisa as fotos.
+enum AnalysisAnimation: String, CaseIterable, Identifiable {
+    /// Com brilho HDR nas telas que suportam (XDR/mini-LED).
+    case full
+    /// A mesma animação, sem o brilho extra.
+    case simple
+    /// Só o progresso.
+    case off
+
+    var id: String { rawValue }
+}
+
+/// Quantos núcleos a análise usa.
+enum AnalysisSpeed: String, CaseIterable, Identifiable {
+    /// Máxima na tomada, equilibrada na bateria, econômica no Modo de Pouca Energia.
+    case automatic
+    case maximum
+    /// Poucos núcleos e prioridade baixa: não esquenta nem liga a ventoinha.
+    case economic
+
+    var id: String { rawValue }
 }

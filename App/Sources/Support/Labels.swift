@@ -131,3 +131,110 @@ enum Format {
         String(format: "%@%.2f EV", value > 0 ? "+" : "", value)
     }
 }
+
+extension PredictionMethod {
+    var label: String {
+        switch self {
+        case .automatic: return "Automático"
+        case .neighbors: return "Fotos parecidas"
+        case .model: return "Modelo treinado"
+        case .combined: return "Combinado"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .automatic: return "Usa o método que acertou mais na última avaliação com as suas fotos."
+        case .neighbors: return "Procura as fotos mais parecidas que você já editou e repete o que fez nelas."
+        case .model: return "Um modelo treinado no Mac prevê o preset e os ajustes de cada foto."
+        case .combined: return "A média das fotos parecidas com o modelo treinado."
+        }
+    }
+}
+
+extension AnalysisAnimation {
+    var label: String {
+        switch self {
+        case .full: return "Completa"
+        case .simple: return "Simples"
+        case .off: return "Desligada"
+        }
+    }
+}
+
+extension AnalysisSpeed {
+    var label: String {
+        switch self {
+        case .automatic: return "Automática"
+        case .maximum: return "Máxima"
+        case .economic: return "Econômica"
+        }
+    }
+}
+
+extension Format {
+    static let portuguese = Locale(identifier: "pt_BR")
+
+    /// "112 MB/s"
+    static func speed(_ bytesPerSecond: Double) -> String {
+        size(Int64(bytesPerSecond)) + "/s"
+    }
+
+    static func percent(_ value: Double) -> String {
+        value.formatted(.percent.precision(.fractionLength(0)).locale(portuguese))
+    }
+
+    static func decimal(_ value: Double, digits: Int = 2) -> String {
+        value.formatted(.number.precision(.fractionLength(digits)).locale(portuguese))
+    }
+
+    static func seconds(_ value: Double) -> String {
+        let total = Int(value.rounded())
+        if total < 60 { return "\(total) s" }
+        return "\(total / 60) min \(String(format: "%02d", total % 60)) s"
+    }
+}
+
+extension LearningReport {
+    /// Resumo curto para avisos.
+    var shortSummary: String {
+        var parts: [String] = []
+        if let accuracy = best?.presetAccuracy { parts.append("preset certo em \(Format.percent(accuracy)) das fotos") }
+        if let exposure = best?.exposureError { parts.append("exposição com erro médio de \(Format.decimal(exposure)) EV") }
+        if let temperature = best?.temperatureError { parts.append("temperatura com erro médio de \(Int(temperature.rounded())) K") }
+        let detail = parts.isEmpty ? "" : ": " + parts.joined(separator: ", ")
+        return "Avaliado em \(Format.photos(evaluatedCount)). Melhor método: \(bestMethod.label.lowercased())\(detail)."
+    }
+
+    /// Relatório completo em texto (só números, sem fotos) para compartilhar.
+    var text: String {
+        var lines: [String] = []
+        lines.append("Relatório de aprendizado do PhotoEditor — \(createdAt.formatted(.dateTime.day().month().year().hour().minute().locale(Format.portuguese)))")
+        lines.append("Exemplos: \(exampleCount) · avaliados: \(evaluatedCount) · partes: \(folds)\(groupedByEvent ? " (separadas por evento, \(eventCount) eventos)" : "")")
+        if unrecognizedPresetCount > 0 { lines.append("Fotos sem preset reconhecido: \(unrecognizedPresetCount)") }
+        lines.append("Melhor método: \(bestMethod.label)")
+        lines.append("")
+        func row(_ title: String, _ metrics: LearningMetrics) -> String {
+            var columns = [title]
+            columns.append("preset \(metrics.presetAccuracy.map(Format.percent) ?? "—")")
+            columns.append("exposição \(metrics.exposureError.map { Format.decimal($0) + " EV" } ?? "—")")
+            columns.append("temperatura \(metrics.temperatureError.map { "\(Int($0.rounded())) K" } ?? "—")")
+            columns.append("tint \(metrics.tintError.map { Format.decimal($0, digits: 1) } ?? "—")")
+            if let denoise = metrics.denoiseAccuracy { columns.append("denoise \(Format.percent(denoise))") }
+            return columns.joined(separator: " · ")
+        }
+        for result in results { lines.append(row(result.method.label, result.metrics)) }
+        lines.append(row("Só o preset padrão", baseline))
+        if let errors = best?.parameterErrors, !errors.isEmpty {
+            lines.append("")
+            lines.append("Outros ajustes (erro médio): " + errors.sorted { $0.key < $1.key }.map { "\($0.key) \(Format.decimal($0.value, digits: 1))" }.joined(separator: ", "))
+        }
+        if !perPreset.isEmpty {
+            lines.append("")
+            lines.append("Por preset: " + perPreset.map { "\($0.name) \(Format.percent($0.accuracy)) (\($0.count))" }.joined(separator: ", "))
+        }
+        lines.append("")
+        lines.append("Pesos da comparação: vizinhos \(weights.neighbors) · ISO \(Format.decimal(weights.iso, digits: 3)) · brilho \(Format.decimal(weights.luma, digits: 2)) · temperatura \(Format.decimal(weights.whiteBalance, digits: 4))")
+        return lines.joined(separator: "\n")
+    }
+}

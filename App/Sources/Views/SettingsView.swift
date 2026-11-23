@@ -5,6 +5,7 @@ import SwiftUI
 /// Ajustes (⌘,): janela padrão do macOS com abas na barra de ferramentas.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
     @EnvironmentObject private var preferences: Preferences
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var launchError: String?
@@ -12,6 +13,7 @@ struct SettingsView: View {
     var body: some View {
         TabView {
             Tab("Geral", systemImage: "gearshape") { general }
+            Tab("Análise", systemImage: "sparkles") { analysis }
             Tab("Pastas", systemImage: "folder") { folders }
             Tab("Sobre", systemImage: "info.circle") { about }
         }
@@ -55,6 +57,55 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var analysis: some View {
+        Form {
+            Section {
+                Picker("Animação", selection: $preferences.analysisAnimation) {
+                    ForEach(AnalysisAnimation.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                LabeledContent("Agora") {
+                    Text(policyDescription)
+                        .foregroundStyle(.secondary)
+                }
+                Toggle(isOn: $preferences.keepDisplayAwake) {
+                    Text("Manter a tela acesa durante a análise")
+                    Text("Só na tomada. O Mac nunca dorme no meio de uma importação.")
+                }
+                .disabled(preferences.analysisAnimation == .off)
+                Button("Ver Prévia da Animação…") {
+                    openWindow(id: "analysis-preview")
+                }
+            } header: {
+                Text("Animação durante a análise")
+            } footer: {
+                Text("A completa usa o brilho extra (HDR) das telas XDR: na tomada, no máximo e a 120 Hz; na bateria, um pouco menos e a 60 Hz. Com Modo de Pouca Energia ou \"Reduzir movimento\", vira a simples. Nunca aparece durante a revisão das fotos.")
+            }
+
+            Section {
+                Picker("Velocidade", selection: $preferences.analysisSpeed) {
+                    ForEach(AnalysisSpeed.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                LabeledContent("Agora", value: "\(model.analysisPlan.label) · \(model.analysisPlan.concurrency) fotos ao mesmo tempo")
+            } header: {
+                Text("Análise das fotos")
+            } footer: {
+                Text("Automática: máxima na tomada, equilibrada na bateria e econômica no Modo de Pouca Energia. A econômica usa poucos núcleos e prioridade baixa: demora mais, mas não esquenta nem liga a ventoinha.")
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var policyDescription: String {
+        let policy = model.glowPolicy
+        guard policy.enabled else { return "Desligada" }
+        var parts = [model.power.onAC ? "Na tomada" : "Na bateria", "\(policy.frameRate) Hz"]
+        parts.append(policy.hdr ? "com HDR" : "sem HDR")
+        if model.power.lowPowerMode { parts.append("Modo de Pouca Energia") }
+        return parts.joined(separator: " · ")
     }
 
     private var folders: some View {

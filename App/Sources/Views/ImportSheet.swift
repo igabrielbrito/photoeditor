@@ -42,13 +42,20 @@ struct ImportSheet: View {
     @State private var createExportFolder = false
     @State private var ejectWhenDone = false
     @State private var scan: ScanSummary?
+    /// Evento existente que vai receber as fotos (importação em partes).
+    @State private var appendSessionID: UUID?
 
     struct ScanSummary {
         var count: Int
         var bytes: Int64
         var date: Date?
-        var previous: [(eventName: String, count: Int)]
+        var previous: [(eventName: String, count: Int, folderPath: String, importedAt: Date)]
         var previousCount: Int { previous.reduce(0) { $0 + $1.count } }
+    }
+
+    private var appendTarget: ImportSession? {
+        guard copyToEventFolder, let appendSessionID else { return nil }
+        return model.session(appendSessionID)
     }
 
     private var profile: Profile? {
@@ -134,7 +141,7 @@ struct ImportSheet: View {
             } else {
                 Button("Continuar") { go(1) }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(eventName.trimmingCharacters(in: .whitespaces).isEmpty && copyToEventFolder)
+                    .disabled(eventName.trimmingCharacters(in: .whitespaces).isEmpty && copyToEventFolder && appendTarget == nil)
             }
         }
         .controlSize(.large)
@@ -157,14 +164,34 @@ struct ImportSheet: View {
 
     private var eventStep: some View {
         Form {
-            Section {
-                TextField("Nome", text: $eventName, prompt: Text("Culto Domingo Noite"))
-                DatePicker("Data", selection: $eventDate, displayedComponents: .date)
-            } footer: {
-                if copyToEventFolder {
-                    Label(EventNaming.folderName(eventName: eventName, date: eventDate), systemImage: "folder")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+            if copyToEventFolder && !model.appendableSessions.isEmpty {
+                Section {
+                    Picker("Evento", selection: $appendSessionID) {
+                        Label("Novo evento", systemImage: "plus.circle").tag(UUID?.none)
+                        Divider()
+                        ForEach(model.appendableSessions.prefix(8)) { session in
+                            Text("Adicionar a \(session.eventName) · \(Format.shortDay(session.eventDate))").tag(Optional(session.id))
+                        }
+                    }
+                } footer: {
+                    if let appendTarget {
+                        Text("As fotos novas entram na pasta de \(appendTarget.eventName). A pré-seleção é refeita com o evento inteiro; o que você já editou no Lightroom não muda.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            if appendTarget == nil {
+                Section {
+                    TextField("Nome", text: $eventName, prompt: Text("Culto Domingo Noite"))
+                    DatePicker("Data", selection: $eventDate, displayedComponents: .date)
+                } footer: {
+                    if copyToEventFolder {
+                        Label(EventNaming.folderName(eventName: eventName, date: eventDate), systemImage: "folder")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -176,7 +203,7 @@ struct ImportSheet: View {
                     }
                     .pickerStyle(.radioGroup)
                 }
-                if copyToEventFolder {
+                if copyToEventFolder && appendTarget == nil {
                     LabeledContent("Salvar em") {
                         FolderButton(path: preferences.destinationRootPath) {
                             if let url = Finder.chooseFolder(title: "Onde criar as pastas de evento?", startingAt: preferences.destinationRoot).first {
@@ -197,6 +224,9 @@ struct ImportSheet: View {
                     Label("O cartão ainda tem fotos de outro evento", systemImage: "clock.arrow.circlepath")
                 }
             }
+        }
+        .onChange(of: appendSessionID) {
+            if let target = appendTarget { profileID = target.profileID }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
@@ -306,13 +336,21 @@ struct ImportSheet: View {
     private var summaryStep: some View {
         Form {
             Section {
-                SummaryRow(symbol: "calendar", title: eventName.isEmpty ? request.title : eventName, detail: Format.day(eventDate))
+                if let appendTarget {
+                    SummaryRow(
+                        symbol: "plus.rectangle.on.folder",
+                        title: "Adicionar a \(appendTarget.eventName)",
+                        detail: "O evento já tem \(Format.photos(appendTarget.photos.count)). A pré-seleção é refeita com todas as fotos juntas."
+                    )
+                } else {
+                    SummaryRow(symbol: "calendar", title: eventName.isEmpty ? request.title : eventName, detail: Format.day(eventDate))
+                }
                 if let newPhotoCount, let scan {
                     SummaryRow(
                         symbol: copyToEventFolder ? "doc.on.doc" : "folder",
                         title: copyToEventFolder ? "Copiar \(Format.photos(newPhotoCount))" : "Processar \(Format.photos(newPhotoCount)) no lugar",
                         detail: copyToEventFolder
-                            ? "Para \(URL(fileURLWithPath: preferences.destinationRootPath).lastPathComponent)/\(EventNaming.folderName(eventName: eventName, date: eventDate)), conferindo cada arquivo.\(skipPreviouslyImported && scan.previousCount > 0 ? " \(scan.previousCount) já importadas ficam de fora." : "")"
+                            ? "Para \(appendTarget?.folderURL.lastPathComponent ?? "\(URL(fileURLWithPath: preferences.destinationRootPath).lastPathComponent)/\(EventNaming.folderName(eventName: eventName, date: eventDate))"), conferindo cada arquivo.\(skipPreviouslyImported && scan.previousCount > 0 ? " \(scan.previousCount) já importadas ficam de fora." : "")"
                             : request.source.path
                     )
                 }
@@ -354,14 +392,16 @@ struct ImportSheet: View {
 
         let result: ScanSummary
         if AppInfo.isDemo {
-            result = ScanSummary(count: 842, bytes: 21_400_000_000, date: Date(), previous: [(eventName: "Culto Quarta Noite", count: 36)])
+            result = ScanSummary(count: 842, bytes: 21_400_000_000, date: Date(), previous: [(eventName: "Culto Quarta Noite", count: 36, folderPath: "", importedAt: Date().addingTimeInterval(-5 * 86400))])
         } else {
             let extensions = (model.currentProfile?.importing ?? ImportSettings()).extensions
             let source = request.source
             result = await Task.detached(priority: .userInitiated) { () -> ScanSummary in
                 let files = ImportScanner.scan(source, extensions: extensions)
                 let ledger = ImportLedger.load(from: AppInfo.ledgerURL)
-                let previous = ledger.previouslyImported(files).map { (eventName: $0.entry.eventName, count: $0.files.count) }
+                let previous = ledger.previouslyImported(files).map {
+                    (eventName: $0.entry.eventName, count: $0.files.count, folderPath: $0.entry.folderPath, importedAt: $0.entry.importedAt)
+                }
                 let dates = files.compactMap(\.modificationDate)
                 return ScanSummary(
                     count: files.count,
@@ -372,6 +412,14 @@ struct ImportSheet: View {
             }.value
         }
         scan = result
+
+        // O cartão ainda tem fotos de um evento importado há pouco (ex.: primeira
+        // metade do culto): sugere adicionar a ele.
+        if request.isCard, let recent = result.previous.first(where: { Date().timeIntervalSince($0.importedAt) < 12 * 3600 }),
+           let session = model.appendableSessions.first(where: { $0.folderPath == recent.folderPath }) {
+            appendSessionID = session.id
+            profileID = session.profileID
+        }
 
         // Data e nome sugeridos pelas fotos.
         if let date = result.date { eventDate = date }
@@ -388,19 +436,21 @@ struct ImportSheet: View {
         preferences.createExportFolder = createExportFolder
         preferences.ejectAfterImport = ejectWhenDone
         let trimmed = eventName.trimmingCharacters(in: .whitespaces)
+        let target = appendTarget
         let configuration = ImportConfiguration(
             source: request.source,
             volume: request.volume,
             copyToEventFolder: copyToEventFolder,
-            eventName: trimmed.isEmpty ? request.title : trimmed,
-            eventDate: eventDate,
+            eventName: target?.eventName ?? (trimmed.isEmpty ? request.title : trimmed),
+            eventDate: target?.eventDate ?? eventDate,
             destinationRoot: preferences.destinationRoot,
             profile: profile,
             cull: cull,
             edit: edit,
             exportRoot: createExportFolder ? preferences.exportRoot : nil,
             ejectWhenDone: ejectWhenDone && request.isCard,
-            skipPreviouslyImported: skipPreviouslyImported
+            skipPreviouslyImported: skipPreviouslyImported || target != nil,
+            appendTo: target
         )
         dismiss()
         model.startImport(configuration)

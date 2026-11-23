@@ -4,7 +4,22 @@ import SwiftUI
 /// Janela principal: barra lateral de vidro (macOS 26) + conteúdo.
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @EnvironmentObject private var preferences: Preferences
     @State private var searchText = ""
+
+    /// O brilho só aparece com a tela de análise visível (nunca na revisão).
+    private var glowState: GlowState {
+        let policy = model.glowPolicy
+        guard case let .session(id)? = model.selection, let progress = model.jobs[id],
+              progress.isRunning || progress.phase == .done else {
+            return GlowState(active: false, settled: false, tempo: 0, pulses: 0, policy: policy)
+        }
+        let live = model.live[id]
+        let tempo: Double = progress.phase == .copying
+            ? min(1, (live?.copySpeed ?? 60_000_000) / 150_000_000)
+            : min(1, (live?.rate ?? 2) / 8)
+        return GlowState(active: true, settled: progress.phase == .done, tempo: tempo, pulses: live?.pulses ?? 0, policy: policy)
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -20,6 +35,14 @@ struct RootView: View {
         }
         .alert(item: $model.alert) { alert in
             Alert(title: Text(alert.title), message: Text(alert.message), dismissButton: .default(Text("OK")))
+        }
+        .overlay {
+            if glowState.policy.enabled {
+                EDRGlow(state: glowState)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
     }
 

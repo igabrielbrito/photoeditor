@@ -1,3 +1,4 @@
+import AppKit
 import PhotoEditorCore
 import SwiftUI
 
@@ -84,6 +85,7 @@ struct ProfileEditor: View {
             general
             presetsSection
             learningSection
+            precisionSection
             cullingSection
             editingSection
             outputSection
@@ -182,7 +184,7 @@ struct ProfileEditor: View {
         Section {
             Toggle(isOn: profile.editing.learnFromExamples) {
                 Text("Aprender com as minhas edições")
-                Text("Para cada foto nova, procura as fotos mais parecidas que você já editou e repete o preset e os ajustes delas.")
+                Text("Usa as fotos que você já editou para escolher o preset e os ajustes de cada foto nova.")
             }
             LabeledContent("Fotos de exemplo") {
                 HStack(spacing: 6) {
@@ -195,6 +197,18 @@ struct ProfileEditor: View {
             }
             Stepper(value: profile.editing.minimumExamples, in: 5...500, step: 5) {
                 LabeledContent("Mínimo para começar", value: "\(profile.wrappedValue.editing.minimumExamples)")
+            }
+            Picker(selection: profile.editing.method) {
+                ForEach(PredictionMethod.allCases, id: \.self) { method in
+                    Text(method == .automatic && report != nil ? "Automático (\(report!.bestMethod.label.lowercased()))" : method.label).tag(method)
+                }
+            } label: {
+                Text("Método")
+                Text(profile.wrappedValue.editing.method.explanation)
+            }
+            Toggle(isOn: profile.editing.suggestDenoise) {
+                Text("Sugerir Denoise")
+                Text("Marca com a palavra-chave \"PhotoEditor: Denoise sugerido\" as fotos em que você provavelmente usaria Denoise. No Lightroom, filtre por ela e aplique em lote.")
             }
             HStack {
                 Button("Adicionar Fotos Editadas…") {
@@ -214,6 +228,87 @@ struct ProfileEditor: View {
             Text("Aprendizado")
         } footer: {
             Text("Depois de editar um evento no Lightroom, use \"Aprender com Minhas Edições\" na tela do evento: o perfil fica melhor a cada evento.")
+        }
+    }
+
+    private var report: LearningReport? { model.reports[profileID] }
+
+    private var trainingState: TrainingState? {
+        guard let training = model.training, training.profileID == profileID else { return nil }
+        return training
+    }
+
+    private var precisionSection: some View {
+        Section {
+            if let trainingState {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(trainingState.stage)
+                    ProgressView(value: trainingState.fraction)
+                }
+                .padding(.vertical, 2)
+            } else if let report, let best = report.best {
+                LabeledContent("Melhor método", value: report.bestMethod.label)
+                if let accuracy = best.presetAccuracy {
+                    LabeledContent("Preset certo", value: Format.percent(accuracy))
+                }
+                if let exposure = best.exposureError {
+                    LabeledContent("Exposição (erro médio)") {
+                        Text("\(Format.decimal(exposure)) EV\(report.baseline.exposureError.map { "  ·  só o preset: \(Format.decimal($0)) EV" } ?? "")")
+                            .monospacedDigit()
+                    }
+                }
+                if let temperature = best.temperatureError {
+                    LabeledContent("Temperatura (erro médio)", value: "\(Int(temperature.rounded())) K")
+                }
+                if let tint = best.tintError {
+                    LabeledContent("Matiz (erro médio)", value: Format.decimal(tint, digits: 1))
+                }
+                if let denoise = best.denoiseAccuracy {
+                    LabeledContent("Denoise certo", value: Format.percent(denoise))
+                }
+                if !report.perPreset.isEmpty {
+                    DisclosureGroup("Por preset") {
+                        ForEach(report.perPreset, id: \.presetID) { item in
+                            LabeledContent(item.name, value: "\(Format.percent(item.accuracy)) de \(item.count)")
+                        }
+                    }
+                }
+                if report.results.count > 1 {
+                    DisclosureGroup("Comparar métodos") {
+                        ForEach(report.results, id: \.method) { result in
+                            LabeledContent(result.method.label) {
+                                Text([
+                                    result.metrics.presetAccuracy.map { "preset \(Format.percent($0))" },
+                                    result.metrics.exposureError.map { "\(Format.decimal($0)) EV" }
+                                ].compactMap { $0 }.joined(separator: " · "))
+                                .monospacedDigit()
+                            }
+                        }
+                    }
+                }
+                Text("Avaliado em \(Format.photos(report.evaluatedCount))\(report.groupedByEvent ? " de \(report.eventCount) eventos" : ""), em \(Format.shortDay(report.createdAt)).")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(exampleCount >= LearningTrainer.minimumExamples
+                    ? "Ainda não avaliado. Toque em Treinar e Avaliar."
+                    : "Adicione pelo menos \(LearningTrainer.minimumExamples) fotos editadas para medir a precisão.")
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Treinar e Avaliar") { model.train(profileID: profileID) }
+                    .disabled(model.training != nil || exampleCount < LearningTrainer.minimumExamples)
+                if let report {
+                    Button("Copiar Relatório") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(report.text, forType: .string)
+                    }
+                }
+            }
+        } header: {
+            Text("Precisão")
+        } footer: {
+            Text("O app separa parte das suas fotos, edita sozinho sem olhar a resposta e compara com o que você fez. O relatório tem só números, sem fotos.")
         }
     }
 

@@ -19,6 +19,12 @@ struct ImportConfiguration: Sendable {
     var exportRoot: URL?
     var ejectWhenDone: Bool
     var skipPreviouslyImported: Bool
+    /// Acrescenta as fotos a um evento que já existe (culto importado em partes).
+    var appendTo: ImportSession? = nil
+    /// Só analisa o que falta num evento interrompido (não copia nada).
+    var resumeOnly = false
+    var analysis = AnalysisPlan(concurrency: 4, priority: .userInitiated, label: "Máxima")
+    var animationLabel: String? = nil
 }
 
 struct JobProgress: Equatable, Sendable {
@@ -26,6 +32,7 @@ struct JobProgress: Equatable, Sendable {
         case scanning
         case copying
         case analyzing
+        case deciding
         case writing
         case done
         case failed(String)
@@ -41,13 +48,14 @@ struct JobProgress: Equatable, Sendable {
 
     var fraction: Double {
         if phase == .copying, bytesTotal > 0 { return Double(bytesDone) / Double(bytesTotal) }
+        if phase == .deciding { return 1 }
         guard total > 0 else { return 0 }
         return Double(completed) / Double(total)
     }
 
     var isRunning: Bool {
         switch phase {
-        case .scanning, .copying, .analyzing, .writing: return true
+        case .scanning, .copying, .analyzing, .deciding, .writing: return true
         default: return false
         }
     }
@@ -55,7 +63,7 @@ struct JobProgress: Equatable, Sendable {
     /// Tempo restante estimado da fase atual.
     var remainingSeconds: Double? {
         let elapsed = Date().timeIntervalSince(phaseStartedAt)
-        guard fraction > 0.03, elapsed > 3 else { return nil }
+        guard fraction > 0.03, fraction < 1, elapsed > 3 else { return nil }
         return elapsed / fraction - elapsed
     }
 
@@ -64,9 +72,23 @@ struct JobProgress: Equatable, Sendable {
         case .scanning: return "Procurando fotos…"
         case .copying: return "Copiando \(completed) de \(total)"
         case .analyzing: return "Analisando \(completed) de \(total)"
+        case .deciding: return "Selecionando e escolhendo ajustes"
         case .writing: return "Gravando ajustes \(completed) de \(total)"
         case .done: return "Pronto"
         case let .failed(message): return message
+        case .cancelled: return "Cancelado"
+        }
+    }
+
+    var phaseName: String {
+        switch phase {
+        case .scanning: return "Lendo"
+        case .copying: return "Copiando"
+        case .analyzing: return "Analisando"
+        case .deciding: return "Selecionando"
+        case .writing: return "Gravando"
+        case .done: return "Pronto"
+        case .failed: return "Interrompido"
         case .cancelled: return "Cancelado"
         }
     }
@@ -78,101 +100,173 @@ struct ImportPipeline: Sendable {
     let sessionID: UUID
     let presets: [LightroomPreset]
     let examples: [ExampleRecord]
+    let model: TrainedModel?
+    let preferredMethod: PredictionMethod?
     let progress: @Sendable (JobProgress) async -> Void
+    let event: @Sendable (PipelineEvent) async -> Void
     let checkpoint: @Sendable (ImportSession) async -> Void
 
     func run() async throws -> ImportSession {
         let fileManager = FileManager.default
         let profile = configuration.profile
+        let startedAt = Date()
+        var timings = ImportTimings(startedAt: startedAt, analysisMode: configuration.analysis.label, animation: configuration.animationLabel)
         await progress(JobProgress(phase: .scanning))
 
-        // 1. Procurar fotos
-        var files = ImportScanner.scan(configuration.source, extensions: profile.importing.extensions)
-        if configuration.skipPreviouslyImported, configuration.copyToEventFolder {
-            let ledger = ImportLedger.load(from: AppInfo.ledgerURL)
-            let known = Set(ledger.previouslyImported(files).flatMap { $0.files.map(\.fingerprint) })
-            files.removeAll { known.contains($0.fingerprint) }
-        }
-        guard !files.isEmpty else {
-            throw PipelineError.noPhotos
-        }
-
-        // 2. Copiar (ou usar a pasta como está)
+        var session: ImportSession
         let folder: URL
-        var fileNames: [String] = []
-        if configuration.copyToEventFolder {
-            folder = configuration.destinationRoot.appendingPathComponent(
-                EventNaming.folderName(eventName: configuration.eventName, date: configuration.eventDate),
-                isDirectory: true
-            )
-            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
-            let plan = ImportPlanner.plan(files: files, destinationFolder: folder, cameraTag: { file in
-                guard profile.importing.resolveNameCollisionsWithCamera, let model = PhotoAnalyzer.cameraModel(of: file.url) else { return nil }
-                return CameraNames.shortName(model)
-            })
-            fileNames += plan.alreadyPresent.map(\.fileName)
 
-            var state = JobProgress(phase: .copying, total: plan.items.count, bytesTotal: plan.totalBytes)
-            await progress(state)
-            for item in plan.items {
-                try Task.checkCancellation()
-                try FileCopier.copyVerified(from: item.source.url, to: item.destination)
-                fileNames.append(item.destination.lastPathComponent)
-                state.completed += 1
-                state.bytesDone += item.source.size
-                await progress(state)
-            }
-            var ledger = ImportLedger.load(from: AppInfo.ledgerURL)
-            ledger.record(files, eventName: configuration.eventName, folder: folder)
-            try? ledger.save(to: AppInfo.ledgerURL)
+        if configuration.resumeOnly, let existing = configuration.appendTo {
+            session = existing
+            folder = existing.folderURL
         } else {
-            folder = configuration.source
-            fileNames = files.map { $0.url.path.replacingOccurrences(of: folder.path + "/", with: "") }
-        }
+            // 1. Procurar fotos
+            var files = ImportScanner.scan(configuration.source, extensions: profile.importing.extensions)
+            if configuration.skipPreviouslyImported, configuration.copyToEventFolder {
+                let ledger = ImportLedger.load(from: AppInfo.ledgerURL)
+                let known = Set(ledger.previouslyImported(files).flatMap { $0.files.map(\.fingerprint) })
+                files.removeAll { known.contains($0.fingerprint) }
+            }
+            guard !files.isEmpty else { throw PipelineError.noPhotos }
 
-        var session = ImportSession(
-            id: sessionID,
-            eventName: configuration.eventName,
-            folderPath: folder.path,
-            profileID: profile.id,
-            eventDate: configuration.eventDate,
-            status: .analyzing,
-            photos: fileNames.map { SessionPhoto(id: $0) }
-        )
-        if let exportRoot = configuration.exportRoot {
-            let exportFolder = exportRoot.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
-            if (try? fileManager.createDirectory(at: exportFolder, withIntermediateDirectories: true)) != nil {
-                session.exportFolderPath = exportFolder.path
+            // 2. Copiar (ou usar a pasta como está)
+            var fileNames: [String] = []
+            if configuration.copyToEventFolder {
+                if let existing = configuration.appendTo {
+                    folder = existing.folderURL
+                } else {
+                    folder = configuration.destinationRoot.appendingPathComponent(
+                        EventNaming.folderName(eventName: configuration.eventName, date: configuration.eventDate),
+                        isDirectory: true
+                    )
+                }
+                try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+                let plan = ImportPlanner.plan(files: files, destinationFolder: folder, cameraTag: { file in
+                    guard profile.importing.resolveNameCollisionsWithCamera, let model = PhotoAnalyzer.cameraModel(of: file.url) else { return nil }
+                    return CameraNames.shortName(model)
+                })
+                fileNames += plan.alreadyPresent.map(\.fileName)
+
+                let copyStart = Date()
+                var state = JobProgress(phase: .copying, total: plan.items.count, bytesTotal: plan.totalBytes)
+                await progress(state)
+                for item in plan.items {
+                    try Task.checkCancellation()
+                    let elapsed = Date().timeIntervalSince(copyStart)
+                    await event(.copying(fileName: item.destination.lastPathComponent, bytesPerSecond: elapsed > 1 ? Double(state.bytesDone) / elapsed : nil))
+                    try FileCopier.copyVerified(from: item.source.url, to: item.destination)
+                    fileNames.append(item.destination.lastPathComponent)
+                    state.completed += 1
+                    state.bytesDone += item.source.size
+                    await progress(state)
+                }
+                timings.copySeconds = Date().timeIntervalSince(copyStart)
+                timings.copiedFiles = plan.items.count
+                timings.copiedBytes = plan.totalBytes
+                var ledger = ImportLedger.load(from: AppInfo.ledgerURL)
+                ledger.record(files, eventName: configuration.appendTo?.eventName ?? configuration.eventName, folder: folder)
+                try? ledger.save(to: AppInfo.ledgerURL)
+            } else {
+                folder = configuration.source
+                fileNames = files.map { $0.url.path.replacingOccurrences(of: folder.path + "/", with: "") }
+            }
+
+            if var existing = configuration.appendTo {
+                let known = Set(existing.photos.map(\.id))
+                existing.photos += fileNames.filter { !known.contains($0) }.map { SessionPhoto(id: $0) }
+                existing.status = .analyzing
+                session = existing
+            } else {
+                session = ImportSession(
+                    id: sessionID,
+                    eventName: configuration.eventName,
+                    folderPath: folder.path,
+                    profileID: profile.id,
+                    eventDate: configuration.eventDate,
+                    status: .analyzing,
+                    photos: fileNames.map { SessionPhoto(id: $0) }
+                )
+                if let exportRoot = configuration.exportRoot {
+                    let exportFolder = exportRoot.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
+                    if (try? fileManager.createDirectory(at: exportFolder, withIntermediateDirectories: true)) != nil {
+                        session.exportFolderPath = exportFolder.path
+                    }
+                }
             }
         }
+        session.status = .analyzing
         await checkpoint(session)
 
-        // 3. Analisar
-        let analyzer = PhotoAnalyzer(thumbnailsFolder: AppInfo.thumbnailsDirectory(for: sessionID))
-        var state = JobProgress(phase: .analyzing, total: session.photos.count)
-        await progress(state)
+        // 3. Analisar (só as fotos que ainda não foram analisadas)
+        var editing = profile.editing
+        editing.enabled = configuration.edit && profile.editing.enabled
+        let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod)
+        let pending = session.photos.filter { $0.analysis == nil }.map(\.id)
+        let analysisStart = Date()
+        let total = pending.count
+        let defaultPresetName = presets.first(where: { $0.id == profile.editing.defaultPresetID })?.name
+        await event(.analysisStarted(
+            total: total,
+            exampleCount: planner.canUseExamples ? examples.count : 0,
+            method: planner.canUseExamples ? planner.resolvedMethod : nil,
+            presetName: defaultPresetName
+        ))
+        await progress(JobProgress(phase: .analyzing, total: total))
+
+        let thumbnails = AppInfo.thumbnailsDirectory(for: session.id)
+        let analyzer = PhotoAnalyzer(thumbnailsFolder: thumbnails)
         let progress = self.progress
-        let total = session.photos.count
-        let analyses = try await Self.analyzeAll(session.photos.map(\.id), in: folder, analyzer: analyzer) { done in
-            await progress(JobProgress(phase: .analyzing, completed: done, total: total, phaseStartedAt: state.phaseStartedAt))
+        let event = self.event
+        let presetNames = Dictionary(presets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        var blur = RunningBlurDetector()
+        var runningAnalyses = session.photos.compactMap(\.analysis)
+        let analyses = try await Self.analyzeAll(pending, in: folder, analyzer: analyzer, plan: configuration.analysis) { outcome, done in
+            await progress(JobProgress(phase: .analyzing, completed: done, total: total, phaseStartedAt: analysisStart))
+            guard let analysis = outcome.analysis else { return }
+            runningAnalyses.append(analysis)
+            let likelyBlurry = blur.add(analysis.subjectSharpness)
+            let provisional = planner.plan(for: analysis, batch: BatchStats(photos: runningAnalyses))
+            await event(.analyzed(PhotoActivity(
+                id: analysis.id,
+                thumbnail: thumbnails.appendingPathComponent(analysis.id + ".jpg"),
+                faces: analysis.faces.count,
+                iso: analysis.iso,
+                likelyBlurry: likelyBlurry,
+                overexposed: analysis.exposure.highlightClip > 0.2,
+                presetName: provisional.presetID.flatMap { presetNames[$0] },
+                reference: provisional.referenceFiles.first,
+                exposure: provisional.settings.double("Exposure2012"),
+                denoise: provisional.denoiseSuggested == true
+            )))
         }
         for index in session.photos.indices {
             guard let outcome = analyses[session.photos[index].id] else { continue }
             session.photos[index].analysis = outcome.analysis
             session.photos[index].error = outcome.error
         }
+        timings.analysisSeconds = Date().timeIntervalSince(analysisStart)
+        timings.analyzedPhotos = analyses.values.filter { $0.analysis != nil }.count
 
-        // 4. Selecionar e pré-editar
-        Self.decide(&session, profile: profile, cull: configuration.cull, edit: configuration.edit, presets: presets, examples: examples)
+        // 4. Selecionar e pré-editar (com o evento inteiro)
+        let decideStart = Date()
+        await progress(JobProgress(phase: .deciding))
+        Self.decide(&session, profile: profile, cull: configuration.cull, edit: configuration.edit, presets: presets, examples: examples, model: model, preferredMethod: preferredMethod)
+        timings.decisionSeconds = Date().timeIntervalSince(decideStart)
+        await event(.decided(Self.summary(of: session, presetNames: presetNames)))
 
         // 5. Gravar os XMP
-        state = JobProgress(phase: .writing, total: session.photos.count)
+        let writeStart = Date()
+        await event(.writing)
+        var state = JobProgress(phase: .writing, total: session.photos.count)
         await progress(state)
         Self.writeSidecars(&session, profile: profile) { done in
             state.completed = done
         }
         await progress(state)
+        timings.writeSeconds = Date().timeIntervalSince(writeStart)
+        timings.finishedAt = Date()
 
+        session.timings = session.timings.map { $0.adding(timings) } ?? timings
         session.status = .ready
         await checkpoint(session)
         return session
@@ -194,9 +288,9 @@ struct ImportPipeline: Sendable {
         var error: String?
     }
 
-    /// Analisa em paralelo, usando quase todos os núcleos do Mac.
-    static func analyzeAll(_ ids: [String], in folder: URL, analyzer: PhotoAnalyzer, onProgress: (Int) async -> Void) async throws -> [String: AnalysisOutcome] {
-        let width = max(2, ProcessInfo.processInfo.activeProcessorCount - 2)
+    /// Analisa em paralelo, com a quantidade de núcleos e a prioridade escolhidas.
+    static func analyzeAll(_ ids: [String], in folder: URL, analyzer: PhotoAnalyzer, plan: AnalysisPlan, onResult: (AnalysisOutcome, Int) async -> Void) async throws -> [String: AnalysisOutcome] {
+        let width = max(1, plan.concurrency)
         let work: @Sendable (String) async -> AnalysisOutcome = { id in
             do {
                 let analysis = try await analyzer.analyze(folder.appendingPathComponent(id), id: id)
@@ -211,15 +305,15 @@ struct ImportPipeline: Sendable {
             for _ in 0..<width {
                 guard let id = pending.first else { break }
                 pending = pending.dropFirst()
-                group.addTask { await work(id) }
+                group.addTask(priority: plan.priority) { await work(id) }
             }
             while let outcome = try await group.next() {
                 try Task.checkCancellation()
                 results[outcome.id] = outcome
-                await onProgress(results.count)
+                await onResult(outcome, results.count)
                 if let id = pending.first {
                     pending = pending.dropFirst()
-                    group.addTask { await work(id) }
+                    group.addTask(priority: plan.priority) { await work(id) }
                 }
             }
         }
@@ -228,7 +322,7 @@ struct ImportPipeline: Sendable {
 
     // MARK: - Etapas reaproveitadas pela revisão
 
-    static func decide(_ session: inout ImportSession, profile: Profile, cull: Bool, edit: Bool, presets: [LightroomPreset], examples: [ExampleRecord]) {
+    static func decide(_ session: inout ImportSession, profile: Profile, cull: Bool, edit: Bool, presets: [LightroomPreset], examples: [ExampleRecord], model: TrainedModel?, preferredMethod: PredictionMethod?) {
         let analyses = session.photos.compactMap(\.analysis)
         var culling = profile.culling
         culling.enabled = cull && profile.culling.enabled
@@ -236,7 +330,7 @@ struct ImportPipeline: Sendable {
 
         var editing = profile.editing
         editing.enabled = edit && profile.editing.enabled
-        let planner = EditPlanner(presets: presets, examples: examples, settings: editing)
+        let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod)
         let batch = BatchStats(photos: analyses)
 
         for index in session.photos.indices {
@@ -244,6 +338,28 @@ struct ImportPipeline: Sendable {
             session.photos[index].decision = decisions[analysis.id]
             session.photos[index].plan = planner.plan(for: analysis, batch: batch)
         }
+    }
+
+    static func summary(of session: ImportSession, presetNames: [String: String]) -> DecisionSummary {
+        var reasons: [CullReason: Int] = [:]
+        var usage: [String: Int] = [:]
+        var sequences = Set<Int>()
+        var denoise = 0
+        for photo in session.photos {
+            guard let decision = photo.decision else { continue }
+            for reason in decision.allReasons { reasons[reason, default: 0] += 1 }
+            if let sequence = decision.sequenceID { sequences.insert(sequence) }
+            if let id = photo.plan?.presetID { usage[presetNames[id] ?? "Preset", default: 0] += 1 }
+            if photo.plan?.denoiseSuggested == true { denoise += 1 }
+        }
+        return DecisionSummary(
+            kept: session.keptCount,
+            rejected: session.rejectedCount,
+            reasons: reasons,
+            sequences: sequences.count,
+            presetUsage: usage,
+            denoiseSuggested: denoise
+        )
     }
 
     /// Grava (ou regrava) os sidecars. Fotos que já foram editadas no
