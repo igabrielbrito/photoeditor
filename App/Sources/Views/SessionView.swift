@@ -297,6 +297,7 @@ struct SessionView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
+            .disabled(showsStage)
             .help("Mostrar todas, só as mantidas ou só as rejeitadas")
         }
 
@@ -314,6 +315,7 @@ struct SessionView: View {
             } label: {
                 Label("Filtrar por motivo", systemImage: reason == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
             }
+            .disabled(showsStage)
             .help(reason.map { "Mostrando: \($0.pluralLabel.lowercased())" } ?? "Filtrar por motivo")
         }
 

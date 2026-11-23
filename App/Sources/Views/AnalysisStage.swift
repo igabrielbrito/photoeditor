@@ -178,24 +178,44 @@ struct AnalysisStage: View {
         }
     }
 
+    /// Faixa de miniaturas: as fotos novas entram pela direita e as antigas
+    /// saem pela esquerda, sempre na mesma altura.
     private var mosaic: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 58, maximum: 72), spacing: 8)], spacing: 8) {
-            ForEach(live.recent) { photo in
-                Color.clear
-                    .aspectRatio(1, contentMode: .fit)
-                    .overlay { ThumbnailImage(url: photo.thumbnail, contentMode: .fill) }
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(alignment: .topTrailing) {
-                        if photo.flagged {
-                            Circle().fill(.orange).frame(width: 8, height: 8).padding(4)
+        GeometryReader { geometry in
+            let size: CGFloat = 64
+            let spacing: CGFloat = 8
+            let capacity = max(1, Int((geometry.size.width + spacing) / (size + spacing)))
+            let items = Array(live.recent.suffix(capacity))
+            HStack(spacing: spacing) {
+                ForEach(items) { photo in
+                    Color.clear
+                        .frame(width: size, height: size)
+                        .overlay { ThumbnailImage(url: photo.thumbnail, contentMode: .fill) }
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .overlay(alignment: .topTrailing) {
+                            if photo.flagged {
+                                Circle().fill(.orange).frame(width: 8, height: 8).padding(5)
+                            }
                         }
-                    }
-                    .opacity(photo.flagged ? 0.55 : 1)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+                        .opacity(photo.flagged ? 0.55 : 1)
+                        .transition(reduceMotion ? .opacity : .asymmetric(
+                            insertion: .move(edge: .trailing).combined(with: .opacity).combined(with: .scale(scale: 0.7)),
+                            removal: .move(edge: .leading).combined(with: .opacity)
+                        ))
+                }
             }
+            .frame(width: geometry.size.width, height: size, alignment: .trailing)
+            .mask(
+                LinearGradient(
+                    stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 1)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
+            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.85), value: items.map(\.id))
         }
+        .frame(height: 64)
         .frame(maxWidth: 760)
-        .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: live.recent.map(\.id))
         .accessibilityHidden(true)
     }
 

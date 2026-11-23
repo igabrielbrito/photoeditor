@@ -56,6 +56,8 @@ final class AppModel {
     var cardInsertions = 0
     /// Modo demonstração: abre a foto grande ao mostrar o evento.
     var demoOpensPreview = false
+    /// Modo demonstração: seção para onde rolar ao abrir (ex.: "precision").
+    var demoScrollTarget: String?
     /// Estado ao vivo das importações (alimenta a tela de análise).
     var live: [UUID: LiveAnalysis] = [:]
     /// Último relatório de precisão de cada perfil.

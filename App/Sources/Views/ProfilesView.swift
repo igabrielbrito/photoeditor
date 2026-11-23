@@ -80,17 +80,26 @@ struct ProfileEditor: View {
     private var exampleCount: Int { model.exampleCounts[profileID] ?? 0 }
 
     var body: some View {
-        Form {
-            header
-            general
-            presetsSection
-            learningSection
-            precisionSection
-            cullingSection
-            editingSection
-            outputSection
+        ScrollViewReader { proxy in
+            Form {
+                header
+                general
+                presetsSection
+                learningSection
+                precisionSection
+                    .id("precision")
+                cullingSection
+                editingSection
+                outputSection
+            }
+            .formStyle(.grouped)
+            .onAppear {
+                guard let target = model.demoScrollTarget else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    withAnimation { proxy.scrollTo(target, anchor: .top) }
+                }
+            }
         }
-        .formStyle(.grouped)
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
         .confirmationDialog("Esquecer os \(exampleCount) exemplos deste perfil?", isPresented: $confirmClearExamples) {

@@ -74,6 +74,9 @@ enum DemoData {
             if let card = model.cards.first { model.requestImport(card: card) }
         case "profiles":
             model.selection = .profiles
+        case "precision":
+            model.selection = .profiles
+            model.demoScrollTarget = "precision"
         default:
             model.selection = .home
         }

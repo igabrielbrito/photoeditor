@@ -152,7 +152,7 @@ jobs:
             pkill -f "$APP/Contents/MacOS/$EXE" || true
             sleep 1
           }
-          for screen in home session progress import profiles preview; do
+          for screen in home session progress import profiles precision preview; do
             shoot "$screen" --screen "$screen"
           done
           shoot "home-dark" --screen home --appearance dark
