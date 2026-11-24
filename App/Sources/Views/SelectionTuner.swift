@@ -96,23 +96,48 @@ struct LearnFromLightroomBanner: View {
     var action: () -> Void
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "sparkles")
-                .font(.title2)
-                .foregroundStyle(.tint)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Você editou \(Format.photos(count)) deste evento no Lightroom")
-                    .font(.headline)
-                Text("Ensine o app com as suas correções: nas próximas fotos parecidas ele já chega mais perto do seu resultado.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        // Lado a lado quando cabe; numa janela estreita, o botão vai para baixo do texto.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                icon
+                message
+                    .frame(maxWidth: 440, alignment: .leading)
+                Spacer(minLength: 12)
+                button
             }
-            Spacer(minLength: 12)
-            Button("Aprender com as Correções", action: action)
-                .controlSize(.large)
+            HStack(alignment: .top, spacing: 14) {
+                icon
+                VStack(alignment: .leading, spacing: 10) {
+                    message
+                    button
+                }
+                Spacer(minLength: 0)
+            }
         }
         .padding(16)
         .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var icon: some View {
+        Image(systemName: "sparkles")
+            .font(.title2)
+            .foregroundStyle(.tint)
+            .accessibilityHidden(true)
+    }
+
+    private var message: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Você editou \(Format.photos(count)) deste evento no Lightroom")
+                .font(.headline)
+            Text("Ensine o app com as suas correções: nas próximas fotos parecidas ele já chega mais perto do seu resultado.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var button: some View {
+        Button("Aprender com as Correções", action: action)
+            .controlSize(.large)
+            .fixedSize()
     }
 }

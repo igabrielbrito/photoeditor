@@ -106,6 +106,10 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
     /// Tem as informações da análise nova (assunto, cor e cena).
     public var hasDeepAnalysis: Bool { subject != nil || color != nil || sceneLabels != nil }
 
+    /// Analisada pela versão atual (com as medidas de luz da 0.4, que vêm junto
+    /// com lente e abertura).
+    public var hasCurrentAnalysis: Bool { hasDeepAnalysis && tone != nil }
+
     /// A foto vista como uma análise (para prever os ajustes dela na avaliação).
     public var analysis: PhotoAnalysis {
         PhotoAnalysis(

@@ -474,6 +474,7 @@ extension LearningReport {
         lines.append("")
         lines.append("Pesos da comparação: vizinhos \(weights.neighbors) · ISO \(Format.decimal(weights.iso, digits: 3)) · brilho \(Format.decimal(weights.luma, digits: 2)) · temperatura \(Format.decimal(weights.whiteBalance, digits: 4)) · assunto \(Format.decimal(weights.subject, digits: 2)) · cor \(Format.decimal(weights.color, digits: 2)) · cena \(Format.decimal(weights.scene, digits: 2)) · adaptação da exposição \(Format.percent(weights.exposureAdaptation))")
         if let deep = deepExampleCount { lines.append("Exemplos com a análise nova (assunto, cor, cena): \(deep) de \(exampleCount)") }
+        if let current = currentExampleCount { lines.append("Exemplos com a análise da versão atual (lente, luz): \(current) de \(exampleCount)") }
         if let monochrome = monochromeExampleCount, monochrome > 0 { lines.append("Exemplos em P&B: \(monochrome)") }
         return lines.joined(separator: "\n")
     }

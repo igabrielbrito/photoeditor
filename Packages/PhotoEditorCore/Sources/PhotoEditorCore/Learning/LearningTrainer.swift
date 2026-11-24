@@ -71,6 +71,9 @@ public struct LearningReport: Codable, Equatable, Sendable {
     public var corrections: [CorrectionResult]?
     /// O que o app aprendeu sobre cada câmera e lente.
     public var equipment: [EquipmentInsight]?
+    /// Fotos de exemplo com a análise da 0.4 (lente, abertura, luz, névoa):
+    /// sem ela, a correção por câmera e lente não tem como aprender.
+    public var currentExampleCount: Int?
 
     public struct CorrectionResult: Codable, Equatable, Sendable {
         public var key: String
@@ -298,7 +301,8 @@ public enum LearningTrainer {
             deepExampleCount: usable.filter(\.hasDeepAnalysis).count,
             monochromeExampleCount: usable.filter(\.isMonochrome).count,
             corrections: corrector?.heads.map { LearningReport.CorrectionResult(key: $0.key, kind: $0.kind, errorBefore: $0.errorBefore, errorAfter: $0.errorAfter) },
-            equipment: equipment.isEmpty ? nil : equipment
+            equipment: equipment.isEmpty ? nil : equipment,
+            currentExampleCount: usable.filter(\.hasCurrentAnalysis).count
         )
         progress("Pronto", 1)
         return LearningOutcome(report: report, model: finalModel, weights: weights, corrector: corrector)

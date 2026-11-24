@@ -433,8 +433,8 @@ struct ProfileEditor: View {
                 Text("Avaliado em \(Format.photos(report.evaluatedCount))\(report.groupedByEvent ? " de \(report.eventCount) eventos" : ""), em \(Format.shortDay(report.createdAt)).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                if let deep = report.deepExampleCount ?? (report.exampleCount > 0 ? 0 : nil), deep < report.exampleCount {
-                    Label("\(deep) de \(report.exampleCount) exemplos têm a análise nova (rosto, cor e cena). Adicione de novo as pastas de exemplo e treine para o app usar tudo.", systemImage: "info.circle")
+                if report.exampleCount > 0, (report.currentExampleCount ?? 0) < report.exampleCount {
+                    Label("\(report.currentExampleCount ?? 0) de \(report.exampleCount) exemplos têm a análise da versão atual (lente, abertura e luz). Adicione de novo as pastas de exemplo e treine: é isso que deixa o app aprender o que muda por câmera e lente.", systemImage: "info.circle")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
