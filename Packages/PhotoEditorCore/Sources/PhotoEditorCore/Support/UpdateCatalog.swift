@@ -5,15 +5,19 @@ public struct AppRelease: Equatable, Sendable {
     public var version: String
     public var build: Int
     public var assetName: String
+    /// Link público do arquivo (funciona sem login só em repositório público).
     public var downloadURL: URL
+    /// Endereço do arquivo na API do GitHub (baixa com token, em repositório privado).
+    public var apiURL: URL?
     public var size: Int?
     public var title: String?
 
-    public init(version: String, build: Int, assetName: String, downloadURL: URL, size: Int? = nil, title: String? = nil) {
+    public init(version: String, build: Int, assetName: String, downloadURL: URL, apiURL: URL? = nil, size: Int? = nil, title: String? = nil) {
         self.version = version
         self.build = build
         self.assetName = assetName
         self.downloadURL = downloadURL
+        self.apiURL = apiURL
         self.size = size
         self.title = title
     }
@@ -63,6 +67,7 @@ public enum UpdateCatalog {
         struct Asset: Decodable {
             var name: String
             var browser_download_url: URL
+            var url: URL?
             var size: Int?
         }
 
@@ -87,6 +92,6 @@ public enum UpdateCatalog {
             return rank(lhs.1.variant) < rank(rhs.1.variant)
         }
         guard let (asset, parsed) = best else { return nil }
-        return AppRelease(version: parsed.version, build: parsed.build, assetName: asset.name, downloadURL: asset.browser_download_url, size: asset.size, title: release.name)
+        return AppRelease(version: parsed.version, build: parsed.build, assetName: asset.name, downloadURL: asset.browser_download_url, apiURL: asset.url, size: asset.size, title: release.name)
     }
 }

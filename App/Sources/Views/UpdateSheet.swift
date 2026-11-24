@@ -91,13 +91,25 @@ struct UpdateSheet: View {
         case .failed:
             Button("Fechar") { dismiss() }
                 .keyboardShortcut(.cancelAction)
-            if updater.needsPermission {
+            switch updater.failure {
+            case .needsToken?, .badToken?:
+                Button("Página de Downloads") { updater.openDownloadsPage() }
+                SettingsLink {
+                    Text("Abrir Ajustes…")
+                }
+                .keyboardShortcut(.defaultAction)
+            case .blocked?:
                 Button("Abrir Ajustes do Sistema") { updater.openPermissionSettings() }
+                Button("Tentar de Novo") {
+                    Task { await updater.check(userInitiated: true) }
+                }
+                .keyboardShortcut(.defaultAction)
+            default:
+                Button("Tentar de Novo") {
+                    Task { await updater.check(userInitiated: true) }
+                }
+                .keyboardShortcut(.defaultAction)
             }
-            Button("Tentar de Novo") {
-                Task { await updater.check(userInitiated: true) }
-            }
-            .keyboardShortcut(.defaultAction)
         default:
             Button("OK") { dismiss() }
                 .keyboardShortcut(.defaultAction)

@@ -9,6 +9,7 @@ struct SettingsView: View {
     @EnvironmentObject private var preferences: Preferences
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var launchError: String?
+    @State private var tokenDraft = ""
 
     var body: some View {
         TabView {
@@ -18,6 +19,11 @@ struct SettingsView: View {
             Tab("Sobre", systemImage: "info.circle") { about }
         }
         .frame(width: 560)
+    }
+
+    private func saveToken() {
+        model.updater.saveToken(tokenDraft)
+        tokenDraft = ""
     }
 
     /// Resultado da última verificação, ao lado do botão.
@@ -84,6 +90,28 @@ struct SettingsView: View {
                 Text("Atualizações")
             } footer: {
                 Text("A versão nova é instalada no lugar da atual e o app abre de novo. Perfis, eventos e exemplos continuam como estão.")
+            }
+            Section {
+                if model.updater.token != nil {
+                    LabeledContent("Token do GitHub") {
+                        HStack(spacing: 10) {
+                            Label("Salvo neste Mac", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                            Button("Remover") { model.updater.removeToken() }
+                        }
+                    }
+                } else {
+                    SecureField("Token do GitHub", text: $tokenDraft, prompt: Text("github_pat_…"))
+                        .onSubmit(saveToken)
+                    HStack {
+                        Button("Criar Token no GitHub…") { NSWorkspace.shared.open(Updater.newTokenPage) }
+                        Spacer()
+                        Button("Salvar", action: saveToken)
+                            .disabled(tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+            } footer: {
+                Text("O repositório do app é privado, então o GitHub só entrega a versão nova com um token. Crie um token \"fine-grained\" com acesso só ao repositório photoeditor e a permissão Contents em \"Read-only\". Ele fica guardado só neste Mac e serve apenas para baixar o app.")
             }
             Section("Lightroom") {
                 LabeledContent("Aplicativo") {

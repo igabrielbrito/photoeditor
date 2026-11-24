@@ -24,6 +24,8 @@ final class Updater {
 
     enum UpdateError: LocalizedError {
         case server
+        case needsToken
+        case badToken
         case noFile
         case invalidApp
         case translocated
@@ -34,6 +36,8 @@ final class Updater {
         var errorDescription: String? {
             switch self {
             case .server: return "Não foi possível falar com o GitHub agora."
+            case .needsToken: return "O repositório do app é privado, então o GitHub só entrega a versão nova com um token. Cole um token de leitura em Ajustes › Geral › Atualizações (é uma vez só) ou baixe pela página de downloads."
+            case .badToken: return "O GitHub recusou o token salvo: ele venceu ou não tem acesso ao repositório do app. Crie outro e cole em Ajustes › Geral › Atualizações."
             case .noFile: return "A versão publicada não tem o arquivo do app."
             case .invalidApp: return "O arquivo baixado não é este app."
             case .translocated: return "O app está rodando direto da pasta em que foi baixado. Mova o \(AppInfo.displayName) para a pasta Aplicativos, abra de novo e tente outra vez."
@@ -47,10 +51,22 @@ final class Updater {
     var state: State = .idle
     /// Mostra a janela de atualização.
     var isPresented = false
-    /// A troca foi barrada pelo macOS (permissão de Gerenciamento de Apps).
-    var needsPermission = false
+    /// Por que a última tentativa falhou (decide os botões da janela).
+    var failure: UpdateError?
+    /// Token do GitHub (só leitura) para baixar de um repositório privado.
+    private(set) var token: String? = Updater.loadToken()
 
     static let repository = "igabrielbrito/photoeditor"
+
+    /// Página das versões no GitHub (para baixar pelo navegador).
+    var downloadsPage: URL {
+        AppInfo.isDevelopmentBuild
+            ? URL(string: "https://github.com/\(Self.repository)/releases/tag/dev")!
+            : URL(string: "https://github.com/\(Self.repository)/releases/latest")!
+    }
+
+    /// Página do GitHub para criar um token "fine-grained".
+    static let newTokenPage = URL(string: "https://github.com/settings/personal-access-tokens/new")!
 
     private var feedURL: URL {
         AppInfo.isDevelopmentBuild
@@ -84,16 +100,22 @@ final class Updater {
             if userInitiated { isPresented = true }
             return
         }
-        needsPermission = false
+        failure = nil
         state = .checking
         if userInitiated { isPresented = true }
         do {
             var request = URLRequest(url: feedURL)
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
             request.setValue("PhotoEditor-Updater", forHTTPHeaderField: "User-Agent")
+            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
             request.timeoutInterval = 20
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.server }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            // Repositório privado responde 404 a quem não tem acesso.
+            if status == 401 || status == 403 || status == 404 {
+                throw token == nil ? UpdateError.needsToken : UpdateError.badToken
+            }
+            guard status == 200 else { throw UpdateError.server }
             UserDefaults.standard.set(Date(), forKey: "lastUpdateCheck")
             guard let release = UpdateCatalog.release(fromGitHubJSON: data, appName: assetPrefix) else { throw UpdateError.noFile }
             if UpdateCatalog.isNewer(version: release.version, build: release.build, than: AppInfo.version, currentBuild: Int(AppInfo.build) ?? 0) {
@@ -103,8 +125,13 @@ final class Updater {
                 state = .upToDate
             }
         } catch {
-            // Procura automática sem internet: fica quieto.
-            state = userInitiated ? .failed(Self.message(for: error)) : .idle
+            // Procura automática (sem internet, sem token): fica quieto.
+            guard userInitiated else {
+                state = .idle
+                return
+            }
+            failure = error as? UpdateError
+            state = .failed(Self.message(for: error))
         }
     }
 
@@ -114,7 +141,7 @@ final class Updater {
     /// aparece aqui e a versão atual continua funcionando.
     /// - Parameter localFile: arquivo já baixado (o CI usa para testar a troca).
     func install(_ release: AppRelease, localFile: URL? = nil) async {
-        needsPermission = false
+        failure = nil
         state = .downloading(release, 0)
         let current = Bundle.main.bundleURL
         var replaced = false
@@ -127,7 +154,7 @@ final class Updater {
                 zip = localFile
             } else {
                 zip = folder.appendingPathComponent(release.assetName)
-                try await Self.download(release.downloadURL, to: zip, expectedSize: release.size) { fraction in
+                try await Self.download(downloadRequest(for: release), to: zip, expectedSize: release.size) { fraction in
                     Task { @MainActor in
                         guard case .downloading = self.state else { return }
                         self.state = .downloading(release, fraction)
@@ -146,7 +173,7 @@ final class Updater {
                 state = .failed("A versão nova já está instalada. Feche o app e abra de novo para usar.")
                 return
             }
-            if (error as? UpdateError) == .blocked { needsPermission = true }
+            failure = error as? UpdateError
             state = .failed(Self.message(for: error))
         }
     }
@@ -159,6 +186,58 @@ final class Updater {
         let release = AppRelease(version: AppInfo.version, build: Int(AppInfo.build) ?? 0, assetName: zip.lastPathComponent, downloadURL: zip)
         isPresented = true
         Task { await install(release, localFile: zip) }
+    }
+
+    // MARK: - Token
+
+    /// Guarda o token num arquivo só seu, na pasta de dados do app. (As Chaves
+    /// do macOS pediriam a senha a cada versão nova, porque o app não é
+    /// assinado por um desenvolvedor registrado.)
+    func saveToken(_ value: String) {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let url = Self.tokenURL
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: url)
+        FileManager.default.createFile(atPath: url.path, contents: Data(trimmed.utf8), attributes: [.posixPermissions: 0o600])
+        token = trimmed
+        if failure == .needsToken || failure == .badToken {
+            failure = nil
+            state = .idle
+        }
+    }
+
+    func removeToken() {
+        try? FileManager.default.removeItem(at: Self.tokenURL)
+        token = nil
+    }
+
+    nonisolated private static var tokenURL: URL {
+        AppInfo.supportDirectory.appendingPathComponent("github-token")
+    }
+
+    nonisolated private static func loadToken() -> String? {
+        guard let data = try? Data(contentsOf: tokenURL), let text = String(data: data, encoding: .utf8) else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Com token, baixa pela API (funciona em repositório privado); sem, pelo link público.
+    private func downloadRequest(for release: AppRelease) -> URLRequest {
+        if let token, let apiURL = release.apiURL {
+            var request = URLRequest(url: apiURL)
+            request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("PhotoEditor-Updater", forHTTPHeaderField: "User-Agent")
+            return request
+        }
+        var request = URLRequest(url: release.downloadURL)
+        request.setValue("PhotoEditor-Updater", forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    func openDownloadsPage() {
+        NSWorkspace.shared.open(downloadsPage)
     }
 
     /// Abre os Ajustes do Sistema na permissão de Gerenciamento de Apps.
@@ -189,11 +268,13 @@ final class Updater {
     }
 
     /// Baixa fora da thread principal, avisando o progresso a cada 1%.
-    nonisolated private static func download(_ url: URL, to destination: URL, expectedSize: Int?, progress: @escaping @Sendable (Double) -> Void) async throws {
-        var request = URLRequest(url: url)
-        request.setValue("PhotoEditor-Updater", forHTTPHeaderField: "User-Agent")
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw UpdateError.server }
+    nonisolated private static func download(_ request: URLRequest, to destination: URL, expectedSize: Int?, progress: @escaping @Sendable (Double) -> Void) async throws {
+        let (bytes, response) = try await URLSession.shared.bytes(for: request, delegate: RedirectWithoutToken())
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status == 401 || status == 403 || status == 404 {
+            throw request.value(forHTTPHeaderField: "Authorization") == nil ? UpdateError.needsToken : UpdateError.badToken
+        }
+        guard status == 200 else { throw UpdateError.server }
         let expected = response.expectedContentLength > 0 ? Double(response.expectedContentLength) : Double(expectedSize ?? 0)
         FileManager.default.createFile(atPath: destination.path, contents: nil)
         let handle = try FileHandle(forWritingTo: destination)
@@ -299,5 +380,16 @@ final class Updater {
         if let error = error as? UpdateError, let description = error.errorDescription { return description }
         if (error as? URLError)?.code == .notConnectedToInternet { return "Sem internet agora. Tente de novo quando estiver conectado." }
         return error.localizedDescription
+    }
+}
+
+/// O GitHub manda o download para outro servidor; o token não vai junto.
+private final class RedirectWithoutToken: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
+        var request = request
+        if request.url?.host != task.originalRequest?.url?.host {
+            request.setValue(nil, forHTTPHeaderField: "Authorization")
+        }
+        return request
     }
 }

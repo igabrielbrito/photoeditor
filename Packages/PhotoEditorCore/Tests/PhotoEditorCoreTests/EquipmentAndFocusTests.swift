@@ -337,7 +337,7 @@ final class UpdateCatalogTests: XCTestCase {
         let json = """
         {"name": "PhotoEditor Dev 0.4.0 (build 25)", "assets": [
           {"name": "PhotoEditor-Dev-0.4.0-build25-sdk26.zip", "browser_download_url": "https://example.com/a26.zip", "size": 10},
-          {"name": "PhotoEditor-Dev-0.4.0-build25-sdk27.zip", "browser_download_url": "https://example.com/a27.zip", "size": 11},
+          {"name": "PhotoEditor-Dev-0.4.0-build25-sdk27.zip", "browser_download_url": "https://example.com/a27.zip", "url": "https://api.github.com/repos/o/r/releases/assets/27", "size": 11},
           {"name": "PhotoEditor-Dev-0.3.0-build18-sdk27.zip", "browser_download_url": "https://example.com/old.zip"},
           {"name": "PhotoEditor-0.4.0-build25-sdk27.zip", "browser_download_url": "https://example.com/prod.zip"}
         ]}
@@ -346,6 +346,8 @@ final class UpdateCatalogTests: XCTestCase {
         XCTAssertEqual(release.assetName, "PhotoEditor-Dev-0.4.0-build25-sdk27.zip")
         XCTAssertEqual(release.build, 25)
         XCTAssertEqual(release.size, 11)
+        XCTAssertEqual(release.apiURL?.absoluteString, "https://api.github.com/repos/o/r/releases/assets/27")
+        XCTAssertNil(UpdateCatalog.release(fromGitHubJSON: Data(json.utf8), appName: "PhotoEditor")?.apiURL)
         XCTAssertEqual(UpdateCatalog.release(fromGitHubJSON: Data(json.utf8), appName: "PhotoEditor")?.downloadURL.absoluteString, "https://example.com/prod.zip")
         XCTAssertEqual(UpdateCatalog.release(fromGitHubJSON: Data(json.utf8), appName: "PhotoEditor-Dev", preferredVariants: ["sdk26"])?.downloadURL.absoluteString, "https://example.com/a26.zip")
         XCTAssertNil(UpdateCatalog.release(fromGitHubJSON: Data("{}".utf8), appName: "PhotoEditor-Dev"))
