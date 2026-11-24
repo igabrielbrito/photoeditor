@@ -105,7 +105,24 @@ final class AppModel {
         volumeMonitor.start()
         refreshCards(announce: false)
         Notifications.requestAuthorization()
-        if preferences.checkForUpdates { updater.checkIfDue() }
+        // Fechar o app (ou atualizar) com ajustes da seleção ainda por gravar.
+        _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.flushPendingWrites() }
+        }
+        Updater.removeLeftovers()
+        updater.installFromArgumentIfRequested()
+        startUpdateChecks()
+    }
+
+    /// Procura atualizações de tempos em tempos, se estiver ligado nos Ajustes
+    /// (o app fica no menu por dias; procurar só ao abrir não bastaria).
+    private func startUpdateChecks() {
+        Task {
+            while !Task.isCancelled {
+                if preferences.checkForUpdates { updater.checkIfDue() }
+                try? await Task.sleep(for: .seconds(3 * 3600))
+            }
+        }
     }
 
     /// Esconde o aviso de uma importação que já terminou.
@@ -492,6 +509,14 @@ final class AppModel {
             try? await Task.sleep(for: .milliseconds(700))
             guard !Task.isCancelled, let self else { return }
             self.writeSidecarsNow(sessionID)
+        }
+    }
+
+    /// Grava na hora os XMP que estavam esperando.
+    func flushPendingWrites() {
+        for (sessionID, task) in pendingWrites {
+            task.cancel()
+            writeSidecarsNow(sessionID)
         }
     }
 

@@ -20,6 +20,27 @@ struct SettingsView: View {
         .frame(width: 560)
     }
 
+    /// Resultado da última verificação, ao lado do botão.
+    @ViewBuilder
+    private var updateStatus: some View {
+        switch model.updater.state {
+        case .checking:
+            ProgressView()
+                .controlSize(.small)
+        case .upToDate:
+            Text("Você está com a versão mais nova.")
+                .foregroundStyle(.secondary)
+        case let .available(release):
+            Text("Versão \(release.version) (build \(release.build)) disponível.")
+                .foregroundStyle(.secondary)
+        case .downloading, .installing:
+            Text("Instalando…")
+                .foregroundStyle(.secondary)
+        default:
+            EmptyView()
+        }
+    }
+
     private var general: some View {
         Form {
             Section("Cartões") {
@@ -50,8 +71,14 @@ struct SettingsView: View {
                     Text("Uma vez por dia, quando houver internet. É o único acesso do app à internet, e só baixa o próprio app.")
                 }
                 LabeledContent("Versão", value: AppInfo.versionDescription)
-                Button("Verificar Agora") {
-                    Task { await model.updater.check(userInitiated: true) }
+                HStack(spacing: 10) {
+                    Button("Verificar Agora") {
+                        openWindow(id: "main")
+                        NSApp.activate()
+                        Task { await model.updater.check(userInitiated: true) }
+                    }
+                    .disabled(model.updater.isBusy)
+                    updateStatus
                 }
             } header: {
                 Text("Atualizações")

@@ -24,7 +24,8 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Perfis e atualização (0.4)
 - Perfis em cartões com foto de capa (a melhor do último evento), como no Início.
-- "Verificar Atualizações…" (menu do app e Ajustes): baixa a versão nova, troca o app e abre de novo, com os dados preservados. A procura automática é opcional.
+- "Verificar Atualizações…" (menu do app e Ajustes): baixa a versão nova, troca o app e abre de novo, com os dados preservados. Se o macOS não deixar trocar, o app avisa na hora e continua na versão atual. A procura automática é opcional.
+- Ajustes da seleção que ainda não tinham sido gravados nos XMP são gravados ao fechar o app.
 
 ### Análise mais completa
 - A análise agora olha muito mais coisas em cada foto (e leva mais tempo): o que aparece na cena (câmera, tripé, computador, mesa de som, palco), quantas pessoas há, quem está com as mãos levantadas, o que chama atenção, a silhueta das pessoas, as cores (luz de LED forte, pele fora do tom) e a expressão de cada rosto (sorriso, olhos, boca, posição da cabeça).

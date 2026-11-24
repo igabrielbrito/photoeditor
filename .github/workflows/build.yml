@@ -165,6 +165,60 @@ jobs:
           swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$PWD/$APP" "$PWD/shots/icon.png" || true
           ls -la shots
 
+      - name: Testar a atualização pelo app
+        # Instala o zip deste build por cima de uma cópia em /Applications,
+        # pelo mesmo caminho do botão "Instalar e Reabrir", e confere que o app
+        # foi trocado e abriu de novo. Não impede a publicação se falhar.
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        continue-on-error: true
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          NAME=$(basename "$APP")
+          EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")
+          TARGET="/Applications/$NAME"
+          PROCESS="$TARGET/Contents/MacOS/$EXE"
+          rm -rf "$TARGET"
+          ditto "$APP" "$TARGET"
+          BEFORE=$(stat -f %i "$TARGET")
+          open -n "$TARGET" --args --install-update "$PWD/${{ steps.package.outputs.zip }}"
+          old=""
+          for _ in $(seq 1 40); do
+            old=$(pgrep -f "$PROCESS" | head -1 || true)
+            [[ -n "$old" ]] && break
+            sleep 0.5
+          done
+          echo "Versão anterior: pid ${old:-nenhum}"
+          new=""
+          for _ in $(seq 1 120); do
+            if [[ -n "$old" ]] && ! kill -0 "$old" 2>/dev/null; then
+              new=$(pgrep -f "$PROCESS" | head -1 || true)
+              [[ -n "$new" ]] && break
+            fi
+            sleep 0.5
+          done
+          AFTER=$(stat -f %i "$TARGET" 2>/dev/null || echo nenhum)
+          ls -la /Applications | grep -i "photoeditor" || true
+          result=ok
+          if [[ -z "$new" ]]; then
+            echo "::warning::Atualização pelo app: o app não fechou e abriu de novo"
+            screencapture -x -o shots/update-test.screen.png || true
+            result=falhou
+          elif [[ "$AFTER" == "$BEFORE" ]]; then
+            echo "::warning::Atualização pelo app: o app não foi trocado"
+            result=falhou
+          else
+            sleep 3
+            if ls -a /Applications | grep -q "^\.$NAME\.antigo"; then
+              echo "::warning::Atualização pelo app: a cópia da versão anterior ficou para trás"
+            fi
+            echo "Atualização pelo app funcionou: pid $old → $new, pasta $BEFORE → $AFTER"
+          fi
+          echo "$result" > shots/update-test.txt
+          pkill -f "$PROCESS" || true
+          sleep 1
+          rm -rf "$TARGET"
+          [[ "$result" == ok ]]
+
       - name: Publicar capturas na branch ${{ matrix.shots }}
         if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
         env:

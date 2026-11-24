@@ -91,6 +91,9 @@ struct UpdateSheet: View {
         case .failed:
             Button("Fechar") { dismiss() }
                 .keyboardShortcut(.cancelAction)
+            if updater.needsPermission {
+                Button("Abrir Ajustes do Sistema") { updater.openPermissionSettings() }
+            }
             Button("Tentar de Novo") {
                 Task { await updater.check(userInitiated: true) }
             }

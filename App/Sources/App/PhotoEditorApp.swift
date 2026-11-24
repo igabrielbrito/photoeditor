@@ -70,9 +70,7 @@ struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
-            Button("Verificar Atualizações…") {
-                Task { await model.updater.check(userInitiated: true) }
-            }
+            CheckForUpdatesButton(model: model)
         }
         CommandGroup(replacing: .newItem) {
             ForEach(model.cards) { card in
@@ -94,6 +92,20 @@ struct AppCommands: Commands {
             Button("Perfis", systemImage: "slider.horizontal.3") { model.selection = .profiles }
                 .keyboardShortcut("2", modifiers: .command)
             Divider()
+        }
+    }
+}
+
+/// "Verificar Atualizações…": traz a janela principal, onde aparece a folha da atualização.
+struct CheckForUpdatesButton: View {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Verificar Atualizações…") {
+            openWindow(id: "main")
+            NSApp.activate()
+            Task { await model.updater.check(userInitiated: true) }
         }
     }
 }
