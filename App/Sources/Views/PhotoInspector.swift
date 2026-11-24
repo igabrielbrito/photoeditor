@@ -23,6 +23,8 @@ struct PhotoInspector: View {
                     .aspectRatio(3 / 2, contentMode: .fit)
                     .overlay {
                         ThumbnailImage(url: AppInfo.thumbnailsDirectory(for: session.id).appendingPathComponent(photo.id + ".jpg"))
+                            // A prévia é a cor da câmera: mostra em P&B quando a edição é P&B.
+                            .saturation(photo.plan?.isMonochrome == true ? 0 : 1)
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
@@ -302,6 +304,7 @@ struct PreviewSheet: View {
                 url: session.folderURL.appendingPathComponent(selectedID),
                 fallback: AppInfo.thumbnailsDirectory(for: session.id).appendingPathComponent(selectedID + ".jpg")
             )
+            .saturation(photo?.plan?.isMonochrome == true ? 0 : 1)
             .padding(.horizontal, 24)
             .padding(.top, 70)
             .padding(.bottom, 96)

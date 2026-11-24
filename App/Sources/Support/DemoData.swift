@@ -78,6 +78,9 @@ enum DemoData {
         case "precision":
             model.selection = .profiles
             model.demoScrollTarget = "precision"
+        case "scenes":
+            model.selection = .profiles
+            model.demoScrollTarget = "scenes"
         default:
             model.selection = .home
         }

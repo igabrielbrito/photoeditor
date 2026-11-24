@@ -45,9 +45,12 @@ struct FlowLayout: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let lines = arrange(width: proposal.width ?? .infinity, subviews: subviews)
-        let width = lines.map(\.width).max() ?? 0
+        let contentWidth = lines.map(\.width).max() ?? 0
         let height = lines.map(\.height).reduce(0, +) + lineSpacing * CGFloat(max(lines.count - 1, 0))
-        return CGSize(width: min(width, proposal.width ?? width), height: height)
+        // Ocupa a largura oferecida (e não a do conteúdo): assim o tamanho não
+        // depende da própria quebra de linha, o que causaria um ciclo de layout.
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? contentWidth
+        return CGSize(width: width, height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -75,7 +78,8 @@ struct FlowLayout: Layout {
         for index in subviews.indices {
             let size = subviews[index].sizeThatFits(.unspecified)
             let needed = current.indices.isEmpty ? size.width : current.width + spacing + size.width
-            if needed > width, !current.indices.isEmpty {
+            // Meio ponto de folga para arredondamentos não mudarem a quebra.
+            if needed > width + 0.5, !current.indices.isEmpty {
                 lines.append(current)
                 current = Line()
             }

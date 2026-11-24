@@ -106,7 +106,8 @@ public enum ExpressionScorer {
 
         let mouthOpen = face.mouthOpenness ?? 0
         let crooked = (face.mouthAsymmetry ?? 0) > thresholds.mouthAsymmetry
-        let awkwardMouth = !profile && mouthOpen > 0.18 && smile < 0.35 && crooked
+        // Conferência dupla: a nota do macOS para o rosto também precisa estar baixa.
+        let awkwardMouth = !profile && mouthOpen > 0.18 && smile < 0.35 && crooked && quality < 0.55
         let mouthPenalty: Double = awkwardMouth ? 1 : (mouthOpen > 0.35 && smile < 0.3 ? 0.4 : 0)
 
         let lowQuality = face.captureQuality.map { $0 < thresholds.minFaceQuality } ?? false

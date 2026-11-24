@@ -21,7 +21,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - Versões alternativas: palavra-chave "PhotoEditor: testar P&B" / "testar <preset>", troca de versão no inspetor e no menu da foto, e opção de duplicar a foto com a outra versão (IMG_1234-PB.CR2).
 - Conferência dupla: quando as fotos parecidas e o modelo treinado discordam, a foto ganha "PhotoEditor: revisar edição" e a outra versão vira sugestão.
 - Fotos seguidas da mesma cena ficam com o mesmo preset.
-- Filtros na revisão: com outra versão, para revisar e em P&B. Miniaturas em P&B quando a edição é P&B.
+- Filtros na revisão: com outra versão, para revisar e em P&B. Miniatura, inspetor e foto grande em P&B quando a edição é P&B.
 
 ### Pré-seleção
 - Caretas (olho semicerrado, boca torta no meio de uma palavra) são rejeitadas; foco no fundo é rejeitado; rosto cortado na borda é marcado.

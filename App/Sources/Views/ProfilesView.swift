@@ -91,6 +91,7 @@ struct ProfileEditor: View {
                 cullingSection
                 editingSection
                 scenesSection
+                    .id("scenes")
                 outputSection
             }
             .formStyle(.grouped)

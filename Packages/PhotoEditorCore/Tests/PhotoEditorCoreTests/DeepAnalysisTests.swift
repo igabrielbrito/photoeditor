@@ -212,8 +212,12 @@ final class ExpressionTests: XCTestCase {
     }
 
     func testTalkingCrookedMouthIsAwkward() {
-        let face = FaceInfo(bounds: NormalizedRect(x: 0.4, y: 0.3, width: 0.15, height: 0.2), captureQuality: 0.6, leftEyeOpenness: 0.3, rightEyeOpenness: 0.3, smile: 0.1, mouthOpenness: 0.3, mouthAsymmetry: 0.2)
+        let face = FaceInfo(bounds: NormalizedRect(x: 0.4, y: 0.3, width: 0.15, height: 0.2), captureQuality: 0.4, leftEyeOpenness: 0.3, rightEyeOpenness: 0.3, smile: 0.1, mouthOpenness: 0.3, mouthAsymmetry: 0.2)
         XCTAssertTrue(ExpressionScorer.assess(face, typicalOpenness: nil, thresholds: .forRigor(.balanced)).awkwardMouth)
+        // Rosto bem avaliado pelo macOS: boca um pouco torta não é careta.
+        var good = face
+        good.captureQuality = 0.75
+        XCTAssertFalse(ExpressionScorer.assess(good, typicalOpenness: nil, thresholds: .forRigor(.balanced)).isAwkward)
         // De perfil não dá para julgar.
         var profile = face
         profile.yaw = 70
