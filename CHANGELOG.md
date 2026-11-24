@@ -12,6 +12,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 ### Exposição
 - A exposição é medida no rosto e nas pessoas, não na foto inteira. Num palco com canhão de luz e fundo preto, o app não clareia mais a foto à toa.
 - Proteções: não estourar o rosto, segurar a correção em fundo escuro quando o assunto já está bem iluminado e baixar os Pretos quando precisar clarear.
+- A uniformização compara cada foto com as da mesma cena (a mesma pessoa, com a mesma luz), misturada com o evento: pele escura não é tratada como foto escura.
 - Com exemplos, a exposição se adapta à luz do rosto de cada foto (deixa o rosto tão claro quanto você deixou nas fotos parecidas).
 
 ### Preto e branco e sugestões

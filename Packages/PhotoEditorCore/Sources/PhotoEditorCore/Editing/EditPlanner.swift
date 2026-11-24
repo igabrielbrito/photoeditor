@@ -20,6 +20,26 @@ public struct BatchStats: Equatable, Sendable {
         let keys = photos.compactMap { $0.subject?.keyLinear }
         medianKeyLinear = keys.count >= 3 ? Stats.median(keys) : nil
     }
+
+    /// Estatísticas de uma cena (fotos seguidas da mesma pessoa, com a mesma
+    /// luz), misturadas com as do evento: a cena manda e o evento segura os
+    /// extremos. Assim uniformizar não deixa todos os rostos com o mesmo
+    /// brilho (pele escura não é "foto escura").
+    public func scene(_ photos: [PhotoAnalysis], weight: Double = 0.75) -> BatchStats {
+        let local = BatchStats(photos: photos)
+        func blend(_ a: Double?, _ b: Double?) -> Double? {
+            switch (a, b) {
+            case let (a?, b?) where a > 0 && b > 0: return exp(weight * log(a) + (1 - weight) * log(b))
+            case let (a?, nil): return a
+            default: return b
+            }
+        }
+        return BatchStats(
+            medianLinearLuma: blend(local.medianLinearLuma, medianLinearLuma) ?? medianLinearLuma,
+            medianAsShotMired: medianAsShotMired,
+            medianKeyLinear: blend(local.medianKeyLinear, medianKeyLinear)
+        )
+    }
 }
 
 /// Outra versão da edição, para você testar.
@@ -238,13 +258,23 @@ public struct EditPlanner {
     /// ficam com o mesmo preset (e todas coloridas ou todas em P&B) quando a
     /// maioria delas concorda.
     public func planAll(_ photos: [PhotoAnalysis], batch: BatchStats? = nil, groups: [[String]]? = nil) -> [String: EditPlan] {
-        let batch = batch ?? BatchStats(photos: photos)
+        let eventBatch = batch ?? BatchStats(photos: photos)
+        let groups = groups ?? Self.sceneGroups(photos)
+        let byID = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+
+        // Uniformização por cena (4 fotos ou mais), misturada com o evento.
+        var batches: [String: BatchStats] = [:]
+        for group in groups where group.count >= 4 {
+            let scene = eventBatch.scene(group.compactMap { byID[$0] })
+            for id in group { batches[id] = scene }
+        }
+        func sceneBatch(_ id: String) -> BatchStats { batches[id] ?? eventBatch }
+
         var plans: [String: EditPlan] = [:]
-        for photo in photos { plans[photo.id] = plan(for: photo, batch: batch) }
+        for photo in photos { plans[photo.id] = plan(for: photo, batch: sceneBatch(photo.id)) }
         guard settings.enabled, settings.consistentScenes else { return plans }
 
-        let byID = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for group in groups ?? Self.sceneGroups(photos) where group.count >= 2 {
+        for group in groups where group.count >= 2 {
             let members = group.compactMap { id -> (PhotoAnalysis, EditPlan)? in
                 guard let photo = byID[id], let plan = plans[id], plan.source != .none else { return nil }
                 return (photo, plan)
@@ -279,7 +309,7 @@ public struct EditPlanner {
                 let sameColorClass = wantMono == nil || plan.isMonochrome == wantMono
                 let presetMismatch = majority != nil && sameColorClass && plan.presetID != majority
                 guard monoMismatch || presetMismatch else { continue }
-                var replanned = self.plan(for: photo, batch: batch, forcedPresetID: monoMismatch ? nil : majority, forcedMonochrome: wantMono)
+                var replanned = self.plan(for: photo, batch: sceneBatch(photo.id), forcedPresetID: monoMismatch ? nil : majority, forcedMonochrome: wantMono)
                 if replanned.presetID != plan.presetID || replanned.isMonochrome != plan.isMonochrome {
                     replanned.add(.sceneConsistency)
                     // A escolha individual vira sugestão.

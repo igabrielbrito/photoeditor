@@ -355,6 +355,27 @@ final class SubjectExposureTests: XCTestCase {
         XCTAssertGreaterThan(free.settings.double("Exposure2012")!, 0.6)
     }
 
+    func testSeriesOfTheSamePersonIsNotPushedToTheEventBrightness() throws {
+        // Evento: rostos claros (0,5). Série do pregador de pele escura (0,28), sempre com a mesma luz.
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var photos: [PhotoAnalysis] = (0..<8).map { index in
+            var photo = Fixtures.photo("N\(index).CR2", luma: 0.4, date: start.addingTimeInterval(Double(index) * 600), print: [Float(index) * 10, 0, 0])
+            photo.subject = SubjectStats(source: .faces, coverage: 0.2, meanLuma: 0.5, p95Luma: 0.7, faceLuma: 0.5, backgroundLuma: 0.4)
+            return photo
+        }
+        let preacher = (0..<5).map { index -> PhotoAnalysis in
+            var photo = Fixtures.photo("P\(index).CR2", luma: 0.3, date: start.addingTimeInterval(10_000 + Double(index) * 5), print: [500, 0, Float(index) * 0.01])
+            photo.subject = SubjectStats(source: .faces, coverage: 0.2, meanLuma: 0.28, p95Luma: 0.5, faceLuma: 0.28, backgroundLuma: 0.25)
+            return photo
+        }
+        photos += preacher
+        let planner = try planner()
+        let alone = planner.plan(for: preacher[0], batch: BatchStats(photos: photos))
+        XCTAssertGreaterThan(alone.settings.double("Exposure2012")! - 0.3, 0.7)
+        let plans = planner.planAll(photos)
+        XCTAssertLessThan(plans["P0.CR2"]!.settings.double("Exposure2012")! - 0.3, 0.3)
+    }
+
     func testSubjectTargetStaysInHealthyRange() {
         // Evento inteiro fotografado escuro: o alvo não fica escuro junto.
         XCTAssertEqual(pow(ExposureMeter.subjectTarget(pow(0.15, 2.2)), 1 / 2.2), 0.30, accuracy: 0.001)
