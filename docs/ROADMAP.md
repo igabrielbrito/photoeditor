@@ -49,3 +49,13 @@ Feitas depois da 0.2 (pedido do Gabriel: algoritmo mais completo):
 - [x] Expressão: caretas, sorriso, melhor da sequência; foco no fundo; rosto cortado.
 - [ ] Conferir com fotos reais: limites de careta, foco no fundo, bastidores e cor estranha.
 - [ ] Ajustes de botões que o Gabriel vai comentar.
+
+## 0.4 (pedido do Gabriel depois de testar a 0.3)
+- [x] Foco por nível, no olho/rosto/foto, por câmera; rajadas em resolução máxima.
+- [x] Ajustar a seleção do evento e ver o resultado na hora.
+- [x] Correção aprendida por câmera, lente e luz (linear ou árvores, escolhida na validação cruzada).
+- [x] Aprender com as correções no Lightroom (aviso + resumo do que mudou).
+- [x] Perfis em galeria com capa.
+- [x] Atualização pelo app.
+- [ ] Validar o fluxo com o cartão de verdade (inserir o cartão e importar direto).
+- [ ] Calibrar os níveis de foco com fotos reais (5D Mark III e 6D).

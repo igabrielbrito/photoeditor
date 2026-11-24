@@ -44,6 +44,99 @@ extension CullReason {
     }
 }
 
+extension FocusLevel {
+    var label: String {
+        switch self {
+        case .off: return "Desligado"
+        case .tolerant: return "Tolerante"
+        case .normal: return "Normal"
+        case .demanding: return "Exigente"
+        case .strict: return "Máximo"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .off: return "Não confere o foco."
+        case .tolerant: return "Só tira as muito borradas. Bom para fotos de voluntários."
+        case .normal: return "Tira as que estão claramente fora de foco."
+        case .demanding: return "Só fica o que está bem focado."
+        case .strict: return "Só as muito nítidas."
+        }
+    }
+}
+
+extension FocusTarget {
+    var label: String {
+        switch self {
+        case .eyes: return "No olho"
+        case .face: return "No rosto"
+        case .photo: return "Na foto"
+        }
+    }
+}
+
+/// Nome de cada ajuste do Lightroom.
+enum AdjustmentName {
+    static func label(_ key: String) -> String {
+        switch key {
+        case "Exposure2012": return "Exposição"
+        case "Contrast2012": return "Contraste"
+        case "Highlights2012": return "Realces"
+        case "Shadows2012": return "Sombras"
+        case "Whites2012": return "Brancos"
+        case "Blacks2012": return "Pretos"
+        case "Clarity2012": return "Claridade"
+        case "Texture": return "Textura"
+        case "Dehaze": return "Remover névoa"
+        case "Vibrance": return "Vibratilidade"
+        case "Saturation": return "Saturação"
+        case "Sharpness": return "Nitidez"
+        case "Temperature": return "Temperatura"
+        case "Tint": return "Matiz"
+        default: return key
+        }
+    }
+
+    /// "+0,30 EV", "+12", "−8 mired"...
+    static func change(_ key: String, _ value: Double, temperatureInKelvin: Bool = false) -> String {
+        let sign = value > 0 ? "+" : (value < 0 ? "−" : "")
+        let magnitude = abs(value)
+        switch key {
+        case "Exposure2012": return sign + Format.decimal(magnitude) + " EV"
+        case "Temperature":
+            if temperatureInKelvin { return sign + "\(Int(magnitude.rounded())) K" }
+            // Mired a mais = temperatura (K) mais baixa = foto mais fria.
+            return value > 0 ? "mais fria" : "mais quente"
+        default: return sign + "\(Int(magnitude.rounded()))"
+        }
+    }
+}
+
+extension CorrectionSummary {
+    /// Texto curto para o aviso depois de aprender.
+    var text: String {
+        guard photoCount > 0 else { return "" }
+        var lines = ["Nas \(Format.photos(photoCount)) que o app tinha pré-editado:"]
+        for change in changes.prefix(5) {
+            lines.append("• \(AdjustmentName.label(change.key)): \(AdjustmentName.change(change.key, change.mean, temperatureInKelvin: true)) em média (\(Format.photos(change.count)))")
+        }
+        if presetChanged > 0 { lines.append("• Preset trocado em \(Format.photos(presetChanged))") }
+        if toMonochrome > 0 { lines.append("• \(Format.photos(toMonochrome)) passaram para P&B") }
+        if fromMonochrome > 0 { lines.append("• \(Format.photos(fromMonochrome)) voltaram para cor") }
+        if lines.count == 1 { lines.append("• Quase nada mudou: o app acertou.") }
+        lines.append("O app vai usar essas correções nas próximas fotos parecidas.")
+        return lines.joined(separator: "\n")
+    }
+}
+
+extension EquipmentInsight {
+    /// "Textura +12 · Nitidez +8"
+    var summary: String {
+        adjustments.map { "\(AdjustmentName.label($0.key)) \(AdjustmentName.change($0.key, $0.value))" }.joined(separator: " · ")
+    }
+}
+
 extension SceneAction {
     var label: String {
         switch self {
@@ -108,6 +201,8 @@ extension PlanNote {
         case .methodsDisagree: return "Os dois métodos escolheram presets diferentes"
         case .lowConfidence: return "Pouca certeza na escolha do preset"
         case .historyOverrodeRule: return "Você deixa fotos assim coloridas: P&B só como sugestão"
+        case .learnedCorrection: return "Ajuste aprendido para esta câmera, lente e luz"
+        case .consistentWhiteBalance: return "Temperatura alinhada com as outras fotos da cena"
         }
     }
 
@@ -121,6 +216,8 @@ extension PlanNote {
         case .sceneConsistency: return "rectangle.stack"
         case .methodsDisagree, .lowConfidence: return "questionmark.circle"
         case .historyOverrodeRule: return "clock.arrow.circlepath"
+        case .learnedCorrection: return "camera.aperture"
+        case .consistentWhiteBalance: return "thermometer.medium"
         }
     }
 }

@@ -215,9 +215,32 @@ struct PhotoInspector: View {
                 }
 
                 Section("Medições") {
+                    if let decision = photo.decision, let focus = decision.focus {
+                        LabeledContent(focusLabel(analysis)) {
+                            HStack(spacing: 6) {
+                                Text(Format.percent(focus)).monospacedDigit()
+                                if let threshold = decision.focusThreshold {
+                                    Text("mínimo \(Format.percent(threshold))")
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    if let full = analysis.fullFocus {
+                        LabeledContent("Foco na rajada (resolução máxima)", value: Format.percent(full))
+                    }
                     LabeledContent("Nitidez", value: String(format: "%.0f", analysis.subjectSharpness))
                     LabeledContent("Luz média", value: String(format: "%.0f%%", analysis.exposure.meanLuma * 100))
                     LabeledContent("Áreas estouradas", value: String(format: "%.1f%%", analysis.exposure.highlightClip * 100))
+                    if let tone = analysis.tone {
+                        LabeledContent("Contraste", value: Format.percent(tone.contrast))
+                        if tone.haze >= 0.3 {
+                            LabeledContent("Névoa", value: Format.percent(tone.haze))
+                        }
+                        if tone.brightLights >= 0.02 || tone.coloredLights >= 0.02 {
+                            LabeledContent("Luzes fortes no quadro", value: Format.percent(max(tone.brightLights, tone.coloredLights)))
+                        }
+                    }
                     if let aesthetic = analysis.aestheticScore {
                         LabeledContent("Nota estética", value: String(format: "%.2f", aesthetic))
                     }
@@ -229,6 +252,15 @@ struct PhotoInspector: View {
         }
         .formStyle(.grouped)
         .controlSize(.regular)
+    }
+
+    private func focusLabel(_ analysis: PhotoAnalysis) -> String {
+        let target = model.session(session.id).map { model.cullingSettings(for: $0).focusTarget } ?? .eyes
+        switch target {
+        case .eyes: return analysis.prominentFaces().contains { $0.eyeFocus != nil } ? "Foco no olho" : "Foco no rosto"
+        case .face: return "Foco no rosto"
+        case .photo: return "Foco"
+        }
     }
 
     /// Notas que ainda valem para a versão em uso (depois de trocar para a

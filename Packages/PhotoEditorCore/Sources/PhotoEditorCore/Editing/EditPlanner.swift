@@ -198,13 +198,16 @@ public struct EditPlanner {
     let presetsByID: [String: LightroomPreset]
     /// Cena de cada exemplo com a análise nova (calculada uma vez).
     let exampleScenes: [String: SceneAssessment]
+    /// Correção por câmera, lente e luz sobre a previsão das fotos parecidas.
+    public let corrector: ResidualCorrector?
 
-    public init(presets: [LightroomPreset], examples: [ExampleRecord], settings: EditingSettings, model: TrainedModel? = nil, preferredMethod: PredictionMethod? = nil) {
+    public init(presets: [LightroomPreset], examples: [ExampleRecord], settings: EditingSettings, model: TrainedModel? = nil, preferredMethod: PredictionMethod? = nil, corrector: ResidualCorrector? = nil) {
         self.presets = presets
         self.examples = examples
         self.settings = settings
         self.model = model
         self.preferredMethod = preferredMethod
+        self.corrector = corrector
         presetsByID = Dictionary(presets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         monochromePreset = Monochrome.preferredPreset(presets: presets, examples: examples, configuredID: settings.sceneRules.monochromePresetID)
         var scenes: [String: SceneAssessment] = [:]
@@ -318,6 +321,25 @@ public struct EditPlanner {
                 plans[photo.id] = replanned
             }
         }
+
+        // Temperatura consistente: fotos da mesma cena com a mesma luz não
+        // ficam cada uma de um jeito (plateia com luz mista confunde a câmera).
+        for group in groups where group.count >= 3 {
+            let members = group.filter { plans[$0]?.settings.double("Temperature") != nil && plans[$0]?.activeAlternative == nil }
+            guard members.count >= 3 else { continue }
+            let mireds = members.compactMap { plans[$0]?.settings.double("Temperature") }.map(Stats.mired)
+            let median = Stats.median(mireds)
+            for id in members {
+                guard var plan = plans[id], let temperature = plan.settings.double("Temperature") else { continue }
+                let mired = Stats.mired(temperature)
+                // Luz bem diferente (outra parte do palco): deixa como está.
+                guard abs(mired - median) >= 4, abs(mired - median) <= 45 else { continue }
+                let aligned = Stats.kelvin(fromMired: mired + 0.6 * (median - mired))
+                plan.settings.setNumber("Temperature", Stats.clamp((aligned / 50).rounded() * 50, 2000, 50000))
+                plan.add(.consistentWhiteBalance)
+                plans[id] = plan
+            }
+        }
         return plans
     }
 
@@ -410,8 +432,47 @@ public struct EditPlanner {
         }
         guard let prediction else { return nil }
         var plan = compose(prediction, method: method, photo: photo, forcedMonochrome: forcedMonochrome)
+        // Correção aprendida (câmera, lente, luz) sobre a previsão das fotos parecidas.
+        if let corrector, method == .neighbors || method == .automatic {
+            Self.apply(corrector.corrections(for: photo), to: &plan, photo: photo)
+        }
         if check { doubleCheck(&plan, prediction: prediction, opinions: opinions, photo: photo, method: method) }
         return plan
+    }
+
+    /// Soma correções aos ajustes do plano ("Temperature" em mired).
+    public static func apply(_ corrections: [String: Double], to plan: inout EditPlan, photo: PhotoAnalysis) {
+        guard !corrections.isEmpty, !plan.settings.isEmpty else { return }
+        var settings = plan.settings
+        var changed = false
+        for (key, delta) in corrections.sorted(by: { $0.key < $1.key }) where delta.isFinite {
+            switch key {
+            case "Temperature":
+                guard abs(delta) >= 2, let current = settings.double("Temperature") ?? photo.asShotTemperature else { continue }
+                let kelvin = Stats.kelvin(fromMired: Stats.mired(current) + delta)
+                settings.values["WhiteBalance"] = "Custom"
+                settings.setNumber("Temperature", Stats.clamp((kelvin / 50).rounded() * 50, 2000, 50000))
+                if settings.values["Tint"] == nil, let tint = photo.asShotTint { settings.setNumber("Tint", tint.rounded()) }
+            case "Tint":
+                guard abs(delta) >= 1, let current = settings.double("Tint") ?? photo.asShotTint else { continue }
+                settings.setNumber("Tint", Stats.clamp((current + delta).rounded(), -150, 150))
+            case "Exposure2012":
+                guard abs(delta) >= 0.05 else { continue }
+                let current = settings.double(key) ?? 0
+                settings.setNumber(key, Stats.clamp(((current + delta) * 20).rounded() / 20, -5, 5))
+            default:
+                guard abs(delta) >= 1 else { continue }
+                let current = settings.double(key) ?? ResidualCorrector.defaultValue(key)
+                let upper: Double = key == "Sharpness" ? 150 : 100
+                let lower: Double = key == "Sharpness" ? 0 : -100
+                settings.setNumber(key, Stats.clamp((current + delta).rounded(), lower, upper))
+            }
+            changed = true
+        }
+        if changed {
+            plan.settings = settings
+            plan.add(.learnedCorrection)
+        }
     }
 
     /// Segunda opinião: o outro método (ou o segundo preset mais votado).

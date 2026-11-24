@@ -69,6 +69,11 @@ struct AppCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Verificar Atualizações…") {
+                Task { await model.updater.check(userInitiated: true) }
+            }
+        }
         CommandGroup(replacing: .newItem) {
             ForEach(model.cards) { card in
                 Button("Importar \(card.name)…", systemImage: "sdcard") { model.requestImport(card: card) }

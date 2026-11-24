@@ -56,11 +56,18 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(keepDisplayAwake, forKey: "keepDisplayAwake") }
     }
 
+    /// Procura versões novas sozinho (uma vez por dia, quando há internet).
+    /// Desligado por padrão: o app não acessa a internet sem você pedir.
+    @Published var checkForUpdates: Bool {
+        didSet { defaults.set(checkForUpdates, forKey: "checkForUpdates") }
+    }
+
     init() {
         let defaults = UserDefaults.standard
         analysisAnimation = defaults.string(forKey: "analysisAnimation").flatMap(AnalysisAnimation.init(rawValue:)) ?? .full
         analysisSpeed = defaults.string(forKey: "analysisSpeed").flatMap(AnalysisSpeed.init(rawValue:)) ?? .automatic
         keepDisplayAwake = defaults.object(forKey: "keepDisplayAwake") as? Bool ?? true
+        checkForUpdates = defaults.object(forKey: "checkForUpdates") as? Bool ?? false
         let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first?.path
             ?? NSHomeDirectory() + "/Desktop"
         destinationRootPath = defaults.string(forKey: "destinationRootPath") ?? desktop

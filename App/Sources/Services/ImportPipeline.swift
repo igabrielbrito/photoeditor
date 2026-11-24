@@ -32,6 +32,8 @@ struct JobProgress: Equatable, Sendable {
         case scanning
         case copying
         case analyzing
+        /// Segunda passada: foco das rajadas em resolução máxima.
+        case refining
         case deciding
         case writing
         case done
@@ -55,7 +57,7 @@ struct JobProgress: Equatable, Sendable {
 
     var isRunning: Bool {
         switch phase {
-        case .scanning, .copying, .analyzing, .deciding, .writing: return true
+        case .scanning, .copying, .analyzing, .refining, .deciding, .writing: return true
         default: return false
         }
     }
@@ -72,6 +74,7 @@ struct JobProgress: Equatable, Sendable {
         case .scanning: return "Procurando fotos…"
         case .copying: return "Copiando \(completed) de \(total)"
         case .analyzing: return "Analisando \(completed) de \(total)"
+        case .refining: return "Conferindo rajadas \(completed) de \(total)"
         case .deciding: return "Selecionando e escolhendo ajustes"
         case .writing: return "Gravando ajustes \(completed) de \(total)"
         case .done: return "Pronto"
@@ -85,6 +88,7 @@ struct JobProgress: Equatable, Sendable {
         case .scanning: return "Lendo"
         case .copying: return "Copiando"
         case .analyzing: return "Analisando"
+        case .refining: return "Conferindo"
         case .deciding: return "Selecionando"
         case .writing: return "Gravando"
         case .done: return "Pronto"
@@ -102,6 +106,7 @@ struct ImportPipeline: Sendable {
     let examples: [ExampleRecord]
     let model: TrainedModel?
     let preferredMethod: PredictionMethod?
+    let corrector: ResidualCorrector?
     let progress: @Sendable (JobProgress) async -> Void
     let event: @Sendable (PipelineEvent) async -> Void
     let checkpoint: @Sendable (ImportSession) async -> Void
@@ -200,7 +205,7 @@ struct ImportPipeline: Sendable {
         // 3. Analisar (só as fotos que ainda não foram analisadas)
         var editing = profile.editing
         editing.enabled = configuration.edit && profile.editing.enabled
-        let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod)
+        let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod, corrector: corrector)
         let pending = session.photos.filter { $0.analysis == nil }.map(\.id)
         let analysisStart = Date()
         let total = pending.count
@@ -254,13 +259,28 @@ struct ImportPipeline: Sendable {
             session.photos[index].analysis = outcome.analysis
             session.photos[index].error = outcome.error
         }
+        // 3b. Segunda passada: nas rajadas com rostos, o foco dos olhos em
+        // resolução máxima decide qual foto fica.
+        let culling = session.cullingOverride ?? profile.culling
+        let bursts = Self.burstPhotos(session.photos.compactMap(\.analysis), settings: culling)
+        if !bursts.isEmpty {
+            await event(.refining(total: bursts.count))
+            let refineStart = Date()
+            await progress(JobProgress(phase: .refining, total: bursts.count, phaseStartedAt: refineStart))
+            let refined = try await Self.refineAll(bursts, in: folder, analyzer: analyzer, plan: configuration.analysis) { done in
+                await progress(JobProgress(phase: .refining, completed: done, total: bursts.count, phaseStartedAt: refineStart))
+            }
+            for index in session.photos.indices {
+                if let updated = refined[session.photos[index].id] { session.photos[index].analysis = updated }
+            }
+        }
         timings.analysisSeconds = Date().timeIntervalSince(analysisStart)
         timings.analyzedPhotos = analyses.values.filter { $0.analysis != nil }.count
 
         // 4. Selecionar e pré-editar (com o evento inteiro)
         let decideStart = Date()
         await progress(JobProgress(phase: .deciding))
-        Self.decide(&session, profile: profile, cull: configuration.cull, edit: configuration.edit, presets: presets, examples: examples, model: model, preferredMethod: preferredMethod)
+        Self.decide(&session, profile: profile, cull: configuration.cull, edit: configuration.edit, presets: presets, examples: examples, model: model, preferredMethod: preferredMethod, corrector: corrector)
         timings.decisionSeconds = Date().timeIntervalSince(decideStart)
         await event(.decided(Self.summary(of: session, presetNames: presetNames)))
 
@@ -330,17 +350,55 @@ struct ImportPipeline: Sendable {
         return results
     }
 
+    /// Fotos de rajadas (sequências com rosto) que valem a segunda passada.
+    static func burstPhotos(_ analyses: [PhotoAnalysis], settings: CullingSettings) -> [PhotoAnalysis] {
+        guard settings.focusLevel != .off, settings.focusTarget != .photo else { return [] }
+        let byID = Dictionary(analyses.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let groups = SequenceGrouper.group(analyses, maxGapSeconds: settings.sequenceMaxGapSeconds, maxDistance: settings.sequenceMaxDistance)
+        return groups.filter { $0.count > 1 }.flatMap { group in
+            group.compactMap { byID[$0] }.filter { photo in
+                photo.fullFocus == nil && photo.prominentFaces().contains { $0.leftEyeBounds != nil || $0.rightEyeBounds != nil }
+            }
+        }
+    }
+
+    /// Mede o foco em resolução máxima em paralelo.
+    static func refineAll(_ photos: [PhotoAnalysis], in folder: URL, analyzer: PhotoAnalyzer, plan: AnalysisPlan, onProgress: (Int) async -> Void) async throws -> [String: PhotoAnalysis] {
+        var results: [String: PhotoAnalysis] = [:]
+        var pending = photos[...]
+        var done = 0
+        try await withThrowingTaskGroup(of: PhotoAnalysis?.self) { group in
+            for _ in 0..<max(1, plan.concurrency) {
+                guard let photo = pending.first else { break }
+                pending = pending.dropFirst()
+                group.addTask(priority: plan.priority) { analyzer.refineFocus(folder.appendingPathComponent(photo.id), analysis: photo) }
+            }
+            while let outcome = try await group.next() {
+                try Task.checkCancellation()
+                done += 1
+                if let outcome { results[outcome.id] = outcome }
+                await onProgress(done)
+                if let photo = pending.first {
+                    pending = pending.dropFirst()
+                    group.addTask(priority: plan.priority) { analyzer.refineFocus(folder.appendingPathComponent(photo.id), analysis: photo) }
+                }
+            }
+        }
+        return results
+    }
+
     // MARK: - Etapas reaproveitadas pela revisão
 
-    static func decide(_ session: inout ImportSession, profile: Profile, cull: Bool, edit: Bool, presets: [LightroomPreset], examples: [ExampleRecord], model: TrainedModel?, preferredMethod: PredictionMethod?) {
+    static func decide(_ session: inout ImportSession, profile: Profile, cull: Bool, edit: Bool, presets: [LightroomPreset], examples: [ExampleRecord], model: TrainedModel?, preferredMethod: PredictionMethod?, corrector: ResidualCorrector? = nil) {
         let analyses = session.photos.compactMap(\.analysis)
-        var culling = profile.culling
+        // A seleção ajustada só para este evento tem prioridade sobre a do perfil.
+        var culling = session.cullingOverride ?? profile.culling
         culling.enabled = cull && profile.culling.enabled
         let decisions = CullingEngine.evaluate(analyses, settings: culling, output: profile.output)
 
         var editing = profile.editing
         editing.enabled = edit && profile.editing.enabled
-        let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod)
+        let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod, corrector: corrector)
         // Pré-edição do evento inteiro, com a conferência de consistência por cena.
         let plans = planner.planAll(analyses, batch: BatchStats(photos: analyses))
 

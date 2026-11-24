@@ -5,6 +5,27 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Foco e seleção (0.4)
+- Foco medido nos olhos e no rosto, numa imagem de detalhe, com uma medida que não depende do contraste da cena.
+- Níveis de foco como no Lightroom: Desligado, Tolerante, Normal, Exigente, Máximo; e onde ele precisa estar: no olho, no rosto ou na foto.
+- Cada câmera é comparada só com ela mesma: fotos de voluntários (outra câmera, foco manual) não são julgadas pelas suas.
+- Rajadas conferidas em resolução máxima: fica a foto com o olho mais nítido (e a melhor expressão).
+- "Ajustar Seleção" na revisão do evento: muda o foco e as regras e mostra o resultado na hora; os XMP são regravados em seguida (fotos editadas no Lightroom continuam protegidas). "Usar nos Próximos Eventos" salva no perfil.
+
+### Câmeras, lentes e luz (0.4)
+- O app aprende o que você faz além das fotos parecidas, conforme a câmera, a lente, a abertura e a luz (mais textura na 6D, mais contraste nas teles, realces mais baixos com LED estourando atrás). Escolhe, ajuste por ajuste, entre um modelo linear e um de árvores, e só usa o que acertou mais nas suas fotos.
+- Novas medidas: contraste, contraste local, névoa (fumaça de palco), luzes fortes e LED colorido.
+- Temperatura alinhada entre as fotos da mesma cena (plateia com luz mista).
+- Precisão do perfil mostra "Câmeras e lentes" e os ajustes que a correção melhorou.
+
+### Aprender com as correções (0.4)
+- Na revisão, um aviso mostra quantas fotos você já editou no Lightroom, com o botão "Aprender com as Correções".
+- Depois de aprender, o app mostra o que você mudou em relação a ele (exposição, temperatura, preset, P&B).
+
+### Perfis e atualização (0.4)
+- Perfis em cartões com foto de capa (a melhor do último evento), como no Início.
+- "Verificar Atualizações…" (menu do app e Ajustes): baixa a versão nova, troca o app e abre de novo, com os dados preservados. A procura automática é opcional.
+
 ### Análise mais completa
 - A análise agora olha muito mais coisas em cada foto (e leva mais tempo): o que aparece na cena (câmera, tripé, computador, mesa de som, palco), quantas pessoas há, quem está com as mãos levantadas, o que chama atenção, a silhueta das pessoas, as cores (luz de LED forte, pele fora do tom) e a expressão de cada rosto (sorriso, olhos, boca, posição da cabeça).
 - Prévia maior para as medições (1536 px).

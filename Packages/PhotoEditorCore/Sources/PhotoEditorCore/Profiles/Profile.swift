@@ -130,6 +130,29 @@ public enum Rigor: String, Codable, CaseIterable, Sendable {
     case strict
 }
 
+/// Quão nítida a foto precisa estar (como os níveis do Lightroom).
+public enum FocusLevel: String, Codable, CaseIterable, Sendable {
+    /// Não confere o foco.
+    case off
+    /// Só tira as muito borradas (bom para fotos de voluntários).
+    case tolerant
+    case normal
+    /// Só fica o que está bem focado.
+    case demanding
+    /// Só as muito nítidas.
+    case strict
+}
+
+/// Onde o foco precisa estar.
+public enum FocusTarget: String, Codable, CaseIterable, Sendable {
+    /// No olho (o mais nítido dos dois).
+    case eyes
+    /// No rosto.
+    case face
+    /// Em alguma parte da foto (sem rostos, ou quando o assunto não é gente).
+    case photo
+}
+
 public struct CullingSettings: Equatable, Codable, Sendable {
     public var enabled: Bool
     public var rigor: Rigor
@@ -150,6 +173,13 @@ public struct CullingSettings: Equatable, Codable, Sendable {
     public var missedFocus: RuleAction
     /// Rosto principal cortado pela borda.
     public var croppedFace: RuleAction
+    /// Quão exigente é a conferência de foco.
+    public var focusLevel: FocusLevel
+    /// Onde o foco precisa estar.
+    public var focusTarget: FocusTarget
+    /// Compara o foco só com as fotos da mesma câmera (voluntários com outra
+    /// câmera e foco manual não são julgados pelas fotos da sua).
+    public var focusPerCamera: Bool
 
     public init(
         enabled: Bool = true,
@@ -163,7 +193,10 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         sequenceMaxDistance: Double = 0.6,
         expression: RuleAction = .reject,
         missedFocus: RuleAction = .reject,
-        croppedFace: RuleAction = .flag
+        croppedFace: RuleAction = .flag,
+        focusLevel: FocusLevel = .normal,
+        focusTarget: FocusTarget = .eyes,
+        focusPerCamera: Bool = true
     ) {
         self.enabled = enabled
         self.rigor = rigor
@@ -177,11 +210,14 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         self.expression = expression
         self.missedFocus = missedFocus
         self.croppedFace = croppedFace
+        self.focusLevel = focusLevel
+        self.focusTarget = focusTarget
+        self.focusPerCamera = focusPerCamera
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, rigor, blur, eyesClosed, badExposure, duplicates, keepPerSequence, sequenceMaxGapSeconds, sequenceMaxDistance
-        case expression, missedFocus, croppedFace
+        case expression, missedFocus, croppedFace, focusLevel, focusTarget, focusPerCamera
     }
 
     public init(from decoder: Decoder) throws {
@@ -199,6 +235,9 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         expression = (try? c.decodeIfPresent(RuleAction.self, forKey: .expression)) ?? d.expression
         missedFocus = (try? c.decodeIfPresent(RuleAction.self, forKey: .missedFocus)) ?? d.missedFocus
         croppedFace = (try? c.decodeIfPresent(RuleAction.self, forKey: .croppedFace)) ?? d.croppedFace
+        focusLevel = (try? c.decodeIfPresent(FocusLevel.self, forKey: .focusLevel)) ?? d.focusLevel
+        focusTarget = (try? c.decodeIfPresent(FocusTarget.self, forKey: .focusTarget)) ?? d.focusTarget
+        focusPerCamera = try c.decodeIfPresent(Bool.self, forKey: .focusPerCamera) ?? d.focusPerCamera
     }
 }
 

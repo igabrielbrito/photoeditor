@@ -6,6 +6,8 @@ enum PipelineEvent: Sendable {
     case copying(fileName: String, bytesPerSecond: Double?)
     case analysisStarted(total: Int, exampleCount: Int, method: PredictionMethod?, presetName: String?)
     case analyzed(PhotoActivity)
+    /// Segunda passada nas rajadas.
+    case refining(total: Int)
     case decided(DecisionSummary)
     case writing
 }
@@ -124,6 +126,10 @@ struct LiveAnalysis: Equatable {
             let notable = activity.likelyBlurry || activity.overexposed || activity.monochrome || activity.suggestion
             if notable { pulses += 1 }
             show(line(for: activity), now: now, force: notable)
+
+        case let .refining(total):
+            pulses += 1
+            show(ActivityLine(symbol: "scope", text: "Conferindo o foco de \(Format.photos(total)) de rajadas em resolução máxima", tone: .positive), now: now, force: true)
 
         case let .decided(summary):
             self.summary = summary

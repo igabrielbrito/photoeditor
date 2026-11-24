@@ -208,6 +208,117 @@ public struct GrayImage: Sendable {
         return Stats.percentile(values, percentile)
     }
 
+    // MARK: - Foco (independente do contraste)
+
+    /// "Blur effect" (Crete et al., 2007): 0 = nítida, 1 = totalmente borrada.
+    /// Usa um desfoque de comparação de 5 pixels, sensível aos 1–4 pixels de
+    /// desfoque de um olho fora de foco numa imagem de ~3000 pixels.
+    ///
+    /// Compara a região com uma versão desfocada dela mesma: numa região
+    /// nítida, desfocar muda muito a diferença entre pixels vizinhos; numa
+    /// região já borrada, quase nada. Por ser uma razão, não depende do
+    /// contraste nem do brilho (pele escura ou clara, palco ou plateia).
+    /// Devolve nil em regiões lisas demais para julgar.
+    public func blurEffect(in rect: NormalizedRect? = nil) -> Double? {
+        let r = (rect ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)).clamped()
+        let x0 = Int(r.x * Double(width)), x1 = min(width, Int((r.maxX * Double(width)).rounded(.up)))
+        let y0 = Int(r.y * Double(height)), y1 = min(height, Int((r.maxY * Double(height)).rounded(.up)))
+        return blurEffect(x0: x0, y0: y0, x1: x1, y1: y1)
+    }
+
+    public func blurEffect(x0: Int, y0: Int, x1: Int, y1: Int) -> Double? {
+        let w = x1 - x0, h = y1 - y0
+        guard w >= 12, h >= 12 else { return nil }
+        let radius = 2
+        var sumFV = 0.0, sumVV = 0.0, sumFH = 0.0, sumVH = 0.0
+        pixels.withUnsafeBufferPointer { p in
+            // Vertical: média móvel de 9 pixels em cada coluna.
+            var column = [Double](repeating: 0, count: h)
+            var blurred = [Double](repeating: 0, count: h)
+            for x in x0..<x1 {
+                for y in 0..<h { column[y] = Double(p[(y0 + y) * width + x]) }
+                for y in 0..<h {
+                    let a = max(0, y - radius), b = min(h - 1, y + radius)
+                    var sum = 0.0
+                    for k in a...b { sum += column[k] }
+                    blurred[y] = sum / Double(b - a + 1)
+                }
+                for y in 1..<h {
+                    let df = abs(column[y] - column[y - 1])
+                    let db = abs(blurred[y] - blurred[y - 1])
+                    sumFV += df
+                    sumVV += max(0, df - db)
+                }
+            }
+            // Horizontal: o mesmo em cada linha.
+            var row = [Double](repeating: 0, count: w)
+            var blurredRow = [Double](repeating: 0, count: w)
+            for y in y0..<y1 {
+                for x in 0..<w { row[x] = Double(p[y * width + x0 + x]) }
+                for x in 0..<w {
+                    let a = max(0, x - radius), b = min(w - 1, x + radius)
+                    var sum = 0.0
+                    for k in a...b { sum += row[k] }
+                    blurredRow[x] = sum / Double(b - a + 1)
+                }
+                for x in 1..<w {
+                    let df = abs(row[x] - row[x - 1])
+                    let db = abs(blurredRow[x] - blurredRow[x - 1])
+                    sumFH += df
+                    sumVH += max(0, df - db)
+                }
+            }
+        }
+        // Região quase lisa: não dá para dizer se está em foco.
+        let pixelsCount = Double(w * h)
+        guard sumFV + sumFH > pixelsCount * 0.6 else { return nil }
+        let vertical = sumFV > 0 ? (sumFV - sumVV) / sumFV : 1
+        let horizontal = sumFH > 0 ? (sumFH - sumVH) / sumFH : 1
+        return Stats.clamp(max(vertical, horizontal), 0, 1)
+    }
+
+    /// Qualidade de foco (0–1, maior = mais nítida) numa região.
+    public func focus(in rect: NormalizedRect? = nil) -> Double? {
+        blurEffect(in: rect).map { 1 - $0 }
+    }
+
+    // MARK: - Tons
+
+    /// Percentis de luz, contraste local e luzes fortes no quadro.
+    public func toneStats() -> (p5: Double, p50: Double, p95: Double, localContrast: Double, brightLights: Double) {
+        var histogram = [Int](repeating: 0, count: 256)
+        let count = width * height
+        var laplacianSum = 0.0
+        var laplacianCount = 0.0
+        pixels.withUnsafeBufferPointer { p in
+            for index in 0..<count { histogram[Int(p[index])] += 1 }
+            // Contraste local: |Laplaciano| médio, amostrado a cada 2 pixels.
+            if width > 2, height > 2 {
+                for y in stride(from: 1, to: height - 1, by: 2) {
+                    let row = y * width
+                    for x in stride(from: 1, to: width - 1, by: 2) {
+                        let center = Int(p[row + x])
+                        let value = Int(p[row + x - 1]) + Int(p[row + x + 1]) + Int(p[row - width + x]) + Int(p[row + width + x]) - 4 * center
+                        laplacianSum += Double(abs(value))
+                        laplacianCount += 1
+                    }
+                }
+            }
+        }
+        func percentile(_ fraction: Double) -> Double {
+            let limit = Int((Double(count) * fraction).rounded(.up))
+            var cumulative = 0
+            for (value, amount) in histogram.enumerated() {
+                cumulative += amount
+                if cumulative >= max(limit, 1) { return Double(value) / 255 }
+            }
+            return 1
+        }
+        let bright = Double(histogram[242...].reduce(0, +)) / Double(count)
+        let local = laplacianCount > 0 ? laplacianSum / laplacianCount / 255 : 0
+        return (percentile(0.05), percentile(0.5), percentile(0.95), local, bright)
+    }
+
     // MARK: - Nitidez
 
     /// Variância do Laplaciano (3×3) numa região, em pixels. Alto = nítido.

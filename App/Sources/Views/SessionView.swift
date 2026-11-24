@@ -59,6 +59,7 @@ struct SessionView: View {
     @State private var pinchBase: Double?
     @State private var previewing = false
     @State private var showingSummary = false
+    @State private var showingTuner = false
     @State private var columns = 4
     @FocusState private var gridFocused: Bool
 
@@ -135,6 +136,11 @@ struct SessionView: View {
                     )
                 }
                 .onAppear {
+                    model.checkLightroomEdits(sessionID)
+                    if model.demoOpensSelection {
+                        model.demoOpensSelection = false
+                        showingTuner = true
+                    }
                     if model.demoOpensPreview {
                         model.demoOpensPreview = false
                         selectedID = visiblePhotos.dropFirst(5).first?.id
@@ -203,6 +209,10 @@ struct SessionView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if let edits = model.lightroomEdits[sessionID], edits > 0 {
+                            LearnFromLightroomBanner(count: edits) { model.learn(fromSession: sessionID) }
+                                .disabled(model.learning != nil)
+                        }
                         TipView(keysTip)
                             .tipBackground(.fill.quinary)
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 18) {
@@ -372,6 +382,19 @@ struct SessionView: View {
             .help(reason.map { "Mostrando: \($0.pluralLabel.lowercased())" } ?? editFilter.map { "Mostrando: \($0.label.lowercased())" } ?? "Filtrar por motivo ou pela pré-edição")
         }
 
+        ToolbarItem {
+            Button {
+                showingTuner = true
+            } label: {
+                Label("Ajustar Seleção", systemImage: session.cullingOverride == nil ? "slider.horizontal.3" : "slider.horizontal.below.square.filled.and.square")
+            }
+            .disabled(showsStage || session.status != .ready)
+            .help("Mudar o rigor do foco e das outras regras e ver o resultado na hora")
+            .popover(isPresented: $showingTuner, arrowEdge: .bottom) {
+                SelectionTuner(sessionID: sessionID, initial: model.cullingSettings(for: session))
+            }
+        }
+
         ToolbarSpacer(.fixed)
 
         ToolbarItem {
@@ -406,7 +429,7 @@ struct SessionView: View {
                         .help("Analisa de novo as fotos importadas por uma versão anterior: rosto, cor, cena e expressão")
                 }
                 Divider()
-                Button("Aprender com Minhas Edições", systemImage: "sparkles") { model.learn(fromSession: session.id) }
+                Button("Aprender com as Correções no Lightroom", systemImage: "sparkles") { model.learn(fromSession: session.id) }
                     .disabled(session.status != .ready || model.learning != nil)
                 Button("Refazer com o Perfil Atual", systemImage: "arrow.clockwise") { model.reprocess(session.id) }
                     .disabled(session.status != .ready)
@@ -502,6 +525,7 @@ private struct ProgressHUD: View {
         case .scanning: return "magnifyingglass"
         case .copying: return "sdcard"
         case .analyzing: return "sparkle.magnifyingglass"
+        case .refining: return "scope"
         case .deciding: return "square.stack.3d.up"
         case .writing: return "square.and.pencil"
         case .done: return "checkmark.circle.fill"

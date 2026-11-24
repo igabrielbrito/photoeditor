@@ -56,6 +56,8 @@ final class AppModel {
     var cardInsertions = 0
     /// Modo demonstração: abre a foto grande ao mostrar o evento.
     var demoOpensPreview = false
+    /// Modo demonstração: abre o painel "Ajustar Seleção".
+    var demoOpensSelection = false
     /// Modo demonstração: seção para onde rolar ao abrir (ex.: "precision").
     var demoScrollTarget: String?
     /// Estado ao vivo das importações (alimenta a tela de análise).
@@ -64,6 +66,13 @@ final class AppModel {
     var reports: [UUID: LearningReport] = [:]
     var training: TrainingState?
     @ObservationIgnored var models: [UUID: TrainedModel] = [:]
+    /// Correção por câmera, lente e luz de cada perfil.
+    @ObservationIgnored var correctors: [UUID: ResidualCorrector] = [:]
+    /// Fotos de cada evento editadas no Lightroom depois do último aprendizado.
+    var lightroomEdits: [UUID: Int] = [:]
+    /// Atualizações do app.
+    let updater = Updater()
+    @ObservationIgnored private var pendingWrites: [UUID: Task<Void, Never>] = [:]
     let power = PowerMonitor.shared
     @ObservationIgnored private let sleepGuard = SleepGuard()
 
@@ -96,6 +105,7 @@ final class AppModel {
         volumeMonitor.start()
         refreshCards(announce: false)
         Notifications.requestAuthorization()
+        if preferences.checkForUpdates { updater.checkIfDue() }
     }
 
     /// Esconde o aviso de uma importação que já terminou.
@@ -109,6 +119,7 @@ final class AppModel {
         exampleCounts[id] = profileStore.loadExamples(for: id).count
         reports[id] = profileStore.loadReport(for: id)
         models[id] = profileStore.loadModel(for: id)
+        correctors[id] = profileStore.loadCorrector(for: id)
     }
 
     /// Como a animação da análise deve rodar agora (preferência + energia + acessibilidade).
@@ -245,6 +256,7 @@ final class AppModel {
             examples: profileStore.loadExamples(for: profileID),
             model: models[profileID],
             preferredMethod: reports[profileID]?.bestMethod,
+            corrector: correctors[profileID],
             progress: { @MainActor [weak self] progress in
                 self?.jobs[sessionID] = progress
             },
@@ -425,7 +437,7 @@ final class AppModel {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
               let profile = profile(sessions[index].profileID) else { return }
         var session = sessions[index]
-        ImportPipeline.decide(&session, profile: profile, cull: true, edit: true, presets: presets[profile.id] ?? [], examples: profileStore.loadExamples(for: profile.id), model: models[profile.id], preferredMethod: reports[profile.id]?.bestMethod)
+        ImportPipeline.decide(&session, profile: profile, cull: true, edit: true, presets: presets[profile.id] ?? [], examples: profileStore.loadExamples(for: profile.id), model: models[profile.id], preferredMethod: reports[profile.id]?.bestMethod, corrector: correctors[profile.id])
         let written = ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id))
         sessions[index] = session
         try? sessionStore.save(session)
@@ -436,6 +448,100 @@ final class AppModel {
                 message: "\(Format.photos(written)) atualizadas. \(Format.photos(untouched)) já tinham edições suas no Lightroom e não foram alteradas."
             )
         }
+    }
+
+    // MARK: - Ajustar a seleção de um evento
+
+    /// Refaz só a seleção do evento com outras configurações. É rápido (usa a
+    /// análise guardada); os XMP são regravados logo depois, e fotos já
+    /// editadas no Lightroom continuam protegidas.
+    func applyCulling(_ settings: CullingSettings, to sessionID: UUID) {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
+              let profile = profile(sessions[index].profileID) else { return }
+        var session = sessions[index]
+        session.cullingOverride = settings == profile.culling ? nil : settings
+        let decisions = CullingEngine.evaluate(session.photos.compactMap(\.analysis), settings: settings, output: profile.output)
+        for photoIndex in session.photos.indices {
+            if let decision = decisions[session.photos[photoIndex].id] { session.photos[photoIndex].decision = decision }
+        }
+        sessions[index] = session
+        scheduleSidecarWrite(sessionID)
+    }
+
+    /// Seleção em uso no evento (a ajustada, senão a do perfil).
+    func cullingSettings(for session: ImportSession) -> CullingSettings {
+        session.cullingOverride ?? profile(session.profileID)?.culling ?? CullingSettings()
+    }
+
+    /// Passa a seleção ajustada do evento para o perfil (vale para os próximos eventos).
+    func saveCullingToProfile(from sessionID: UUID) {
+        guard let session = session(sessionID), let override = session.cullingOverride, var profile = profile(session.profileID) else { return }
+        profile.culling = override
+        save(profile)
+        if let index = sessions.firstIndex(where: { $0.id == sessionID }) {
+            sessions[index].cullingOverride = nil
+            try? sessionStore.save(sessions[index])
+        }
+    }
+
+    /// Grava os XMP um instante depois da última mudança (enquanto você ajusta, não grava a cada clique).
+    private func scheduleSidecarWrite(_ sessionID: UUID) {
+        pendingWrites[sessionID]?.cancel()
+        pendingWrites[sessionID] = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !Task.isCancelled, let self else { return }
+            self.writeSidecarsNow(sessionID)
+        }
+    }
+
+    private func writeSidecarsNow(_ sessionID: UUID) {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }), let profile = profile(sessions[index].profileID) else { return }
+        var session = sessions[index]
+        if session.status == .ready {
+            ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id))
+        }
+        sessions[index] = session
+        try? sessionStore.save(session)
+        pendingWrites[sessionID] = nil
+    }
+
+    // MARK: - Correções no Lightroom
+
+    /// Conta as fotos do evento que você editou no Lightroom (o XMP mudou
+    /// depois que o app gravou) desde o último aprendizado.
+    func checkLightroomEdits(_ sessionID: UUID) {
+        guard !AppInfo.isDemo, let session = session(sessionID), session.status == .ready, jobs[sessionID]?.isRunning != true else { return }
+        let photos = session.photos.compactMap { photo -> (String, String)? in photo.writtenSidecarHash.map { (photo.id, $0) } }
+        let folder = session.folderURL
+        let since = session.learnedAt
+        Task.detached(priority: .utility) { [weak self] in
+            var count = 0
+            for (id, hash) in photos {
+                let url = Sidecar.sidecarURL(for: folder.appendingPathComponent(id))
+                guard let data = try? Data(contentsOf: url), ContentHash.hex(ContentHash.fnv1a64(data)) != hash else { continue }
+                if let since, let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, modified <= since { continue }
+                count += 1
+            }
+            await self?.setLightroomEdits(count, for: sessionID)
+        }
+    }
+
+    private func setLightroomEdits(_ count: Int, for sessionID: UUID) {
+        lightroomEdits[sessionID] = count
+    }
+
+    // MARK: - Capa dos perfis
+
+    /// Foto que representa o perfil: a melhor do evento mais recente dele.
+    func profileCover(_ profileID: UUID) -> URL? {
+        for session in sessions where session.profileID == profileID && session.status == .ready {
+            let photo = session.photos.first { $0.decision?.isHighlight == true && $0.verdict == .keep }
+                ?? session.photos.filter { $0.verdict == .keep && $0.analysis != nil }.max { ($0.decision?.score ?? 0) < ($1.decision?.score ?? 0) }
+            if let photo {
+                return AppInfo.thumbnailsDirectory(for: session.id).appendingPathComponent(photo.id + ".jpg")
+            }
+        }
+        return nil
     }
 
     func forgetSession(_ id: UUID) {
@@ -541,10 +647,12 @@ final class AppModel {
             // Cópias com a versão alternativa que você não mexeu também não são edições suas.
             if let file = photo.alternativeFile, let hash = photo.alternativeSidecarHash { untouched[file] = hash }
         }
-        runLearning(profileID: session.profileID, folder: session.folderURL, source: session.eventName, knownAnalyses: analyses, untouched: untouched)
+        var plans: [String: EditPlan] = [:]
+        for photo in session.photos { if let plan = photo.plan { plans[photo.id] = plan } }
+        runLearning(profileID: session.profileID, folder: session.folderURL, source: session.eventName, knownAnalyses: analyses, untouched: untouched, appPlans: plans, sessionID: sessionID)
     }
 
-    private func runLearning(profileID: UUID, folder: URL, source: String, knownAnalyses: [String: PhotoAnalysis], untouched: [String: String]) {
+    private func runLearning(profileID: UUID, folder: URL, source: String, knownAnalyses: [String: PhotoAnalysis], untouched: [String: String], appPlans: [String: EditPlan] = [:], sessionID: UUID? = nil) {
         guard learning == nil else { return }
         learning = LearningState(profileID: profileID, completed: 0, total: 0)
         let pipeline = LearningPipeline(presets: presets[profileID] ?? [], analysis: analysisPlan) { @MainActor [weak self] done, total in
@@ -552,13 +660,30 @@ final class AppModel {
         }
         let store = profileStore
         Task { [weak self] in
-            let result = await pipeline.learn(from: folder, source: source, knownAnalyses: knownAnalyses, untouchedHashes: untouched)
+            var result = await pipeline.learn(from: folder, source: source, knownAnalyses: knownAnalyses, untouchedHashes: untouched)
+            // O que o app tinha feito em cada foto (para aprender com a diferença).
+            var pairs: [(app: DevelopSettings, appPresetID: String?, final: DevelopSettings, finalPresetID: String?)] = []
+            for index in result.examples.indices {
+                let relative = result.relativePaths[result.examples[index].id] ?? result.examples[index].fileName
+                guard let plan = appPlans[relative] else { continue }
+                result.examples[index].appSettings = plan.settings
+                result.examples[index].appPresetID = plan.presetID
+                pairs.append((plan.settings, plan.presetID, result.examples[index].settings, result.examples[index].presetID))
+            }
             let total = (try? store.addExamples(result.examples, to: profileID)) ?? 0
             guard let self else { return }
             self.learning = nil
             self.reloadPresetsAndExamples(for: profileID)
+            if let sessionID, let index = self.sessions.firstIndex(where: { $0.id == sessionID }) {
+                self.sessions[index].learnedAt = Date()
+                try? self.sessionStore.save(self.sessions[index])
+                self.lightroomEdits[sessionID] = 0
+            }
             let recognized = result.examples.filter { $0.presetID != nil }.count
             var message = "\(Format.photos(result.examples.count)) adicionadas como exemplo (o perfil agora tem \(total))."
+            if !pairs.isEmpty {
+                message += "\n\n" + CorrectionSummary.compute(pairs).text
+            }
             if !result.examples.isEmpty {
                 message += " Preset reconhecido em \(recognized) delas."
             }
@@ -602,6 +727,7 @@ final class AppModel {
             }
             try? store.saveModel(outcome?.model, for: profileID)
             try? store.saveReport(outcome?.report, for: profileID)
+            try? store.saveCorrector(outcome?.corrector, for: profileID)
             await MainActor.run {
                 guard let self else { return }
                 self.training = nil

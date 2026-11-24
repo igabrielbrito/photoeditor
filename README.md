@@ -28,8 +28,16 @@ Tudo roda **no próprio Mac, sem internet** (funciona no meio de um retiro).
 7. **XMP ao lado de cada RAW** com preset, ajustes, marcação e palavras-chave.
    No Lightroom, abra a pasta na aba **Local**.
 
-Depois de editar no Lightroom, use **Aprender com minhas edições** na tela do
-evento: o perfil melhora a cada culto.
+Depois de editar no Lightroom, use **Aprender com as Correções** na tela do
+evento (o app avisa quantas fotos você editou): ele aprende o que você mudou,
+inclusive o que muda de câmera para câmera e de lente para lente.
+
+Na revisão, **Ajustar Seleção** muda o nível de foco (como no Lightroom), onde
+ele precisa estar (olho, rosto, foto) e o rigor das outras regras, com o
+resultado na hora.
+
+Para atualizar: menu do app → **Verificar Atualizações…**. O app baixa a versão
+nova, troca e abre de novo; perfis, eventos e exemplos continuam.
 
 ### Aprendizado
 - Cada perfil aprende com as suas fotos editadas (RAW + XMP, e o `.acr` do

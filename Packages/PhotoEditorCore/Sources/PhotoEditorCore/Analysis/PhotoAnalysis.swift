@@ -86,6 +86,17 @@ public struct FaceInfo: Equatable, Hashable, Codable, Sendable {
     public var roll: Double?
     /// Brilho médio da pele (0–1, gama sRGB), medido no centro do rosto.
     public var luma: Double?
+    /// Foco nos olhos (0–1, maior = mais nítido): o olho mais nítido, medido
+    /// numa imagem de detalhe. Independe do contraste.
+    public var eyeFocus: Double?
+    /// Foco no rosto (0–1).
+    public var faceFocus: Double?
+    /// Onde estão os olhos na foto (para conferir em resolução máxima).
+    public var leftEyeBounds: NormalizedRect?
+    public var rightEyeBounds: NormalizedRect?
+    /// Foco nos olhos medido em resolução máxima (segunda passada, nas
+    /// rajadas). Só vale para comparar fotos da mesma rajada entre si.
+    public var eyeFocusFull: Double?
 
     public init(
         bounds: NormalizedRect,
@@ -99,7 +110,12 @@ public struct FaceInfo: Equatable, Hashable, Codable, Sendable {
         yaw: Double? = nil,
         pitch: Double? = nil,
         roll: Double? = nil,
-        luma: Double? = nil
+        luma: Double? = nil,
+        eyeFocus: Double? = nil,
+        faceFocus: Double? = nil,
+        leftEyeBounds: NormalizedRect? = nil,
+        rightEyeBounds: NormalizedRect? = nil,
+        eyeFocusFull: Double? = nil
     ) {
         self.bounds = bounds
         self.captureQuality = captureQuality
@@ -113,6 +129,11 @@ public struct FaceInfo: Equatable, Hashable, Codable, Sendable {
         self.pitch = pitch
         self.roll = roll
         self.luma = luma
+        self.eyeFocus = eyeFocus
+        self.faceFocus = faceFocus
+        self.leftEyeBounds = leftEyeBounds
+        self.rightEyeBounds = rightEyeBounds
+        self.eyeFocusFull = eyeFocusFull
     }
 
     /// Abertura do olho mais aberto (um olho de perfil costuma sair mal medido).
@@ -203,6 +224,8 @@ public struct PhotoAnalysis: Identifiable, Equatable, Codable, Sendable {
     public var peopleCount: Int?
     /// Pessoas com pelo menos uma mão acima do ombro (adoração, palmas).
     public var handsRaised: Int?
+    /// Contraste, névoa e luzes fortes.
+    public var tone: ToneStats?
 
     public init(
         id: String,
@@ -227,7 +250,8 @@ public struct PhotoAnalysis: Identifiable, Equatable, Codable, Sendable {
         color: ColorStats? = nil,
         sceneLabels: [SceneLabel]? = nil,
         peopleCount: Int? = nil,
-        handsRaised: Int? = nil
+        handsRaised: Int? = nil,
+        tone: ToneStats? = nil
     ) {
         self.id = id
         self.captureDate = captureDate
@@ -252,6 +276,7 @@ public struct PhotoAnalysis: Identifiable, Equatable, Codable, Sendable {
         self.sceneLabels = sceneLabels
         self.peopleCount = peopleCount
         self.handsRaised = handsRaised
+        self.tone = tone
     }
 
     /// Rostos grandes o bastante para serem o assunto da foto.
@@ -279,4 +304,38 @@ public struct PhotoAnalysis: Identifiable, Equatable, Codable, Sendable {
 
     /// Maior rosto da foto, se houver.
     public var largestFace: FaceInfo? { faces.max(by: { $0.bounds.area < $1.bounds.area }) }
+
+    /// Qualidade de foco (0–1) onde ele precisa estar: no olho mais nítido dos
+    /// rostos principais, no rosto ou na foto inteira. nil = não dá para medir
+    /// (sem rostos, ou análise antiga).
+    public func focusScore(_ target: FocusTarget) -> Double? {
+        let faces = prominentFaces()
+        switch target {
+        case .eyes:
+            return faces.compactMap(\.eyeFocus).max() ?? faces.compactMap(\.faceFocus).max()
+        case .face:
+            return faces.compactMap(\.faceFocus).max() ?? faces.compactMap(\.eyeFocus).max()
+        case .photo:
+            return nil
+        }
+    }
+
+    /// Foco nos olhos em resolução máxima (rajadas), quando foi medido.
+    public var fullFocus: Double? { prominentFaces().compactMap(\.eyeFocusFull).max() }
+
+    /// Câmera + lente, para comparar fotos do mesmo equipamento.
+    public var equipmentKey: String { Equipment.key(camera: cameraModel, lens: lensModel) }
+}
+
+/// Nomes de câmera e lente normalizados.
+public enum Equipment {
+    public static func normalize(_ name: String?) -> String? {
+        guard let name else { return nil }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    public static func key(camera: String?, lens: String?) -> String {
+        [normalize(camera) ?? "?", normalize(lens) ?? "?"].joined(separator: " · ")
+    }
 }

@@ -36,6 +36,9 @@ struct RootView: View {
         .alert(item: $model.alert) { alert in
             Alert(title: Text(alert.title), message: Text(alert.message), dismissButton: .default(Text("OK")))
         }
+        .sheet(isPresented: Bindable(model.updater).isPresented) {
+            UpdateSheet()
+        }
         .overlay {
             if glowState.policy.enabled {
                 EDRGlow(state: glowState)

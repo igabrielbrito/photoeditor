@@ -39,6 +39,18 @@ enum DemoData {
 
         model.sessions = [running, main, older]
         for session in model.sessions { try? model.sessionStore.save(session) }
+        // Fotos deste evento já editadas no Lightroom (mostra o aviso para aprender).
+        model.lightroomEdits[main.id] = 312
+        // Outros perfis (sem eventos ainda: capa com o ícone).
+        if model.profiles.count == 1 {
+            for (name, symbol, prefix) in [("Retratos em estúdio", "person.crop.square", "Ensaio"), ("Casamentos", "heart", "Casamento")] {
+                var extra = model.addProfile()
+                extra.name = name
+                extra.symbol = symbol
+                extra.eventNamePrefix = prefix
+                model.save(extra)
+            }
+        }
         model.jobs[running.id] = JobProgress(phase: .analyzing, completed: 28, total: 48, phaseStartedAt: Date().addingTimeInterval(-40))
 
         model.cards = [CameraCard(
@@ -81,6 +93,9 @@ enum DemoData {
         case "scenes":
             model.selection = .profiles
             model.demoScrollTarget = "scenes"
+        case "selection":
+            model.selection = .session(main.id)
+            model.demoOpensSelection = true
         default:
             model.selection = .home
         }
@@ -123,7 +138,12 @@ enum DemoData {
                     mouthOpenness: grimace ? 0.3 : (smile > 0.6 ? 0.12 : 0.02),
                     mouthAsymmetry: grimace ? 0.2 : 0.03,
                     yaw: Double.random(in: -20...20, using: &generator),
-                    luma: min(0.85, bright + 0.25)
+                    luma: min(0.85, bright + 0.25),
+                    // Voluntários (6D, foco manual) saem mais moles; foco atrás da cabeça às vezes.
+                    eyeFocus: index % 5 == 0 ? Double.random(in: 0.38...0.5, using: &generator) : (index % 14 == 9 ? 0.33 : Double.random(in: 0.66...0.8, using: &generator)),
+                    faceFocus: Double.random(in: 0.6...0.78, using: &generator),
+                    leftEyeBounds: NormalizedRect(x: 0.43, y: 0.3, width: 0.03, height: 0.02),
+                    rightEyeBounds: NormalizedRect(x: 0.48, y: 0.3, width: 0.03, height: 0.02)
                 ))
             }
             let strange = index % 10 == 7
@@ -157,11 +177,11 @@ enum DemoData {
                 id: fileName,
                 captureDate: date.addingTimeInterval(Double(scene) * 45 + Double(index % 4) * 0.4),
                 cameraModel: index % 5 == 0 ? "Canon EOS 6D" : "Canon EOS 5D Mark III",
-                lensModel: "EF24-70mm f/2.8L II USM",
+                lensModel: index % 5 == 0 ? "EF50mm f/1.4 USM" : ["EF35mm f/1.4L USM", "EF70-200mm f/2.8L IS II USM", "EF135mm f/2L USM", "EF24-70mm f/2.8L II USM"][index % 4],
                 iso: Double([1600, 2500, 3200, 6400][index % 4]),
                 shutterSeconds: 1.0 / 200,
-                aperture: 2.8,
-                focalLength: Double([35, 50, 70, 24][index % 4]),
+                aperture: index % 5 == 0 ? 1.4 : [1.4, 2.8, 2.0, 2.8][index % 4],
+                focalLength: index % 5 == 0 ? 50 : [35, 135, 135, 50][index % 4],
                 asShotTemperature: Double.random(in: 3600...5600, using: &generator),
                 asShotTint: 4,
                 sharpness: sharp,
@@ -173,7 +193,8 @@ enum DemoData {
                 color: color,
                 sceneLabels: labels,
                 peopleCount: backstage ? 1 : 1 + index % 5,
-                handsRaised: index % 8 == 2 ? 3 : 0
+                handsRaised: index % 8 == 2 ? 3 : 0,
+                tone: ToneStats(p5: 0.02, p50: bright * 0.6, p95: min(0.98, bright + 0.5), localContrast: 0.05, haze: index % 6 == 1 ? 0.42 : 0.12, brightLights: index % 4 == 1 ? 0.05 : 0.01, coloredLights: strange ? 0.2 : 0.02)
             )
             analyses.append(analysis)
             photos.append(SessionPhoto(id: fileName, analysis: analysis))
@@ -325,12 +346,19 @@ extension DemoData {
             let luma = Double.random(in: 0.15...0.5, using: &generator)
             let asShot = Double.random(in: 3600...5400, using: &generator)
             let iso = [800.0, 1600, 3200, 6400][index % 4]
+            // Estilo por equipamento: textura na 6D, contraste nas teles, menos claridade na 35 mm.
+            let camera = (index / 3) % 3 == 0 ? "Canon EOS 6D" : "Canon EOS 5D Mark III"
+            let lens = ["EF35mm f/1.4L USM", "EF70-200mm f/2.8L IS II USM", "EF135mm f/2L USM", "EF50mm f/1.4 USM"][(index / 2) % 4]
+            let noise = Double.random(in: -2...2, using: &generator)
             var settings = preset.settings
             settings.setNumber("Exposure2012", (preset.settings.double("Exposure2012") ?? 0) + 0.7 - 1.6 * luma + Double.random(in: -0.08...0.08, using: &generator))
             settings["WhiteBalance"] = "Custom"
             settings.setNumber("Temperature", Stats.kelvin(fromMired: Stats.mired(asShot) + 25))
             settings.setNumber("Tint", 8)
-            examples.append(ExampleRecord(
+            settings.setNumber("Texture", (camera.hasSuffix("6D") ? 14 : 2) + noise)
+            settings.setNumber("Contrast2012", (preset.settings.double("Contrast2012") ?? 0) + (lens.hasPrefix("EF70") || lens.hasPrefix("EF135") ? 9 : 0) + noise)
+            settings.setNumber("Clarity2012", (lens.hasPrefix("EF35") ? 2 : 10) + noise)
+            var example = ExampleRecord(
                 id: "demo-\(index)",
                 fileName: String(format: "IMG_%04ld.CR2", 1000 + index),
                 featurePrint: print,
@@ -338,17 +366,22 @@ extension DemoData {
                 meanLuma: luma,
                 asShotTemperature: asShot,
                 asShotTint: 3,
-                cameraModel: "Canon EOS 5D Mark III",
+                cameraModel: camera,
                 presetID: preset.id,
                 settings: settings,
                 source: sources[index % sources.count],
                 usedDenoise: iso >= 3200
-            ))
+            )
+            example.lensModel = lens
+            example.aperture = lens.hasPrefix("EF35") || lens.hasPrefix("EF50") ? 1.4 : 2.8
+            example.focalLength = lens.hasPrefix("EF35") ? 35 : (lens.hasPrefix("EF50") ? 50 : 135)
+            examples.append(example)
         }
         try? model.profileStore.saveExamples(examples, for: profile.id)
         if let outcome = LearningTrainer.run(examples: examples, presets: presets, settings: profile.editing) {
             try? model.profileStore.saveModel(outcome.model, for: profile.id)
             try? model.profileStore.saveReport(outcome.report, for: profile.id)
+            try? model.profileStore.saveCorrector(outcome.corrector, for: profile.id)
         }
     }
 }

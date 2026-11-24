@@ -67,6 +67,18 @@ public struct LearningReport: Codable, Equatable, Sendable {
     public var deepExampleCount: Int?
     /// Fotos de exemplo em P&B.
     public var monochromeExampleCount: Int?
+    /// Correções aprendidas sobre as fotos parecidas (erro antes e depois, por ajuste).
+    public var corrections: [CorrectionResult]?
+    /// O que o app aprendeu sobre cada câmera e lente.
+    public var equipment: [EquipmentInsight]?
+
+    public struct CorrectionResult: Codable, Equatable, Sendable {
+        public var key: String
+        public var kind: ResidualCorrector.Kind
+        public var errorBefore: Double
+        public var errorAfter: Double
+        public var improvement: Double { errorBefore > 0 ? 1 - errorAfter / errorBefore : 0 }
+    }
 
     public func metrics(for method: PredictionMethod) -> LearningMetrics? {
         results.first(where: { $0.method == method })?.metrics
@@ -79,6 +91,8 @@ public struct LearningOutcome: Sendable {
     public var report: LearningReport
     public var model: TrainedModel?
     public var weights: NeighborWeights
+    /// Correção por câmera, lente e luz sobre as fotos parecidas.
+    public var corrector: ResidualCorrector?
 }
 
 /// Calibra a comparação, treina o modelo e mede a precisão de cada método
@@ -87,7 +101,7 @@ public struct LearningOutcome: Sendable {
 public enum LearningTrainer {
     public static let minimumExamples = 20
 
-    static let reportedParameters = ["Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012", "Clarity2012", "Texture", "Dehaze", "Vibrance", "Saturation"]
+    static let reportedParameters = ["Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012", "Clarity2012", "Texture", "Dehaze", "Vibrance", "Saturation", "Sharpness"]
 
     public static func run(
         examples allExamples: [ExampleRecord],
@@ -128,20 +142,26 @@ public enum LearningTrainer {
         // Cenas calculadas uma vez (a calibração compara todas as fotos muitas vezes).
         let scenes = photos.map { $0.sceneLabels != nil ? SceneClassifier.assess($0) : nil }
 
-        // Previsão por semelhança com distâncias pré-calculadas.
-        func evaluateNeighbors(_ weights: NeighborWeights) -> Evaluation {
+        // Previsão por semelhança com distâncias pré-calculadas (sem olhar a resposta).
+        func neighborPlans(_ weights: NeighborWeights) -> [EditPlan?] {
             var plannerSettings = evaluationSettings
             plannerSettings.neighborWeights = weights
             plannerSettings.method = .neighbors
             let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings)
-            var evaluation = Evaluation(countMonochrome: hasBothColorKinds)
-            for i in 0..<n {
+            return (0..<n).map { i in
                 let nearby = neighbors(i, sample: sample, photos: photos, scenes: scenes, distances: distances, foldOf: foldOf, planner: planner)
-                if let plan = planner.planFromExamples(photos[i], method: .neighbors, neighbors: nearby) {
-                    evaluation.add(plan: plan, actual: sample[i])
-                }
+                return planner.planFromExamples(photos[i], method: .neighbors, neighbors: nearby)
+            }
+        }
+        func evaluate(_ plans: [EditPlan?]) -> Evaluation {
+            var evaluation = Evaluation(countMonochrome: hasBothColorKinds)
+            for (i, plan) in plans.enumerated() {
+                if let plan { evaluation.add(plan: plan, actual: sample[i]) }
             }
             return evaluation
+        }
+        func evaluateNeighbors(_ weights: NeighborWeights) -> Evaluation {
+            evaluate(neighborPlans(weights))
         }
 
         // 1. Calibração dos pesos da semelhança (descida coordenada).
@@ -180,6 +200,30 @@ public enum LearningTrainer {
                             bestNeighbors = result
                         }
                     }
+                }
+            }
+        }
+
+        // 1b. Correção por câmera, lente e luz, treinada nas diferenças entre a
+        // previsão das fotos parecidas e o que você fez.
+        var corrector: ResidualCorrector?
+        var equipment: [EquipmentInsight] = []
+        if n >= CorrectorTrainer.minimumExamples {
+            progress("Aprendendo câmeras e lentes", 0.6)
+            var plans = neighborPlans(weights)
+            let training = CorrectorTrainer.train(examples: sample, predictions: plans.map { $0?.settings }, folds: foldOf, foldCount: folds.count, now: now)
+            if let trained = training.corrector {
+                for i in plans.indices {
+                    guard var plan = plans[i] else { continue }
+                    EditPlanner.apply(training.crossValidated[i], to: &plan, photo: photos[i])
+                    plans[i] = plan
+                }
+                let corrected = evaluate(plans)
+                // Só fica com a correção se o resultado geral melhorar.
+                if corrected.metrics.score < bestNeighbors.metrics.score {
+                    bestNeighbors = corrected
+                    corrector = trained
+                    equipment = training.insights
                 }
             }
         }
@@ -252,10 +296,12 @@ public enum LearningTrainer {
             weights: weights,
             modelTrained: finalModel != nil,
             deepExampleCount: usable.filter(\.hasDeepAnalysis).count,
-            monochromeExampleCount: usable.filter(\.isMonochrome).count
+            monochromeExampleCount: usable.filter(\.isMonochrome).count,
+            corrections: corrector?.heads.map { LearningReport.CorrectionResult(key: $0.key, kind: $0.kind, errorBefore: $0.errorBefore, errorAfter: $0.errorAfter) },
+            equipment: equipment.isEmpty ? nil : equipment
         )
         progress("Pronto", 1)
-        return LearningOutcome(report: report, model: finalModel, weights: weights)
+        return LearningOutcome(report: report, model: finalModel, weights: weights, corrector: corrector)
     }
 
     // MARK: - Partes da validação cruzada
@@ -382,6 +428,8 @@ public enum LearningTrainer {
             if let error = result.temperatureError { score += error / 250 * 0.6 }
             if let error = result.tintError { score += error / 8 * 0.2 }
             if let accuracy = result.monochromeAccuracy { score += (1 - accuracy) * 0.6 }
+            // Os outros ajustes também contam (textura, contraste, realces...): 10 pontos de erro ≈ 0,06.
+            for (_, error) in result.parameterErrors { score += error / 10 * 0.06 }
             result.score = score
             return result
         }

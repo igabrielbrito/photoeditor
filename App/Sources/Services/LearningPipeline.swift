@@ -20,6 +20,8 @@ struct LearningPipeline: Sendable {
         var skippedRejected: Int
         var failed: Int
         var withDenoise: Int
+        /// Caminho de cada exemplo dentro da pasta (id do exemplo → caminho relativo).
+        var relativePaths: [String: String] = [:]
     }
 
     private struct Candidate {
@@ -92,6 +94,7 @@ struct LearningPipeline: Sendable {
             if candidate.usedDenoise { result.withDenoise += 1 }
             var named = analysis
             named.id = candidate.file.fileName
+            result.relativePaths[candidate.file.fingerprint] = candidate.relative
             result.examples.append(ExampleRecord(
                 id: candidate.file.fingerprint,
                 analysis: named,

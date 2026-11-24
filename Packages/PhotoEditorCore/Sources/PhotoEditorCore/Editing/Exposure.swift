@@ -24,6 +24,10 @@ public enum PlanNote: String, Codable, CaseIterable, Sendable {
     case lowConfidence
     /// O histórico diz que você não usa P&B em fotos assim: a regra virou sugestão.
     case historyOverrodeRule
+    /// Ajuste aprendido para a câmera, a lente e a luz desta foto.
+    case learnedCorrection
+    /// Temperatura alinhada com as outras fotos da cena.
+    case consistentWhiteBalance
 }
 
 /// Mede a luz que importa numa foto.

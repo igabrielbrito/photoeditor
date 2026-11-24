@@ -30,6 +30,20 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
     public var faces: [FaceInfo]?
     public var peopleCount: Int?
     public var handsRaised: Int?
+    /// Lente e configurações (o ajuste muda de lente para lente).
+    public var lensModel: String?
+    public var aperture: Double?
+    public var focalLength: Double?
+    public var shutterSeconds: Double?
+    /// Contraste, névoa e luzes fortes da foto original.
+    public var tone: ToneStats?
+    /// Nitidez geral e áreas estouradas/pretas da foto original.
+    public var sharpness: Double?
+    public var highlightClip: Double?
+    public var shadowClip: Double?
+    /// O que o app tinha gravado nesta foto antes de você corrigir no Lightroom.
+    public var appSettings: DevelopSettings?
+    public var appPresetID: String?
 
     public init(id: String, fileName: String, featurePrint: [Float], iso: Double?, meanLuma: Double, asShotTemperature: Double?, asShotTint: Double?, cameraModel: String?, presetID: String?, settings: DevelopSettings, addedAt: Date = Date(), source: String? = nil, usedDenoise: Bool? = nil, subject: SubjectStats? = nil, color: ColorStats? = nil, sceneLabels: [SceneLabel]? = nil, faces: [FaceInfo]? = nil, peopleCount: Int? = nil, handsRaised: Int? = nil) {
         self.id = id
@@ -76,6 +90,14 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
             peopleCount: analysis.peopleCount,
             handsRaised: analysis.handsRaised
         )
+        lensModel = analysis.lensModel
+        aperture = analysis.aperture
+        focalLength = analysis.focalLength
+        shutterSeconds = analysis.shutterSeconds
+        tone = analysis.tone
+        sharpness = analysis.sharpness
+        highlightClip = analysis.exposure.highlightClip
+        shadowClip = analysis.exposure.shadowClip
     }
 
     /// Você deixou esta foto em preto e branco.
@@ -89,18 +111,23 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         PhotoAnalysis(
             id: fileName,
             cameraModel: cameraModel,
+            lensModel: lensModel,
             iso: iso,
+            shutterSeconds: shutterSeconds,
+            aperture: aperture,
+            focalLength: focalLength,
             asShotTemperature: asShotTemperature,
             asShotTint: asShotTint,
-            sharpness: 0,
-            exposure: ExposureStats(meanLuma: meanLuma, highlightClip: 0, shadowClip: 0),
+            sharpness: sharpness ?? 0,
+            exposure: ExposureStats(meanLuma: meanLuma, highlightClip: highlightClip ?? 0, shadowClip: shadowClip ?? 0),
             faces: faces ?? [],
             featurePrint: featurePrint,
             subject: subject,
             color: color,
             sceneLabels: sceneLabels,
             peopleCount: peopleCount,
-            handsRaised: handsRaised
+            handsRaised: handsRaised,
+            tone: tone
         )
     }
 }

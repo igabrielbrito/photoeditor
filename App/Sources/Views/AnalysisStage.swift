@@ -72,6 +72,7 @@ struct AnalysisStage: View {
         case .scanning: return "magnifyingglass"
         case .copying: return "sdcard"
         case .analyzing: return "sparkle.magnifyingglass"
+        case .refining: return "scope"
         case .deciding: return "square.stack.3d.up"
         case .writing: return "square.and.pencil"
         case .done: return "checkmark.circle.fill"
@@ -98,6 +99,7 @@ struct AnalysisStage: View {
         case .copying: return "de \(Format.photos(progress.total)) copiadas"
         case .analyzing: return "de \(Format.photos(progress.total)) analisadas"
         case .writing: return "de \(Format.photos(progress.total)) com ajustes gravados"
+        case .refining: return "de \(Format.photos(progress.total)) de rajadas conferidas"
         case .deciding: return "fotos analisadas"
         default: return "fotos"
         }

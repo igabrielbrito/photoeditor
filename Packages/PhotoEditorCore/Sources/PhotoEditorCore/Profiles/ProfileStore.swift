@@ -172,6 +172,24 @@ public final class ProfileStore {
         try encoder.encode(model).write(to: url, options: .atomic)
     }
 
+    public func loadCorrector(for id: UUID) -> ResidualCorrector? {
+        let url = folder(for: id).appendingPathComponent("corrector.json")
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? Self.makeDecoder().decode(ResidualCorrector.self, from: data)
+    }
+
+    public func saveCorrector(_ corrector: ResidualCorrector?, for id: UUID) throws {
+        let url = folder(for: id).appendingPathComponent("corrector.json")
+        guard let corrector else {
+            try? fileManager.removeItem(at: url)
+            return
+        }
+        try fileManager.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(corrector).write(to: url, options: .atomic)
+    }
+
     public func loadReport(for id: UUID) -> LearningReport? {
         let url = folder(for: id).appendingPathComponent("report.json")
         guard let data = try? Data(contentsOf: url) else { return nil }

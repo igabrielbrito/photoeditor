@@ -93,6 +93,10 @@ public struct ImportSession: Identifiable, Equatable, Codable, Sendable {
     public var exportFolderPath: String?
     /// Quanto tempo cada etapa levou (somando todas as partes importadas).
     public var timings: ImportTimings?
+    /// Seleção ajustada só para este evento (nil = a do perfil).
+    public var cullingOverride: CullingSettings?
+    /// Quando o app aprendeu pela última vez com as suas correções no Lightroom.
+    public var learnedAt: Date?
 
     public init(id: UUID = UUID(), eventName: String, folderPath: String, profileID: UUID, createdAt: Date = Date(), eventDate: Date, status: Status = .copying, photos: [SessionPhoto] = [], exportFolderPath: String? = nil, timings: ImportTimings? = nil) {
         self.id = id

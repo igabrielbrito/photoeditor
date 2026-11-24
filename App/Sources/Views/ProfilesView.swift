@@ -2,72 +2,150 @@ import AppKit
 import PhotoEditorCore
 import SwiftUI
 
-/// Perfis: escolhidos na barra de ferramentas, editados num formulário no
-/// estilo dos Ajustes do Sistema.
+/// Perfis: uma galeria de cartões (como o Início), cada um com a foto de
+/// capa do último evento; o perfil abre num formulário no estilo dos Ajustes
+/// do Sistema.
 struct ProfilesView: View {
     @Environment(AppModel.self) private var model
-    @State private var selectedID: UUID?
-    @State private var confirmDelete = false
-
-    private var selected: Profile? { selectedID.flatMap { model.profile($0) } }
+    @State private var path: [UUID] = []
 
     var body: some View {
-        Group {
-            if let selectedID, model.profile(selectedID) != nil {
-                ProfileEditor(profileID: selectedID)
-                    .id(selectedID)
-            } else {
-                ContentUnavailableView("Escolha um perfil", systemImage: "slider.horizontal.3")
+        NavigationStack(path: $path) {
+            ProfileGallery { id in path = [id] }
+                .navigationDestination(for: UUID.self) { id in
+                    if model.profile(id) != nil {
+                        ProfileEditor(profileID: id)
+                            .id(id)
+                    } else {
+                        ContentUnavailableView("Perfil apagado", systemImage: "slider.horizontal.3")
+                    }
+                }
+        }
+        .onAppear {
+            // Modo demonstração: abre direto o perfil para as capturas das seções.
+            if model.demoScrollTarget != nil, path.isEmpty, let first = model.profiles.first?.id {
+                path = [first]
             }
+        }
+    }
+}
+
+/// Todos os perfis, em cartões com foto de capa.
+struct ProfileGallery: View {
+    @Environment(AppModel.self) private var model
+    var open: (UUID) -> Void
+    @State private var pendingDelete: Profile?
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 320), spacing: 22, alignment: .top)], alignment: .leading, spacing: 26) {
+                ForEach(model.profiles) { profile in
+                    ProfileCard(profile: profile, cover: model.profileCover(profile.id), detail: detail(for: profile)) {
+                        open(profile.id)
+                    }
+                    .contextMenu {
+                        Button("Abrir", systemImage: "slider.horizontal.3") { open(profile.id) }
+                        Button("Duplicar", systemImage: "plus.square.on.square") { open(model.addProfile(copying: profile).id) }
+                        Divider()
+                        Button("Apagar…", systemImage: "trash", role: .destructive) { pendingDelete = profile }
+                            .disabled(model.profiles.count <= 1)
+                    }
+                }
+            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 24)
+            .frame(maxWidth: 1180, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle("Perfis")
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Perfil", selection: $selectedID) {
-                    ForEach(model.profiles) { profile in
-                        Text(profile.name).tag(Optional(profile.id))
-                    }
-                }
-                .pickerStyle(.menu)
-                .fixedSize()
-                .help("Perfil em edição")
-            }
-            ToolbarItem {
-                Menu {
-                    Button("Novo Perfil", systemImage: "plus") { selectedID = model.addProfile().id }
-                    if let selected {
-                        Button("Duplicar \"\(selected.name)\"", systemImage: "plus.square.on.square") {
-                            selectedID = model.addProfile(copying: selected).id
-                        }
-                        Divider()
-                        Button("Apagar \"\(selected.name)\"…", systemImage: "trash", role: .destructive) { confirmDelete = true }
-                            .disabled(model.profiles.count <= 1)
-                    }
-                } label: {
-                    Label("Ações do perfil", systemImage: "ellipsis")
-                }
-                .menuIndicator(.hidden)
+            ToolbarItem(placement: .primaryAction) {
+                Button("Novo Perfil", systemImage: "plus") { open(model.addProfile().id) }
+                    .help("Criar um perfil para outro tipo de trabalho")
             }
         }
-        .confirmationDialog("Apagar o perfil \"\(selected?.name ?? "")\"?", isPresented: $confirmDelete) {
+        .confirmationDialog("Apagar o perfil \"\(pendingDelete?.name ?? "")\"?", isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
             Button("Apagar", role: .destructive) {
-                guard let id = selectedID else { return }
-                model.deleteProfile(id)
-                selectedID = model.profiles.first?.id
+                if let pendingDelete { model.deleteProfile(pendingDelete.id) }
+                pendingDelete = nil
             }
         } message: {
             Text("Os presets e exemplos deste perfil serão apagados do PhotoEditor. Suas fotos não são afetadas.")
         }
-        .onAppear {
-            if selectedID == nil { selectedID = model.currentProfile?.id }
+    }
+
+    private func detail(for profile: Profile) -> String {
+        var parts: [String] = []
+        let presets = model.presets[profile.id]?.count ?? 0
+        let examples = model.exampleCounts[profile.id] ?? 0
+        parts.append(presets == 1 ? "1 preset" : "\(presets) presets")
+        parts.append(examples == 1 ? "1 exemplo" : "\(examples) exemplos")
+        let events = model.sessions.filter { $0.profileID == profile.id }.count
+        if events > 0 { parts.append(events == 1 ? "1 evento" : "\(events) eventos") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Cartão de um perfil, no estilo dos álbuns do app Fotos.
+private struct ProfileCard: View {
+    let profile: Profile
+    let cover: URL?
+    let detail: String
+    var action: () -> Void
+    @Environment(\.appearsActive) private var appearsActive
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 9) {
+                Color.clear
+                    .aspectRatio(3 / 2, contentMode: .fit)
+                    .overlay {
+                        if let cover {
+                            ThumbnailImage(url: cover, contentMode: .fill)
+                        } else {
+                            ZStack {
+                                Rectangle().fill(.fill.tertiary)
+                                Image(systemName: profile.symbol)
+                                    .font(.system(size: 44))
+                                    .foregroundStyle(appearsActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                            }
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(alignment: .bottomLeading) {
+                        if cover != nil {
+                            Image(systemName: profile.symbol)
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                                .frame(width: 34, height: 34)
+                                .background(.black.opacity(0.35), in: Circle())
+                                .padding(10)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(profile.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(profile.name), \(detail)")
     }
 }
 
 struct ProfileEditor: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     let profileID: UUID
     @State private var confirmClearExamples = false
+    @State private var confirmDelete = false
 
     private var profile: Binding<Profile> {
         Binding(
@@ -104,6 +182,31 @@ struct ProfileEditor: View {
         }
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
+        .navigationTitle(profile.wrappedValue.name)
+        .toolbar {
+            ToolbarItem {
+                Menu {
+                    Button("Duplicar Perfil", systemImage: "plus.square.on.square") {
+                        _ = model.addProfile(copying: profile.wrappedValue)
+                        dismiss()
+                    }
+                    Divider()
+                    Button("Apagar Perfil…", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                        .disabled(model.profiles.count <= 1)
+                } label: {
+                    Label("Ações do perfil", systemImage: "ellipsis")
+                }
+                .menuIndicator(.hidden)
+            }
+        }
+        .confirmationDialog("Apagar o perfil \"\(profile.wrappedValue.name)\"?", isPresented: $confirmDelete) {
+            Button("Apagar", role: .destructive) {
+                dismiss()
+                model.deleteProfile(profileID)
+            }
+        } message: {
+            Text("Os presets e exemplos deste perfil serão apagados do PhotoEditor. Suas fotos não são afetadas.")
+        }
         .confirmationDialog("Esquecer os \(exampleCount) exemplos deste perfil?", isPresented: $confirmClearExamples) {
             Button("Esquecer Exemplos", role: .destructive) { model.clearExamples(of: profileID) }
         } message: {
@@ -238,7 +341,7 @@ struct ProfileEditor: View {
         } header: {
             Text("Aprendizado")
         } footer: {
-            Text("Depois de editar um evento no Lightroom, use \"Aprender com Minhas Edições\" na tela do evento: o perfil fica melhor a cada evento.")
+            Text("Depois de editar um evento no Lightroom, use \"Aprender com as Correções\" na tela do evento: o app aprende com o que você mudou e fica melhor a cada evento.")
         }
     }
 
@@ -279,6 +382,33 @@ struct ProfileEditor: View {
                 }
                 if let monochrome = best.monochromeAccuracy {
                     LabeledContent("P&B certo", value: Format.percent(monochrome))
+                }
+                if let equipment = report.equipment, !equipment.isEmpty {
+                    DisclosureGroup("Câmeras e lentes (\(equipment.count))") {
+                        ForEach(equipment, id: \.name) { insight in
+                            LabeledContent {
+                                Text(insight.summary)
+                                    .multilineTextAlignment(.trailing)
+                            } label: {
+                                Label {
+                                    Text(insight.name)
+                                    Text("\(Format.photos(insight.count)) de exemplo")
+                                } icon: {
+                                    Image(systemName: insight.kind == .camera ? "camera" : "camera.aperture")
+                                }
+                            }
+                        }
+                    }
+                }
+                if let corrections = report.corrections, !corrections.isEmpty {
+                    DisclosureGroup("Ajustes corrigidos pela câmera, lente e luz") {
+                        ForEach(corrections, id: \.key) { correction in
+                            LabeledContent(AdjustmentName.label(correction.key)) {
+                                Text("erro \(Format.percent(correction.improvement)) menor · \(correction.kind == .trees ? "árvores" : "linear")")
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                 }
                 if !report.perPreset.isEmpty {
                     DisclosureGroup("Por preset") {
@@ -338,6 +468,25 @@ struct ProfileEditor: View {
                 ForEach(Rigor.allCases, id: \.self) { Text($0.label).tag($0) }
             }
             .pickerStyle(.segmented)
+            Picker(selection: profile.culling.focusLevel) {
+                ForEach(FocusLevel.allCases, id: \.self) { Text($0.label).tag($0) }
+            } label: {
+                Label {
+                    Text("Foco")
+                    Text(profile.wrappedValue.culling.focusLevel.explanation)
+                } icon: {
+                    Image(systemName: "scope")
+                }
+            }
+            if profile.wrappedValue.culling.focusLevel != .off {
+                Picker("Onde precisa estar o foco", selection: profile.culling.focusTarget) {
+                    ForEach(FocusTarget.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                Toggle(isOn: profile.culling.focusPerCamera) {
+                    Text("Comparar cada câmera separadamente")
+                    Text("Fotos de voluntários com outra câmera e foco manual não são julgadas pelas suas.")
+                }
+            }
             rulePicker("Desfocadas ou tremidas", symbol: "camera.metering.unknown", selection: profile.culling.blur)
             rulePicker("Estouradas ou muito escuras", symbol: "sun.max", selection: profile.culling.badExposure)
             rulePicker("Repetidas em sequência", symbol: "square.on.square", selection: profile.culling.duplicates)
@@ -348,7 +497,7 @@ struct ProfileEditor: View {
             }
             rulePicker("Olhos fechados", symbol: "eye.slash", selection: profile.culling.eyesClosed)
             rulePicker("Caretas", symbol: "face.dashed", selection: profile.culling.expression)
-            rulePicker("Foco no fundo", symbol: "scope", selection: profile.culling.missedFocus)
+            rulePicker("Foco fora do olho ou do rosto", symbol: "eye.trianglebadge.exclamationmark", selection: profile.culling.missedFocus)
             rulePicker("Rosto cortado na borda", symbol: "crop", selection: profile.culling.croppedFace)
         } header: {
             Text("Pré-seleção")
@@ -448,8 +597,8 @@ struct ProfileEditor: View {
                 Text("Quando as fotos parecidas e o modelo treinado discordam, a foto ganha \"PhotoEditor: revisar edição\" e a outra versão fica como sugestão.")
             }
             Toggle(isOn: profile.editing.consistentScenes) {
-                Text("Mesmo preset na mesma cena")
-                Text("Fotos seguidas da mesma cena ficam com o preset da maioria.")
+                Text("Mesmo preset e temperatura na mesma cena")
+                Text("Fotos seguidas da mesma cena ficam com o preset da maioria e com a temperatura alinhada.")
             }
             Picker(selection: profile.editing.alternativeOutput) {
                 ForEach(AlternativeOutput.allCases, id: \.self) { Text($0.label).tag($0) }

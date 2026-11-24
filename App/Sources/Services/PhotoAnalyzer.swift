@@ -31,6 +31,11 @@ struct PhotoAnalyzer: Sendable {
     static let graySize = 1024
     static let colorSize = 384
     static let thumbnailSize = 480
+    /// Imagem de detalhe para medir o foco nos olhos e no rosto (perto do
+    /// tamanho em que a foto é vista). Só é decodificada quando há rostos.
+    static let detailSize = 3072
+    /// Resolução máxima (prévia completa embutida no RAW), para as rajadas.
+    static let fullSize = 8192
 
     func analyze(_ url: URL, id: String) async throws -> PhotoAnalysis {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
@@ -73,6 +78,13 @@ struct PhotoAnalyzer: Sendable {
             for (index, observation) in observations.enumerated() {
                 faces.append(Self.face(observation, quality: qualities[index], gray: gray))
             }
+            // Foco nos olhos e no rosto, numa imagem de detalhe.
+            if faces.contains(where: { $0.bounds.width >= Self.minimumFocusFaceWidth }),
+               let detail = Self.preview(from: source, maxSize: Self.detailSize) {
+                for index in faces.indices where faces[index].bounds.width >= Self.minimumFocusFaceWidth {
+                    Self.measureFocus(&faces[index], in: detail)
+                }
+            }
             if let observation = printRequest.results?.first {
                 featurePrint = Self.floats(from: observation)
             }
@@ -94,9 +106,11 @@ struct PhotoAnalyzer: Sendable {
             ))
         }
         var color: ColorStats?
-        if let rgb = Self.rgbImage(from: preview, maxSize: Self.colorSize) {
+        let rgb = Self.rgbImage(from: preview, maxSize: Self.colorSize)
+        if let rgb {
             color = ColorAnalyzer.analyze(rgb, faces: FaceInfo.prominent(faces).map(\.bounds))
         }
+        let tone = gray.map { ToneAnalyzer.analyze(gray: $0, color: rgb) }
 
         var aesthetic: Double?
         var utility: Bool?
@@ -138,8 +152,61 @@ struct PhotoAnalyzer: Sendable {
             color: color,
             sceneLabels: scene.labels,
             peopleCount: scene.people,
-            handsRaised: scene.handsRaised
+            handsRaised: scene.handsRaised,
+            tone: tone
         )
+    }
+
+    // MARK: - Foco
+
+    /// Rostos menores que isso (fração da largura) não têm o foco medido.
+    static let minimumFocusFaceWidth = 0.035
+
+    /// Mede o foco do olho mais nítido e do miolo do rosto numa imagem.
+    static func measureFocus(_ face: inout FaceInfo, in image: CGImage) {
+        let eyes = [face.leftEyeBounds, face.rightEyeBounds].compactMap { $0 }
+        face.eyeFocus = eyes.compactMap { focus(in: $0, of: image) }.max()
+        face.faceFocus = focus(in: face.bounds.clamped().inset(0.18), of: image)
+    }
+
+    /// Segunda passada: foco nos olhos em resolução máxima (usada para
+    /// escolher a melhor foto de cada rajada).
+    func refineFocus(_ url: URL, analysis: PhotoAnalysis) -> PhotoAnalysis? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let full = Self.preview(from: source, maxSize: Self.fullSize) else { return nil }
+        var updated = analysis
+        for index in updated.faces.indices where updated.faces[index].bounds.width >= Self.minimumFocusFaceWidth {
+            let face = updated.faces[index]
+            let eyes = [face.leftEyeBounds, face.rightEyeBounds].compactMap { $0 }
+            updated.faces[index].eyeFocusFull = eyes.compactMap { Self.focus(in: $0, of: full) }.max()
+                ?? Self.focus(in: face.bounds.clamped().inset(0.18), of: full)
+        }
+        return updated
+    }
+
+    /// Foco (0–1) numa região da imagem, na resolução da própria imagem.
+    static func focus(in rect: PhotoEditorCore.NormalizedRect, of image: CGImage) -> Double? {
+        let r = rect.clamped()
+        let width = Double(image.width), height = Double(image.height)
+        let pixels = CGRect(x: r.x * width, y: r.y * height, width: r.width * width, height: r.height * height).integral
+        guard pixels.width >= 12, pixels.height >= 12, let crop = image.cropping(to: pixels),
+              let gray = grayImage(from: crop, maxSize: 4096) else { return nil }
+        return gray.focus()
+    }
+
+    /// Retângulo do olho na foto (origem no canto superior esquerdo), um pouco
+    /// maior que o contorno para pegar pálpebras e cílios.
+    static func eyeRect(_ region: VNFaceLandmarkRegion2D?, faceBox: CGRect) -> PhotoEditorCore.NormalizedRect? {
+        guard let points = points(region), !points.isEmpty else { return nil }
+        let boxX = Double(faceBox.minX), boxY = Double(faceBox.minY)
+        let boxWidth = Double(faceBox.width), boxHeight = Double(faceBox.height)
+        let xs = points.map { boxX + $0.x * boxWidth }
+        let ys = points.map { boxY + $0.y * boxHeight }
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else { return nil }
+        let width = max(maxX - minX, 0.002) * 1.8
+        let height = max((maxY - minY) * 2.6, width * 0.6)
+        let centerX = (minX + maxX) / 2, centerY = 1 - (minY + maxY) / 2
+        return PhotoEditorCore.NormalizedRect(x: centerX - width / 2, y: centerY - height / 2, width: width, height: height).clamped()
     }
 
     // MARK: - Rostos
@@ -167,7 +234,9 @@ struct PhotoAnalyzer: Sendable {
             yaw: degrees(observation.yaw),
             pitch: degrees(observation.pitch),
             roll: degrees(observation.roll),
-            luma: gray?.regionLuma(in: rect.clamped().inset(0.25))?.mean
+            luma: gray?.regionLuma(in: rect.clamped().inset(0.25))?.mean,
+            leftEyeBounds: eyeRect(landmarks?.leftEye, faceBox: box),
+            rightEyeBounds: eyeRect(landmarks?.rightEye, faceBox: box)
         )
     }
 

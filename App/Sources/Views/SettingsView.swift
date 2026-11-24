@@ -44,6 +44,20 @@ struct SettingsView: View {
                         .foregroundStyle(.orange)
                 }
             }
+            Section {
+                Toggle(isOn: $preferences.checkForUpdates) {
+                    Text("Procurar atualizações automaticamente")
+                    Text("Uma vez por dia, quando houver internet. É o único acesso do app à internet, e só baixa o próprio app.")
+                }
+                LabeledContent("Versão", value: AppInfo.versionDescription)
+                Button("Verificar Agora") {
+                    Task { await model.updater.check(userInitiated: true) }
+                }
+            } header: {
+                Text("Atualizações")
+            } footer: {
+                Text("A versão nova é instalada no lugar da atual e o app abre de novo. Perfis, eventos e exemplos continuam como estão.")
+            }
             Section("Lightroom") {
                 LabeledContent("Aplicativo") {
                     if Lightroom.isInstalled {
