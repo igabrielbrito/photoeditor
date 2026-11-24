@@ -87,6 +87,13 @@ final class AnalysisSimulator {
                     protectedBlacks: index % 5 == 0
                 )), now: now)
             } else {
+                // Segunda passada nas rajadas, como na importação de verdade.
+                progress = JobProgress(phase: .refining, total: 18)
+                live.apply(.refining(total: 18), now: now)
+            }
+        case .refining:
+            progress.completed = min(progress.total, progress.completed + 1)
+            if progress.completed >= progress.total {
                 progress = JobProgress(phase: .deciding)
                 live.apply(.decided(DecisionSummary(kept: total - 21, rejected: 21, reasons: [.blurry: 7, .duplicate: 11, .badExpression: 3], sequences: 9, presetUsage: [:], denoiseSuggested: total / 4, monochrome: total / 9, suggestions: total / 11, needsReview: 4)), now: now)
             }
