@@ -13,12 +13,18 @@ Tudo roda **no próprio Mac, sem internet** (funciona no meio de um retiro).
 2. **Assistente em 3 passos:** nome do evento (sugerido pela data: "Culto
    Domingo Noite"), perfil e o que fazer, resumo. Ele lembra as últimas escolhas.
 3. **Cópia verificada** para `<pasta>/<AAAA-MM-DD> <Evento>/`. O cartão nunca é alterado.
-4. **Análise local** de cada foto: nitidez, exposição, rostos/olhos, cenas
-   repetidas em sequência e nota estética (macOS 15+).
-5. **Pré-seleção:** marca como rejeitadas as desfocadas, estouradas e repetidas
-   (cada regra pode rejeitar, só marcar ou ser ignorada).
-6. **Pré-edição:** aplica o preset do perfil e uniformiza a exposição; com fotos
-   de exemplo, escolhe preset e ajustes com base no que você fez em fotos parecidas.
+4. **Análise local** de cada foto: nitidez do rosto e do fundo, luz do assunto
+   e do fundo, rostos (olhos, sorriso, boca, posição da cabeça), pessoas e mãos
+   levantadas, o que aparece na cena (câmera, tripé, computador, mesa de som,
+   palco), cores, cenas repetidas em sequência e nota estética.
+5. **Pré-seleção:** marca como rejeitadas as desfocadas, com foco no fundo,
+   caretas, estouradas e repetidas; em sequências fica a de melhor expressão e
+   foco (cada regra pode rejeitar, só marcar ou ser ignorada).
+6. **Pré-edição:** aplica o preset do perfil e uniformiza a exposição medindo o
+   rosto e as pessoas (sem lavar os pretos num palco escuro); bastidores em P&B;
+   com fotos de exemplo, escolhe preset, P&B e ajustes com base no que você fez
+   em fotos parecidas. Quando vale testar outra versão, a foto ganha a
+   palavra-chave "PhotoEditor: testar …" e dá para trocar no app.
 7. **XMP ao lado de cada RAW** com preset, ajustes, marcação e palavras-chave.
    No Lightroom, abra a pasta na aba **Local**.
 

@@ -226,17 +226,27 @@ struct ImportPipeline: Sendable {
             runningAnalyses.append(analysis)
             let likelyBlurry = blur.add(analysis.subjectSharpness)
             let provisional = planner.plan(for: analysis, batch: BatchStats(photos: runningAnalyses))
+            let scene = SceneClassifier.assess(analysis)
+            let prominent = analysis.prominentFaces()
             await event(.analyzed(PhotoActivity(
                 id: analysis.id,
                 thumbnail: thumbnails.appendingPathComponent(analysis.id + ".jpg"),
                 faces: analysis.faces.count,
                 iso: analysis.iso,
                 likelyBlurry: likelyBlurry,
-                overexposed: analysis.exposure.highlightClip > 0.2,
+                overexposed: (analysis.subject?.highlightClip ?? analysis.exposure.highlightClip) > 0.2,
                 presetName: provisional.presetID.flatMap { presetNames[$0] },
                 reference: provisional.referenceFiles.first,
                 exposure: provisional.settings.double("Exposure2012"),
-                denoise: provisional.denoiseSuggested == true
+                denoise: provisional.denoiseSuggested == true,
+                scene: scene.primary,
+                equipment: scene.equipment.first,
+                monochrome: provisional.isMonochrome,
+                suggestion: !provisional.suggestions.isEmpty,
+                smiling: prominent.contains { ($0.smile ?? 0) >= 0.5 },
+                handsRaised: (analysis.handsRaised ?? 0) > 0,
+                subjectExposure: provisional.notes?.contains(.exposureFromSubject) ?? false,
+                protectedBlacks: provisional.notes?.contains(.protectedBlacks) ?? false
             )))
         }
         for index in session.photos.indices {
@@ -259,7 +269,7 @@ struct ImportPipeline: Sendable {
         await event(.writing)
         var state = JobProgress(phase: .writing, total: session.photos.count)
         await progress(state)
-        Self.writeSidecars(&session, profile: profile) { done in
+        Self.writeSidecars(&session, profile: profile, presetNames: presetNames) { done in
             state.completed = done
         }
         await progress(state)
@@ -331,12 +341,13 @@ struct ImportPipeline: Sendable {
         var editing = profile.editing
         editing.enabled = edit && profile.editing.enabled
         let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod)
-        let batch = BatchStats(photos: analyses)
+        // Pré-edição do evento inteiro, com a conferência de consistência por cena.
+        let plans = planner.planAll(analyses, batch: BatchStats(photos: analyses))
 
         for index in session.photos.indices {
             guard let analysis = session.photos[index].analysis else { continue }
             session.photos[index].decision = decisions[analysis.id]
-            session.photos[index].plan = planner.plan(for: analysis, batch: batch)
+            session.photos[index].setPlan(plans[analysis.id])
         }
     }
 
@@ -344,13 +355,17 @@ struct ImportPipeline: Sendable {
         var reasons: [CullReason: Int] = [:]
         var usage: [String: Int] = [:]
         var sequences = Set<Int>()
-        var denoise = 0
+        var denoise = 0, monochrome = 0, suggestions = 0, review = 0
         for photo in session.photos {
             guard let decision = photo.decision else { continue }
             for reason in decision.allReasons { reasons[reason, default: 0] += 1 }
             if let sequence = decision.sequenceID { sequences.insert(sequence) }
             if let id = photo.plan?.presetID { usage[presetNames[id] ?? "Preset", default: 0] += 1 }
             if photo.plan?.denoiseSuggested == true { denoise += 1 }
+            guard photo.verdict == .keep, let plan = photo.plan else { continue }
+            if plan.isMonochrome { monochrome += 1 }
+            if !plan.suggestions.isEmpty { suggestions += 1 }
+            if plan.needsReview == true { review += 1 }
         }
         return DecisionSummary(
             kept: session.keptCount,
@@ -358,16 +373,20 @@ struct ImportPipeline: Sendable {
             reasons: reasons,
             sequences: sequences.count,
             presetUsage: usage,
-            denoiseSuggested: denoise
+            denoiseSuggested: denoise,
+            monochrome: monochrome,
+            suggestions: suggestions,
+            needsReview: review
         )
     }
 
     /// Grava (ou regrava) os sidecars. Fotos que já foram editadas no
     /// Lightroom nunca são tocadas.
     @discardableResult
-    static func writeSidecars(_ session: inout ImportSession, profile: Profile, only ids: Set<String>? = nil, onProgress: (Int) -> Void = { _ in }) -> Int {
+    static func writeSidecars(_ session: inout ImportSession, profile: Profile, presetNames: [String: String] = [:], only ids: Set<String>? = nil, onProgress: (Int) -> Void = { _ in }) -> Int {
         var written = 0
         var done = 0
+        let duplicates = profile.editing.alternativeOutput == .duplicate && !isOnRemovableVolume(session.folderURL)
         for index in session.photos.indices {
             let photo = session.photos[index]
             if let ids, !ids.contains(photo.id) { continue }
@@ -378,14 +397,54 @@ struct ImportPipeline: Sendable {
                 decision: photo.effectiveDecision,
                 plan: photo.plan,
                 output: profile.output,
-                creatorTool: AppInfo.creatorTool
+                creatorTool: AppInfo.creatorTool,
+                presetNames: presetNames
             )
             let imageURL = session.folderURL.appendingPathComponent(photo.id)
             if case let .written(hash)? = try? SidecarWriter.write(sidecar, for: imageURL, previousHash: photo.writtenSidecarHash) {
                 session.photos[index].writtenSidecarHash = hash
                 written += 1
             }
+            if duplicates {
+                writeAlternativeCopy(&session.photos[index], folder: session.folderURL, profile: profile, presetNames: presetNames)
+            }
         }
         return written
+    }
+
+    static let alternativeKeyword = "\(SidecarComposer.keywordPrefix): versão alternativa"
+
+    /// Cria (uma vez) a cópia do RAW com a versão alternativa e grava o XMP dela.
+    /// A cópia fica na pasta do evento, nunca no cartão. No APFS a cópia é um
+    /// clone: só ocupa espaço de verdade se um dos arquivos mudar.
+    static func writeAlternativeCopy(_ photo: inout SessionPhoto, folder: URL, profile: Profile, presetNames: [String: String]) {
+        guard photo.verdict == .keep, let plan = photo.plan, let alternative = AlternativeFiles.candidate(in: plan) else { return }
+        let name = photo.alternativeFile ?? AlternativeFiles.fileName(for: photo.id, tag: AlternativeFiles.tag(for: alternative))
+        let original = folder.appendingPathComponent(photo.id)
+        let copy = folder.appendingPathComponent(name)
+        let fileManager = FileManager.default
+        if !fileManager.fileExists(atPath: copy.path) {
+            guard (try? fileManager.copyItem(at: original, to: copy)) != nil else { return }
+        }
+        photo.alternativeFile = name
+
+        var version = plan
+        version.settings = alternative.settings
+        version.presetID = alternative.presetID
+        version.alternatives = nil
+        version.needsReview = nil
+        var decision = photo.effectiveDecision
+        decision?.isHighlight = false
+        var sidecar = SidecarComposer.compose(decision: decision, plan: version, output: profile.output, creatorTool: AppInfo.creatorTool, presetNames: presetNames)
+        if profile.output.writeKeywords { sidecar.keywords.append(alternativeKeyword) }
+        if case let .written(hash)? = try? SidecarWriter.write(sidecar, for: copy, previousHash: photo.alternativeSidecarHash) {
+            photo.alternativeSidecarHash = hash
+        }
+    }
+
+    static func isOnRemovableVolume(_ url: URL) -> Bool {
+        let values = try? url.resourceValues(forKeys: [.volumeIsRemovableKey, .volumeIsEjectableKey, .volumeIsInternalKey])
+        if values?.volumeIsInternal == true { return false }
+        return values?.volumeIsRemovable == true || values?.volumeIsEjectable == true
     }
 }

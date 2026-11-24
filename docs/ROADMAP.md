@@ -38,3 +38,14 @@ Feitas na versão 0.2 (falta validar com fotos e no Mac reais):
       visível mesmo com outro app em foco; pausa só se a janela estiver escondida ou minimizada.
 - [x] Durante a importação, impedir o Mac de dormir (senão a cópia para no meio) e, na tomada, manter a tela
       acesa enquanto a animação roda (opcional), para quem está em volta ver o processo.
+
+Feitas depois da 0.2 (pedido do Gabriel: algoritmo mais completo):
+
+## Análise e edição
+- [x] Exposição pelo rosto/assunto com proteção de realces e pretos (palco com fundo escuro).
+- [x] Cena: bastidores (câmera, tripé, computador, mesa de som) em P&B; cor estranha → sugerir P&B.
+- [x] P&B aprendido com as fotos editadas; histórico vale mais que a regra.
+- [x] Versões alternativas (palavra-chave, troca no app, cópia do arquivo opcional) e conferência dupla.
+- [x] Expressão: caretas, sorriso, melhor da sequência; foco no fundo; rosto cortado.
+- [ ] Conferir com fotos reais: limites de careta, foco no fundo, bastidores e cor estranha.
+- [ ] Ajustes de botões que o Gabriel vai comentar.

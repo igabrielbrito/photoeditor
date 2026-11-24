@@ -11,6 +11,9 @@ extension CullReason {
         case .overexposed: return "Estourada"
         case .underexposed: return "Escura"
         case .duplicate: return "Repetida"
+        case .badExpression: return "Careta"
+        case .missedFocus: return "Foco no fundo"
+        case .croppedFace: return "Rosto cortado"
         }
     }
 
@@ -21,6 +24,9 @@ extension CullReason {
         case .overexposed: return "Estouradas"
         case .underexposed: return "Escuras"
         case .duplicate: return "Repetidas"
+        case .badExpression: return "Caretas"
+        case .missedFocus: return "Foco no fundo"
+        case .croppedFace: return "Rostos cortados"
         }
     }
 
@@ -31,6 +37,140 @@ extension CullReason {
         case .overexposed: return "sun.max"
         case .underexposed: return "moon"
         case .duplicate: return "square.on.square"
+        case .badExpression: return "face.dashed"
+        case .missedFocus: return "scope"
+        case .croppedFace: return "crop"
+        }
+    }
+}
+
+extension SceneAction {
+    var label: String {
+        switch self {
+        case .apply: return "Aplicar P&B"
+        case .suggest: return "Sugerir P&B"
+        case .ignore: return "Não fazer nada"
+        }
+    }
+}
+
+extension AlternativeOutput {
+    var label: String {
+        switch self {
+        case .keyword: return "Palavra-chave"
+        case .duplicate: return "Duplicar a foto"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .keyword: return "Marca \"PhotoEditor: testar…\" no Lightroom e deixa trocar a versão aqui no app."
+        case .duplicate: return "Também cria uma cópia do RAW com a outra versão (IMG_1234-PB.CR2) na pasta do evento. Ocupa espaço."
+        }
+    }
+}
+
+extension SceneCategory {
+    var label: String {
+        switch self {
+        case .backstage: return "Bastidores"
+        case .stage: return "Palco"
+        case .worship: return "Adoração"
+        case .portrait: return "Retrato"
+        case .group: return "Grupo"
+        case .detail: return "Detalhe"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .backstage: return "video"
+        case .stage: return "music.mic"
+        case .worship: return "hands.sparkles"
+        case .portrait: return "person.crop.square"
+        case .group: return "person.3"
+        case .detail: return "camera.macro"
+        }
+    }
+}
+
+extension PlanNote {
+    var label: String {
+        switch self {
+        case .exposureFromSubject: return "Exposição medida no rosto e nas pessoas"
+        case .highlightGuard: return "Correção limitada para não estourar o assunto"
+        case .darkBackground: return "Fundo escuro preservado"
+        case .protectedBlacks: return "Pretos compensados"
+        case .backstageMonochrome: return "Bastidores: preto e branco pela regra do perfil"
+        case .strangeColorMonochrome: return "Cor estranha: preto e branco pela regra do perfil"
+        case .learnedMonochrome: return "Você costuma deixar fotos assim em P&B"
+        case .sceneConsistency: return "Mesmo preset das outras fotos da cena"
+        case .methodsDisagree: return "Os dois métodos escolheram presets diferentes"
+        case .lowConfidence: return "Pouca certeza na escolha do preset"
+        case .historyOverrodeRule: return "Você deixa fotos assim coloridas: P&B só como sugestão"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .exposureFromSubject: return "person.crop.circle.badge.checkmark"
+        case .highlightGuard: return "sun.max.trianglebadge.exclamationmark"
+        case .darkBackground: return "moon.stars"
+        case .protectedBlacks: return "shadow"
+        case .backstageMonochrome, .strangeColorMonochrome, .learnedMonochrome: return "circle.lefthalf.filled"
+        case .sceneConsistency: return "rectangle.stack"
+        case .methodsDisagree, .lowConfidence: return "questionmark.circle"
+        case .historyOverrodeRule: return "clock.arrow.circlepath"
+        }
+    }
+}
+
+extension EditAlternative.Reason {
+    var label: String {
+        switch self {
+        case .backstage: return "Bastidores: testar em P&B"
+        case .strangeColor: return "Cor estranha: testar em P&B"
+        case .learnedMonochrome: return "Você deixou parecidas em P&B"
+        case .otherPreset: return "Outro preset provável"
+        case .colorVersion: return "Versão colorida"
+        case .original: return "Primeira escolha do app"
+        }
+    }
+}
+
+extension SceneClassifier {
+    /// Nomes dos equipamentos reconhecidos.
+    static func equipmentName(_ key: String) -> String {
+        switch key {
+        case "camera": return "câmera"
+        case "tripod": return "tripé"
+        case "computer": return "computador"
+        case "screen": return "tela"
+        case "soundDesk": return "mesa de som"
+        case "keyboard": return "teclado"
+        case "desk": return "mesa"
+        case "projector": return "projetor"
+        case "headphones": return "fone"
+        case "electronics": return "eletrônicos"
+        case "cables": return "cabos"
+        case "studio": return "estúdio"
+        default: return key
+        }
+    }
+}
+
+extension Format {
+    /// Nome da cor para um matiz (0–360°).
+    static func hueName(_ hue: Double) -> String {
+        switch hue {
+        case ..<15, 345...: return "vermelho"
+        case ..<40: return "laranja"
+        case ..<70: return "amarelo"
+        case ..<160: return "verde"
+        case ..<200: return "ciano"
+        case ..<255: return "azul"
+        case ..<290: return "roxo"
+        default: return "magenta"
         }
     }
 }
@@ -221,6 +361,7 @@ extension LearningReport {
             columns.append("temperatura \(metrics.temperatureError.map { "\(Int($0.rounded())) K" } ?? "—")")
             columns.append("tint \(metrics.tintError.map { Format.decimal($0, digits: 1) } ?? "—")")
             if let denoise = metrics.denoiseAccuracy { columns.append("denoise \(Format.percent(denoise))") }
+            if let monochrome = metrics.monochromeAccuracy { columns.append("P&B \(Format.percent(monochrome))") }
             return columns.joined(separator: " · ")
         }
         for result in results { lines.append(row(result.method.label, result.metrics)) }
@@ -234,7 +375,9 @@ extension LearningReport {
             lines.append("Por preset: " + perPreset.map { "\($0.name) \(Format.percent($0.accuracy)) (\($0.count))" }.joined(separator: ", "))
         }
         lines.append("")
-        lines.append("Pesos da comparação: vizinhos \(weights.neighbors) · ISO \(Format.decimal(weights.iso, digits: 3)) · brilho \(Format.decimal(weights.luma, digits: 2)) · temperatura \(Format.decimal(weights.whiteBalance, digits: 4))")
+        lines.append("Pesos da comparação: vizinhos \(weights.neighbors) · ISO \(Format.decimal(weights.iso, digits: 3)) · brilho \(Format.decimal(weights.luma, digits: 2)) · temperatura \(Format.decimal(weights.whiteBalance, digits: 4)) · assunto \(Format.decimal(weights.subject, digits: 2)) · cor \(Format.decimal(weights.color, digits: 2)) · cena \(Format.decimal(weights.scene, digits: 2)) · adaptação da exposição \(Format.percent(weights.exposureAdaptation))")
+        if let deep = deepExampleCount { lines.append("Exemplos com a análise nova (assunto, cor, cena): \(deep) de \(exampleCount)") }
+        if let monochrome = monochromeExampleCount, monochrome > 0 { lines.append("Exemplos em P&B: \(monochrome)") }
         return lines.joined(separator: "\n")
     }
 }

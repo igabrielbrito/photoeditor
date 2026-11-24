@@ -39,6 +39,15 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
   centenas de exemplos, não precisa de treino demorado e melhora a cada evento.
   O preset de cada exemplo é reconhecido pela "assinatura" (curvas, HSL,
   color grading, perfil), já que o XMP não guarda o nome do preset.
+- **Exposição pelo assunto.** A luz que precisa ficar certa é a do rosto e
+  das pessoas (segmentação do Vision), não a média da foto. Proteções de
+  realces e pretos ficam no núcleo (`ExposureGuard`), testadas no Linux.
+- **Regras explicáveis + aprendizado.** Cena (bastidores, palco), cor e
+  expressão são regras simples sobre o que o Vision reconhece; o histórico do
+  usuário (exemplos parecidos) tem prioridade sobre as regras.
+- **Sugerir em vez de decidir quando há dúvida.** Versões alternativas ficam no
+  plano da foto (`EditAlternative`), viram palavra-chave no XMP e podem ser
+  trocadas no app; a escolha do usuário é lembrada ao reprocessar.
 - **Perfis versionáveis.** Todos os tipos salvos decodificam com valores padrão,
   então versões novas do app abrem perfis antigos.
 

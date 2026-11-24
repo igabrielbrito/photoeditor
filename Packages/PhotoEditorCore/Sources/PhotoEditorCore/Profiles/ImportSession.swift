@@ -12,8 +12,14 @@ public struct SessionPhoto: Identifiable, Equatable, Codable, Sendable {
     /// Hash do último sidecar que o app gravou (para não sobrescrever edições suas).
     public var writtenSidecarHash: String?
     public var error: String?
+    /// Versão escolhida por você na revisão (mantida quando o evento é reprocessado).
+    public var preferredVersion: EditAlternative.Reason?
+    /// Cópia do arquivo criada com a versão alternativa (ex.: IMG_1234-PB.CR2).
+    public var alternativeFile: String?
+    /// Hash do sidecar gravado na cópia.
+    public var alternativeSidecarHash: String?
 
-    public init(id: String, analysis: PhotoAnalysis? = nil, decision: CullDecision? = nil, plan: EditPlan? = nil, override: Verdict? = nil, writtenSidecarHash: String? = nil, error: String? = nil) {
+    public init(id: String, analysis: PhotoAnalysis? = nil, decision: CullDecision? = nil, plan: EditPlan? = nil, override: Verdict? = nil, writtenSidecarHash: String? = nil, error: String? = nil, preferredVersion: EditAlternative.Reason? = nil, alternativeFile: String? = nil, alternativeSidecarHash: String? = nil) {
         self.id = id
         self.analysis = analysis
         self.decision = decision
@@ -21,6 +27,30 @@ public struct SessionPhoto: Identifiable, Equatable, Codable, Sendable {
         self.override = override
         self.writtenSidecarHash = writtenSidecarHash
         self.error = error
+        self.preferredVersion = preferredVersion
+        self.alternativeFile = alternativeFile
+        self.alternativeSidecarHash = alternativeSidecarHash
+    }
+
+    /// Aplica um plano novo respeitando a versão que você escolheu antes.
+    public mutating func setPlan(_ newPlan: EditPlan?) {
+        var plan = newPlan
+        if let preferredVersion, var current = plan,
+           let alternative = current.alternatives?.first(where: { $0.reason == preferredVersion }) {
+            current.useAlternative(alternative.id)
+            plan = current
+        }
+        self.plan = plan
+    }
+
+    /// Troca para uma versão alternativa e lembra a escolha.
+    @discardableResult
+    public mutating func useAlternative(_ id: String) -> Bool {
+        guard var plan, let alternative = plan.alternatives?.first(where: { $0.id == id }) else { return false }
+        plan.useAlternative(id)
+        self.plan = plan
+        preferredVersion = alternative.reason == .original ? nil : alternative.reason
+        return true
     }
 
     public var verdict: Verdict { override ?? decision?.verdict ?? .keep }

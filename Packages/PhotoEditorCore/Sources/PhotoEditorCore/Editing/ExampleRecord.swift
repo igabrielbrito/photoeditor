@@ -20,8 +20,18 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
     public var source: String?
     /// Você usou Denoise nesta foto (nil = não dá para saber).
     public var usedDenoise: Bool?
+    /// Luz do assunto e do fundo (exemplos antigos não têm).
+    public var subject: SubjectStats?
+    /// Cores da foto original.
+    public var color: ColorStats?
+    /// O que o macOS reconheceu na foto.
+    public var sceneLabels: [SceneLabel]?
+    /// Rostos (posição, expressão).
+    public var faces: [FaceInfo]?
+    public var peopleCount: Int?
+    public var handsRaised: Int?
 
-    public init(id: String, fileName: String, featurePrint: [Float], iso: Double?, meanLuma: Double, asShotTemperature: Double?, asShotTint: Double?, cameraModel: String?, presetID: String?, settings: DevelopSettings, addedAt: Date = Date(), source: String? = nil, usedDenoise: Bool? = nil) {
+    public init(id: String, fileName: String, featurePrint: [Float], iso: Double?, meanLuma: Double, asShotTemperature: Double?, asShotTint: Double?, cameraModel: String?, presetID: String?, settings: DevelopSettings, addedAt: Date = Date(), source: String? = nil, usedDenoise: Bool? = nil, subject: SubjectStats? = nil, color: ColorStats? = nil, sceneLabels: [SceneLabel]? = nil, faces: [FaceInfo]? = nil, peopleCount: Int? = nil, handsRaised: Int? = nil) {
         self.id = id
         self.fileName = fileName
         self.featurePrint = featurePrint
@@ -35,7 +45,44 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         self.addedAt = addedAt
         self.source = source
         self.usedDenoise = usedDenoise
+        self.subject = subject
+        self.color = color
+        self.sceneLabels = sceneLabels
+        self.faces = faces
+        self.peopleCount = peopleCount
+        self.handsRaised = handsRaised
     }
+
+    /// Cria o exemplo a partir da análise da foto original e dos ajustes que você deixou nela.
+    public init(id: String, analysis: PhotoAnalysis, featurePrint: [Float], presetID: String?, settings: DevelopSettings, addedAt: Date = Date(), source: String? = nil, usedDenoise: Bool? = nil) {
+        self.init(
+            id: id,
+            fileName: analysis.id,
+            featurePrint: featurePrint,
+            iso: analysis.iso,
+            meanLuma: analysis.exposure.meanLuma,
+            asShotTemperature: analysis.asShotTemperature,
+            asShotTint: analysis.asShotTint,
+            cameraModel: analysis.cameraModel,
+            presetID: presetID,
+            settings: settings,
+            addedAt: addedAt,
+            source: source,
+            usedDenoise: usedDenoise,
+            subject: analysis.subject,
+            color: analysis.color,
+            sceneLabels: analysis.sceneLabels.map { Array($0.prefix(12)) },
+            faces: analysis.faces.isEmpty ? nil : analysis.faces,
+            peopleCount: analysis.peopleCount,
+            handsRaised: analysis.handsRaised
+        )
+    }
+
+    /// Você deixou esta foto em preto e branco.
+    public var isMonochrome: Bool { Monochrome.isMonochrome(settings) }
+
+    /// Tem as informações da análise nova (assunto, cor e cena).
+    public var hasDeepAnalysis: Bool { subject != nil || color != nil || sceneLabels != nil }
 
     /// A foto vista como uma análise (para prever os ajustes dela na avaliação).
     public var analysis: PhotoAnalysis {
@@ -47,7 +94,13 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
             asShotTint: asShotTint,
             sharpness: 0,
             exposure: ExposureStats(meanLuma: meanLuma, highlightClip: 0, shadowClip: 0),
-            featurePrint: featurePrint
+            faces: faces ?? [],
+            featurePrint: featurePrint,
+            subject: subject,
+            color: color,
+            sceneLabels: sceneLabels,
+            peopleCount: peopleCount,
+            handsRaised: handsRaised
         )
     }
 }

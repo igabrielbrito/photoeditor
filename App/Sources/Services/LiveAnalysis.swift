@@ -21,6 +21,16 @@ struct PhotoActivity: Sendable {
     var reference: String?
     var exposure: Double?
     var denoise: Bool
+    var scene: SceneCategory? = nil
+    /// Equipamento reconhecido (chave do núcleo), quando é bastidores.
+    var equipment: String? = nil
+    var monochrome = false
+    var suggestion = false
+    var smiling = false
+    var handsRaised = false
+    /// Exposição medida no rosto/assunto.
+    var subjectExposure = false
+    var protectedBlacks = false
 }
 
 struct DecisionSummary: Sendable, Equatable {
@@ -30,6 +40,9 @@ struct DecisionSummary: Sendable, Equatable {
     var sequences: Int
     var presetUsage: [String: Int]
     var denoiseSuggested: Int
+    var monochrome = 0
+    var suggestions = 0
+    var needsReview = 0
 }
 
 /// Uma linha de status ("IMG_4231 → Palco Quente · parecida com IMG_0102").
@@ -57,6 +70,9 @@ struct LiveAnalysis: Equatable {
     var faces = 0
     var likelyBlurry = 0
     var denoise = 0
+    var monochrome = 0
+    var suggestions = 0
+    var smiles = 0
     var presetCounts: [String: Int] = [:]
     var exampleCount = 0
     var method: PredictionMethod?
@@ -94,6 +110,9 @@ struct LiveAnalysis: Equatable {
             faces += activity.faces
             if activity.likelyBlurry { likelyBlurry += 1 }
             if activity.denoise { denoise += 1 }
+            if activity.monochrome { monochrome += 1 }
+            if activity.suggestion { suggestions += 1 }
+            if activity.smiling { smiles += 1 }
             if let presetName = activity.presetName { presetCounts[presetName, default: 0] += 1 }
             recent.append(RecentPhoto(id: activity.id, thumbnail: activity.thumbnail, flagged: activity.likelyBlurry || activity.overexposed))
             if recent.count > Self.recentLimit { recent.removeFirst(recent.count - Self.recentLimit) }
@@ -102,7 +121,7 @@ struct LiveAnalysis: Equatable {
                 rate = rate == 0 ? min(instant, 30) : rate * 0.85 + min(instant, 30) * 0.15
             }
             lastAnalyzedAt = now
-            let notable = activity.likelyBlurry || activity.overexposed
+            let notable = activity.likelyBlurry || activity.overexposed || activity.monochrome || activity.suggestion
             if notable { pulses += 1 }
             show(line(for: activity), now: now, force: notable)
 
@@ -112,6 +131,8 @@ struct LiveAnalysis: Equatable {
             var parts: [String] = []
             if summary.sequences > 0 { parts.append("\(summary.sequences) sequências") }
             if summary.rejected > 0 { parts.append("\(summary.rejected) para rejeitar") }
+            if summary.monochrome > 0 { parts.append("\(summary.monochrome) em P&B") }
+            if summary.suggestions > 0 { parts.append("\(summary.suggestions) com sugestão") }
             let text = parts.isEmpty ? "Escolhendo a melhor de cada sequência" : "Encontrou " + parts.joined(separator: " · ")
             show(ActivityLine(symbol: "square.stack.3d.up", text: text, tone: .positive), now: now, force: true)
 
@@ -133,9 +154,21 @@ struct LiveAnalysis: Equatable {
         if activity.overexposed {
             return ActivityLine(symbol: "sun.max", text: "\(activity.id) está estourada", tone: .attention)
         }
+        if activity.scene == .backstage {
+            let equipment = activity.equipment.map { " (\(SceneClassifier.equipmentName($0)))" } ?? ""
+            let action = activity.monochrome ? "preto e branco" : (activity.suggestion ? "sugestão de P&B" : "colorida")
+            return ActivityLine(symbol: SceneCategory.backstage.symbol, text: "\(activity.id) → bastidores\(equipment) · \(action)", tone: .positive)
+        }
         var parts: [String] = []
-        if let presetName = activity.presetName { parts.append(presetName) }
+        if let presetName = activity.presetName { parts.append(activity.monochrome ? "\(presetName) (P&B)" : presetName) }
         if let reference = activity.reference { parts.append("parecida com \(reference)") }
+        if activity.subjectExposure, let exposure = activity.exposure {
+            parts.append("exposição pelo rosto \(Format.exposure(exposure))")
+        }
+        if activity.protectedBlacks { parts.append("pretos protegidos") }
+        if activity.suggestion, !activity.monochrome { parts.append("vale testar outra versão") }
+        if activity.smiling { parts.append("sorriso") }
+        if activity.handsRaised { parts.append("mãos levantadas") }
         if activity.denoise { parts.append("Denoise sugerido") }
         if parts.isEmpty, let exposure = activity.exposure, abs(exposure) >= 0.05 {
             parts.append("exposição \(Format.exposure(exposure))")
@@ -143,7 +176,7 @@ struct LiveAnalysis: Equatable {
         if parts.isEmpty, activity.faces > 0 {
             parts.append(activity.faces == 1 ? "1 rosto" : "\(activity.faces) rostos")
         }
-        let detail = parts.isEmpty ? "analisada" : parts.joined(separator: " · ")
+        let detail = parts.isEmpty ? "analisada" : parts.prefix(3).joined(separator: " · ")
         return ActivityLine(symbol: "sparkle", text: "\(activity.id) → \(detail)")
     }
 

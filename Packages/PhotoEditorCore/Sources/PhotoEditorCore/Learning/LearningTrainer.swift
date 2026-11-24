@@ -12,18 +12,21 @@ public struct LearningMetrics: Codable, Equatable, Sendable {
     public var tintError: Double?
     /// Fração das fotos em que acertou se você usaria Denoise.
     public var denoiseAccuracy: Double?
+    /// Fração das fotos em que acertou se você deixaria em P&B.
+    public var monochromeAccuracy: Double?
     /// Erro médio de outros ajustes (Contraste, Realces…).
     public var parameterErrors: [String: Double]
     /// Nota combinada (menor = melhor).
     public var score: Double
 
-    public init(presetAccuracy: Double? = nil, presetCompared: Int = 0, exposureError: Double? = nil, temperatureError: Double? = nil, tintError: Double? = nil, denoiseAccuracy: Double? = nil, parameterErrors: [String: Double] = [:], score: Double = 0) {
+    public init(presetAccuracy: Double? = nil, presetCompared: Int = 0, exposureError: Double? = nil, temperatureError: Double? = nil, tintError: Double? = nil, denoiseAccuracy: Double? = nil, monochromeAccuracy: Double? = nil, parameterErrors: [String: Double] = [:], score: Double = 0) {
         self.presetAccuracy = presetAccuracy
         self.presetCompared = presetCompared
         self.exposureError = exposureError
         self.temperatureError = temperatureError
         self.tintError = tintError
         self.denoiseAccuracy = denoiseAccuracy
+        self.monochromeAccuracy = monochromeAccuracy
         self.parameterErrors = parameterErrors
         self.score = score
     }
@@ -60,6 +63,10 @@ public struct LearningReport: Codable, Equatable, Sendable {
     public var perPreset: [PresetResult]
     public var weights: NeighborWeights
     public var modelTrained: Bool
+    /// Fotos de exemplo com a análise nova (assunto, cor, cena).
+    public var deepExampleCount: Int?
+    /// Fotos de exemplo em P&B.
+    public var monochromeExampleCount: Int?
 
     public func metrics(for method: PredictionMethod) -> LearningMetrics? {
         results.first(where: { $0.method == method })?.metrics
@@ -112,8 +119,14 @@ public enum LearningTrainer {
         evaluationSettings.learnFromExamples = true
         evaluationSettings.minimumExamples = 1
         evaluationSettings.suggestDenoise = true
+        // A avaliação mede só a previsão (sem sugestões nem regras de cena).
+        evaluationSettings.doubleCheck = false
+        let hasBothColorKinds = sample.contains(where: \.isMonochrome) && sample.contains(where: { !$0.isMonochrome })
+        let deepShare = Double(sample.filter(\.hasDeepAnalysis).count) / Double(max(n, 1))
 
         let photos = sample.map(\.analysis)
+        // Cenas calculadas uma vez (a calibração compara todas as fotos muitas vezes).
+        let scenes = photos.map { $0.sceneLabels != nil ? SceneClassifier.assess($0) : nil }
 
         // Previsão por semelhança com distâncias pré-calculadas.
         func evaluateNeighbors(_ weights: NeighborWeights) -> Evaluation {
@@ -121,9 +134,9 @@ public enum LearningTrainer {
             plannerSettings.neighborWeights = weights
             plannerSettings.method = .neighbors
             let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings)
-            var evaluation = Evaluation()
+            var evaluation = Evaluation(countMonochrome: hasBothColorKinds)
             for i in 0..<n {
-                let nearby = neighbors(i, sample: sample, photos: photos, distances: distances, foldOf: foldOf, planner: planner)
+                let nearby = neighbors(i, sample: sample, photos: photos, scenes: scenes, distances: distances, foldOf: foldOf, planner: planner)
                 if let plan = planner.planFromExamples(photos[i], method: .neighbors, neighbors: nearby) {
                     evaluation.add(plan: plan, actual: sample[i])
                 }
@@ -135,12 +148,21 @@ public enum LearningTrainer {
         var weights = settings.neighborWeights
         var bestNeighbors = evaluateNeighbors(weights)
         if calibrate && n >= 40 {
-            let grids: [(WritableKeyPath<NeighborWeights, Double>?, WritableKeyPath<NeighborWeights, Int>?, [Double])] = [
+            var grids: [(WritableKeyPath<NeighborWeights, Double>?, WritableKeyPath<NeighborWeights, Int>?, [Double])] = [
                 (nil, \NeighborWeights.neighbors, [3, 5, 7, 9, 13, 19]),
                 (\NeighborWeights.iso, nil, [0, 0.04, 0.08, 0.16, 0.32]),
                 (\NeighborWeights.luma, nil, [0, 0.6, 1.2, 2.4, 4.8]),
                 (\NeighborWeights.whiteBalance, nil, [0, 1.0 / 400, 1.0 / 200, 1.0 / 150, 1.0 / 100, 1.0 / 50])
             ]
+            // Pesos novos só fazem diferença quando os exemplos têm a análise nova.
+            if deepShare >= 0.2 {
+                grids += [
+                    (\NeighborWeights.subject, nil, [0, 0.4, 0.8, 1.6, 3.2]),
+                    (\NeighborWeights.color, nil, [0, 0.3, 0.6, 1.2, 2.4]),
+                    (\NeighborWeights.scene, nil, [0, 0.2, 0.4, 0.8, 1.6]),
+                    (\NeighborWeights.exposureAdaptation, nil, [0, 0.25, 0.5, 0.75, 1])
+                ]
+            }
             let steps = Double(grids.reduce(0) { $0 + $1.2.count } * 2)
             var done = 0.0
             for _ in 0..<2 {
@@ -168,8 +190,8 @@ public enum LearningTrainer {
         // 2. Modelo treinado, avaliado por evento/parte.
         var plannerSettings = evaluationSettings
         plannerSettings.neighborWeights = weights
-        var modelEvaluation = Evaluation()
-        var combinedEvaluation = Evaluation()
+        var modelEvaluation = Evaluation(countMonochrome: hasBothColorKinds)
+        var combinedEvaluation = Evaluation(countMonochrome: hasBothColorKinds)
         var anyModel = false
         for fold in 0..<folds.count {
             progress("Treinando o modelo", 0.6 + 0.3 * Double(fold) / Double(max(folds.count, 1)))
@@ -178,7 +200,7 @@ public enum LearningTrainer {
             if model != nil { anyModel = true }
             let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings, model: model)
             for i in 0..<n where foldOf[i] == fold {
-                let nearby = neighbors(i, sample: sample, photos: photos, distances: distances, foldOf: foldOf, planner: planner)
+                let nearby = neighbors(i, sample: sample, photos: photos, scenes: scenes, distances: distances, foldOf: foldOf, planner: planner)
                 if let plan = planner.planFromExamples(photos[i], method: .model, neighbors: nearby) {
                     modelEvaluation.add(plan: plan, actual: sample[i])
                 }
@@ -199,7 +221,7 @@ public enum LearningTrainer {
         baselineSettings.harmonizeExposure = false
         baselineSettings.harmonizeWhiteBalance = false
         let baselinePlanner = EditPlanner(presets: presets, examples: [], settings: baselineSettings)
-        var baseline = Evaluation()
+        var baseline = Evaluation(countMonochrome: hasBothColorKinds)
         for i in 0..<n {
             baseline.add(plan: baselinePlanner.planFromPreset(photos[i], batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil)), actual: sample[i])
         }
@@ -228,7 +250,9 @@ public enum LearningTrainer {
             bestMethod: best,
             perPreset: perPreset,
             weights: weights,
-            modelTrained: finalModel != nil
+            modelTrained: finalModel != nil,
+            deepExampleCount: usable.filter(\.hasDeepAnalysis).count,
+            monochromeExampleCount: usable.filter(\.isMonochrome).count
         )
         progress("Pronto", 1)
         return LearningOutcome(report: report, model: finalModel, weights: weights)
@@ -282,12 +306,12 @@ public enum LearningTrainer {
         return result
     }
 
-    static func neighbors(_ i: Int, sample: [ExampleRecord], photos: [PhotoAnalysis], distances: [Float], foldOf: [Int], planner: EditPlanner) -> [Neighbor] {
+    static func neighbors(_ i: Int, sample: [ExampleRecord], photos: [PhotoAnalysis], scenes: [SceneAssessment?], distances: [Float], foldOf: [Int], planner: EditPlanner) -> [Neighbor] {
         let n = sample.count
         var scored: [(ExampleRecord, Double)] = []
         scored.reserveCapacity(n)
         for j in 0..<n where foldOf[j] != foldOf[i] {
-            scored.append((sample[j], planner.distance(photos[i], sample[j], featureDistance: Double(distances[i * n + j]))))
+            scored.append((sample[j], planner.distance(photos[i], sample[j], featureDistance: Double(distances[i * n + j]), photoScene: scenes[i], exampleScene: scenes[j])))
         }
         return EditPlanner.nearest(scored, k: planner.settings.neighborWeights.neighbors)
     }
@@ -295,6 +319,9 @@ public enum LearningTrainer {
     // MARK: - Acumulador de erros
 
     struct Evaluation {
+        /// Conta acertos de P&B (só quando há exemplos dos dois tipos).
+        var countMonochrome = false
+        var monochromeCorrect = 0, monochromeCount = 0
         var presetCorrect = 0
         var presetTotal = 0
         var exposureSum = 0.0, exposureCount = 0
@@ -329,6 +356,10 @@ public enum LearningTrainer {
                 denoiseCount += 1
                 if (plan.denoiseSuggested ?? false) == used { denoiseCorrect += 1 }
             }
+            if countMonochrome {
+                monochromeCount += 1
+                if plan.isMonochrome == actual.isMonochrome { monochromeCorrect += 1 }
+            }
             for key in LearningTrainer.reportedParameters where actual.settings.values[key] != nil || plan.settings.values[key] != nil {
                 parameterSums[key, default: 0] += abs((plan.settings.double(key) ?? 0) - (actual.settings.double(key) ?? 0))
                 parameterCounts[key, default: 0] += 1
@@ -343,12 +374,14 @@ public enum LearningTrainer {
             if temperatureCount > 0 { result.temperatureError = temperatureSum / Double(temperatureCount) }
             if tintCount > 0 { result.tintError = tintSum / Double(tintCount) }
             if denoiseCount > 0 { result.denoiseAccuracy = Double(denoiseCorrect) / Double(denoiseCount) }
+            if monochromeCount > 0 { result.monochromeAccuracy = Double(monochromeCorrect) / Double(monochromeCount) }
             for (key, sum) in parameterSums { result.parameterErrors[key] = sum / Double(max(parameterCounts[key] ?? 1, 1)) }
             var score = 0.0
             if let accuracy = result.presetAccuracy { score += (1 - accuracy) }
             if let error = result.exposureError { score += error / 0.25 * 0.6 }
             if let error = result.temperatureError { score += error / 250 * 0.6 }
             if let error = result.tintError { score += error / 8 * 0.2 }
+            if let accuracy = result.monochromeAccuracy { score += (1 - accuracy) * 0.6 }
             result.score = score
             return result
         }

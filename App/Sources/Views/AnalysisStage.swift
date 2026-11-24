@@ -159,9 +159,15 @@ struct AnalysisStage: View {
     private var statistics: some View {
         if live.analyzed > 0 {
             VStack(spacing: 14) {
-                HStack(spacing: 10) {
+                FlowLayout(spacing: 10, lineSpacing: 8) {
                     StatChip(symbol: "person.2", value: live.faces, label: "rostos")
                     StatChip(symbol: "camera.metering.unknown", value: live.likelyBlurry, label: "parecem tremidas")
+                    if live.monochrome > 0 {
+                        StatChip(symbol: "circle.lefthalf.filled", value: live.monochrome, label: "em P&B")
+                    }
+                    if live.suggestions > 0 {
+                        StatChip(symbol: "rectangle.2.swap", value: live.suggestions, label: "com sugestão")
+                    }
                     if live.denoise > 0 {
                         StatChip(symbol: "wand.and.sparkles", value: live.denoise, label: "Denoise sugerido")
                     }
@@ -226,11 +232,17 @@ struct AnalysisStage: View {
                 .foregroundStyle(.green)
                 .symbolEffect(.bounce, value: isDone)
             if let summary = live.summary {
-                HStack(spacing: 10) {
+                FlowLayout(spacing: 10, lineSpacing: 8) {
                     StatChip(symbol: "checkmark.circle", value: summary.kept, label: "mantidas")
                     StatChip(symbol: "xmark.circle", value: summary.rejected, label: "rejeitadas")
                     if summary.sequences > 0 {
                         StatChip(symbol: "square.on.square", value: summary.sequences, label: "sequências")
+                    }
+                    if summary.monochrome > 0 {
+                        StatChip(symbol: "circle.lefthalf.filled", value: summary.monochrome, label: "em P&B")
+                    }
+                    if summary.suggestions > 0 {
+                        StatChip(symbol: "rectangle.2.swap", value: summary.suggestions, label: "com sugestão")
                     }
                     if summary.denoiseSuggested > 0 {
                         StatChip(symbol: "wand.and.sparkles", value: summary.denoiseSuggested, label: "Denoise sugerido")

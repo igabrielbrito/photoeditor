@@ -14,8 +14,14 @@ public struct EditPrediction: Equatable, Sendable {
     /// Ajustes completos de uma foto de referência (quando nenhum preset combina).
     public var fallbackSettings: DevelopSettings?
     public var references: [String]
+    /// Chance de você deixar esta foto em P&B (0–1), se houver dados.
+    public var monochrome: Double?
+    /// Observações (exposição pelo assunto, proteções).
+    public var notes: [PlanNote]
+    /// Somado aos Pretos pela proteção de fundo escuro.
+    public var blacksShift: Double
 
-    public init(presetID: String? = nil, presetScores: [String: Double] = [:], values: [String: Double] = [:], temperature: Double? = nil, tint: Double? = nil, denoise: Double? = nil, fallbackSettings: DevelopSettings? = nil, references: [String] = []) {
+    public init(presetID: String? = nil, presetScores: [String: Double] = [:], values: [String: Double] = [:], temperature: Double? = nil, tint: Double? = nil, denoise: Double? = nil, fallbackSettings: DevelopSettings? = nil, references: [String] = [], monochrome: Double? = nil, notes: [PlanNote] = [], blacksShift: Double = 0) {
         self.presetID = presetID
         self.presetScores = presetScores
         self.values = values
@@ -24,6 +30,9 @@ public struct EditPrediction: Equatable, Sendable {
         self.denoise = denoise
         self.fallbackSettings = fallbackSettings
         self.references = references
+        self.monochrome = monochrome
+        self.notes = notes
+        self.blacksShift = blacksShift
     }
 
     public var confidence: Double? {
@@ -49,6 +58,8 @@ public struct EditPrediction: Equatable, Sendable {
             default: return nil
             }
         }
+        var notes = a.notes
+        for note in b.notes where !notes.contains(note) { notes.append(note) }
         return EditPrediction(
             presetID: preset,
             presetScores: scores,
@@ -57,7 +68,10 @@ public struct EditPrediction: Equatable, Sendable {
             tint: average(a.tint, b.tint),
             denoise: average(a.denoise, b.denoise),
             fallbackSettings: a.fallbackSettings ?? b.fallbackSettings,
-            references: a.references.isEmpty ? b.references : a.references
+            references: a.references.isEmpty ? b.references : a.references,
+            monochrome: average(a.monochrome, b.monochrome),
+            notes: notes,
+            blacksShift: (a.blacksShift + b.blacksShift) / 2
         )
     }
 }
@@ -93,17 +107,48 @@ public struct TrainedModel: Codable, Equatable, Sendable {
     var classifier: [[Double]]
     public var targets: [Target]
     var denoiseWeights: [Double]?
+    /// Regressão logística para "você deixaria em P&B?" (só com exemplos dos dois tipos).
+    var monochromeWeights: [Double]?
+    /// IDs das classes que são presets P&B.
+    var monochromeClasses: [String]?
+
+    /// Versão atual do formato. Modelos mais antigos continuam funcionando,
+    /// mas não usam as informações novas da análise (assunto, cor, cena).
+    public static let currentVersion = 2
+    public var isOutdated: Bool { version < Self.currentVersion }
 
     public var targetKeys: [String] { targets.map(\.key) }
 
     // MARK: - Previsão
 
-    public func predict(_ input: LearningInput, presets: [LightroomPreset]) -> EditPrediction? {
+    public func predict(_ input: LearningInput, presets: [LightroomPreset], forcedPresetID: String? = nil, forcedMonochrome: Bool? = nil) -> EditPrediction? {
         guard let x = encoder.encode(input), !classes.isEmpty else { return nil }
         let probabilities = Self.classProbabilities(x, classifier)
         var scores: [String: Double] = [:]
         for (index, id) in classes.enumerated() { scores[id] = probabilities[index] }
-        guard let best = scores.max(by: { $0.value < $1.value }) else { return nil }
+
+        // P&B primeiro; depois o preset entre os do mesmo tipo.
+        var monochrome: Double?
+        if let weights = monochromeWeights, weights.count == x.count + 1 {
+            monochrome = LinearAlgebra.sigmoid(LinearAlgebra.dot(weights, x + [1]))
+        } else if let monoClasses = monochromeClasses, !monoClasses.isEmpty {
+            monochrome = monoClasses.reduce(0.0) { $0 + (scores[$1] ?? 0) }
+        }
+        let monoSet = Set(monochromeClasses ?? [])
+        var candidates = scores
+        if let wantMono = forcedMonochrome ?? monochrome.map({ $0 >= 0.5 }) {
+            let filtered = scores.filter { monoSet.contains($0.key) == wantMono }
+            if !filtered.isEmpty { candidates = filtered }
+        }
+        let bestID: String
+        if let forcedPresetID, presets.contains(where: { $0.id == forcedPresetID }) {
+            bestID = forcedPresetID
+        } else if let best = candidates.max(by: { $0.value < $1.value }) {
+            bestID = best.key
+        } else {
+            return nil
+        }
+        let best = (key: bestID, value: scores[bestID] ?? 0)
         let base = presets.first(where: { $0.id == best.key })?.settings ?? .empty
 
         var z = x
@@ -129,7 +174,7 @@ public struct TrainedModel: Codable, Equatable, Sendable {
         if let weights = denoiseWeights, weights.count == x.count + 1 {
             denoise = LinearAlgebra.sigmoid(LinearAlgebra.dot(weights, x + [1]))
         }
-        return EditPrediction(presetID: best.key, presetScores: scores, values: values, temperature: temperature, tint: tint, denoise: denoise)
+        return EditPrediction(presetID: best.key, presetScores: scores, values: values, temperature: temperature, tint: tint, denoise: denoise, monochrome: monochrome)
     }
 
     static func classProbabilities(_ x: [Double], _ classifier: [[Double]]) -> [Double] {
@@ -223,21 +268,32 @@ public struct TrainedModel: Codable, Equatable, Sendable {
             denoiseWeights = trainLogistic(rows: denoiseLabeled.map(\.0), labels: denoiseLabeled.map(\.1))
         }
 
+        // Preto e branco (só se houver os dois casos, com pelo menos 3 de cada)
+        var monochromeWeights: [Double]?
+        let monoLabels = used.map(\.isMonochrome)
+        if monoLabels.filter({ $0 }).count >= 3, monoLabels.filter({ !$0 }).count >= 3 {
+            monochromeWeights = trainLogistic(rows: rows, labels: monoLabels)
+        }
+        let monochromeClasses = classes.filter { id in presetsByID[id].map(Monochrome.isMonochrome) ?? false }
+
         let allFinite = classifier.allSatisfy { $0.allSatisfy(\.isFinite) }
             && targets.allSatisfy { $0.weights.allSatisfy(\.isFinite) }
             && (denoiseWeights?.allSatisfy(\.isFinite) ?? true)
+            && (monochromeWeights?.allSatisfy(\.isFinite) ?? true)
             && encoder.components.allSatisfy { $0.allSatisfy(\.isFinite) }
         guard allFinite else { return nil }
 
         return TrainedModel(
-            version: 1,
+            version: currentVersion,
             trainedAt: now,
             exampleCount: used.count,
             encoder: encoder,
             classes: classes,
             classifier: classifier,
             targets: targets,
-            denoiseWeights: denoiseWeights
+            denoiseWeights: denoiseWeights,
+            monochromeWeights: monochromeWeights,
+            monochromeClasses: monochromeClasses
         )
     }
 

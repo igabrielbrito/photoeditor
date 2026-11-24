@@ -90,6 +90,7 @@ struct ProfileEditor: View {
                     .id("precision")
                 cullingSection
                 editingSection
+                scenesSection
                 outputSection
             }
             .formStyle(.grouped)
@@ -275,6 +276,9 @@ struct ProfileEditor: View {
                 if let denoise = best.denoiseAccuracy {
                     LabeledContent("Denoise certo", value: Format.percent(denoise))
                 }
+                if let monochrome = best.monochromeAccuracy {
+                    LabeledContent("P&B certo", value: Format.percent(monochrome))
+                }
                 if !report.perPreset.isEmpty {
                     DisclosureGroup("Por preset") {
                         ForEach(report.perPreset, id: \.presetID) { item in
@@ -298,6 +302,11 @@ struct ProfileEditor: View {
                 Text("Avaliado em \(Format.photos(report.evaluatedCount))\(report.groupedByEvent ? " de \(report.eventCount) eventos" : ""), em \(Format.shortDay(report.createdAt)).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let deep = report.deepExampleCount ?? (report.exampleCount > 0 ? 0 : nil), deep < report.exampleCount {
+                    Label("\(deep) de \(report.exampleCount) exemplos têm a análise nova (rosto, cor e cena). Adicione de novo as pastas de exemplo e treine para o app usar tudo.", systemImage: "info.circle")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 Text(exampleCount >= LearningTrainer.minimumExamples
                     ? "Ainda não avaliado. Toque em Treinar e Avaliar."
@@ -337,10 +346,13 @@ struct ProfileEditor: View {
                 }
             }
             rulePicker("Olhos fechados", symbol: "eye.slash", selection: profile.culling.eyesClosed)
+            rulePicker("Caretas", symbol: "face.dashed", selection: profile.culling.expression)
+            rulePicker("Foco no fundo", symbol: "scope", selection: profile.culling.missedFocus)
+            rulePicker("Rosto cortado na borda", symbol: "crop", selection: profile.culling.croppedFace)
         } header: {
             Text("Pré-seleção")
         } footer: {
-            Text("Em cultos, muita gente fecha os olhos orando ou adorando. \"Só marcar\" deixa a decisão com você.")
+            Text("Careta é olho semicerrado ou boca torta no meio de uma palavra. Em sequências, o app fica com a foto de melhor expressão e rosto mais nítido. Em cultos, muita gente fecha os olhos orando ou adorando: \"Só marcar\" deixa a decisão com você.")
         }
     }
 
@@ -358,6 +370,18 @@ struct ProfileEditor: View {
             Toggle(isOn: profile.editing.harmonizeExposure) {
                 Text("Uniformizar exposição")
                 Text("Aproxima o brilho de cada foto do brilho típico do evento.")
+            }
+            Toggle(isOn: profile.editing.exposureBySubject) {
+                Text("Medir a exposição pelo rosto e pelas pessoas")
+                Text("No palco, o fundo escuro não faz o app clarear a foto: o que precisa ficar certo é quem está na luz.")
+            }
+            Toggle(isOn: profile.editing.protectHighlights) {
+                Text("Não estourar o rosto")
+                Text("Limita a correção para as partes claras do assunto não estourarem.")
+            }
+            Toggle(isOn: profile.editing.protectBlacks) {
+                Text("Proteger os pretos em fundo escuro")
+                Text("Segura a correção quando o assunto já está bem iluminado e baixa os Pretos quando precisar clarear.")
             }
             if profile.wrappedValue.editing.harmonizeExposure {
                 LabeledContent("Intensidade") {
@@ -381,6 +405,61 @@ struct ProfileEditor: View {
                         .frame(maxWidth: 220)
                 }
             }
+        }
+    }
+
+    private var monochromePresets: [LightroomPreset] { presets.filter(Monochrome.isMonochrome) }
+
+    private var automaticMonochromeName: String {
+        Monochrome.preferredPreset(presets: presets, examples: [], configuredID: nil)?.name ?? "botão P&B do Lightroom"
+    }
+
+    private var scenesSection: some View {
+        Section {
+            Picker(selection: profile.editing.sceneRules.backstage) {
+                ForEach(SceneAction.allCases, id: \.self) { Text($0.label).tag($0) }
+            } label: {
+                Label {
+                    Text("Bastidores e voluntários")
+                    Text("Câmera, tripé, computador, mesa de som.")
+                } icon: {
+                    Image(systemName: SceneCategory.backstage.symbol)
+                }
+            }
+            Picker(selection: profile.editing.sceneRules.strangeColor) {
+                ForEach(SceneAction.allCases, id: \.self) { Text($0.label).tag($0) }
+            } label: {
+                Label {
+                    Text("Cor estranha")
+                    Text("Luz de LED muito forte, pele roxa, azul ou verde.")
+                } icon: {
+                    Image(systemName: "paintpalette")
+                }
+            }
+            Picker("Preset P&B", selection: profile.editing.sceneRules.monochromePresetID) {
+                Text("Automático (\(automaticMonochromeName))").tag(String?.none)
+                ForEach(monochromePresets.isEmpty ? presets : monochromePresets) { preset in
+                    Text(preset.displayName).tag(Optional(preset.id))
+                }
+            }
+            Toggle(isOn: profile.editing.doubleCheck) {
+                Text("Conferir com os dois métodos")
+                Text("Quando as fotos parecidas e o modelo treinado discordam, a foto ganha \"PhotoEditor: revisar edição\" e a outra versão fica como sugestão.")
+            }
+            Toggle(isOn: profile.editing.consistentScenes) {
+                Text("Mesmo preset na mesma cena")
+                Text("Fotos seguidas da mesma cena ficam com o preset da maioria.")
+            }
+            Picker(selection: profile.editing.alternativeOutput) {
+                ForEach(AlternativeOutput.allCases, id: \.self) { Text($0.label).tag($0) }
+            } label: {
+                Text("Versões sugeridas")
+                Text(profile.wrappedValue.editing.alternativeOutput.explanation)
+            }
+        } header: {
+            Text("Cenas e sugestões")
+        } footer: {
+            Text("O que você faz nas suas fotos tem prioridade: se você costuma deixar bastidores coloridos, o P&B vira só sugestão.")
         }
     }
 

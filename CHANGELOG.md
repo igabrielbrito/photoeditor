@@ -5,7 +5,32 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Análise mais completa
+- A análise agora olha muito mais coisas em cada foto (e leva mais tempo): o que aparece na cena (câmera, tripé, computador, mesa de som, palco), quantas pessoas há, quem está com as mãos levantadas, o que chama atenção, a silhueta das pessoas, as cores (luz de LED forte, pele fora do tom) e a expressão de cada rosto (sorriso, olhos, boca, posição da cabeça).
+- Prévia maior para as medições (1536 px).
+
+### Exposição
+- A exposição é medida no rosto e nas pessoas, não na foto inteira. Num palco com canhão de luz e fundo preto, o app não clareia mais a foto à toa.
+- Proteções: não estourar o rosto, segurar a correção em fundo escuro quando o assunto já está bem iluminado e baixar os Pretos quando precisar clarear.
+- Com exemplos, a exposição se adapta à luz do rosto de cada foto (deixa o rosto tão claro quanto você deixou nas fotos parecidas).
+
+### Preto e branco e sugestões
+- Bastidores (voluntários com câmera, tripé, computador, mesa de som) ficam em preto e branco pela regra do perfil, guardando a versão colorida; cor estranha vira sugestão de P&B. Cada regra pode aplicar, sugerir ou não fazer nada.
+- O app aprende P&B com as suas fotos (inclusive quando você usa só o botão P&B do Lightroom) e o seu histórico vale mais que a regra.
+- Versões alternativas: palavra-chave "PhotoEditor: testar P&B" / "testar <preset>", troca de versão no inspetor e no menu da foto, e opção de duplicar a foto com a outra versão (IMG_1234-PB.CR2).
+- Conferência dupla: quando as fotos parecidas e o modelo treinado discordam, a foto ganha "PhotoEditor: revisar edição" e a outra versão vira sugestão.
+- Fotos seguidas da mesma cena ficam com o mesmo preset.
+- Filtros na revisão: com outra versão, para revisar e em P&B. Miniaturas em P&B quando a edição é P&B.
+
+### Pré-seleção
+- Caretas (olho semicerrado, boca torta no meio de uma palavra) são rejeitadas; foco no fundo é rejeitado; rosto cortado na borda é marcado.
+- Em sequências, fica a foto com melhor expressão (sorriso, olhos abertos) e rosto mais nítido.
+- Palco escuro com o assunto iluminado não é mais "escura", e telão estourado atrás não é mais "estourada".
+
 ### Aprendizado
+- Exemplos guardam a análise nova; adicione de novo as pastas de exemplo para o app usar rosto, cor e cena. A calibração ajusta também os pesos de assunto, cor, cena e a adaptação da exposição. O relatório mostra o acerto de P&B.
+
+### Aprendizado (0.2)
 - Modelo treinado no próprio Mac com as suas fotos editadas (classificador de preset + regressões dos ajustes), sem nuvem.
 - Três métodos (fotos parecidas, modelo treinado, combinado) e modo automático que usa o que acertou mais.
 - "Treinar e Avaliar": validação cruzada separada por evento, calibração automática da comparação e relatório de precisão (preset certo, erro de exposição, temperatura, tint, Denoise), com "Copiar Relatório".

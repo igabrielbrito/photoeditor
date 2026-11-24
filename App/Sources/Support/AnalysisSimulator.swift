@@ -64,7 +64,8 @@ final class AnalysisSimulator {
             if index < total {
                 progress.completed += 1
                 let blurry = index % 13 == 7
-                let preset = presets[(index / 5) % presets.count]
+                let backstage = index % 9 == 4
+                let preset = backstage ? "Preto e Branco" : presets[(index / 5) % presets.count]
                 live.apply(.analyzed(PhotoActivity(
                     id: fileName(index),
                     thumbnail: thumbnails[index % max(thumbnails.count, 1)],
@@ -74,12 +75,20 @@ final class AnalysisSimulator {
                     overexposed: false,
                     presetName: preset,
                     reference: fileName(index + 400),
-                    exposure: 0.35,
-                    denoise: index % 4 == 0
+                    exposure: index % 2 == 0 ? 0.35 : -0.15,
+                    denoise: index % 4 == 0,
+                    scene: backstage ? .backstage : (index % 3 == 0 ? .stage : nil),
+                    equipment: backstage ? (index % 2 == 0 ? "camera" : "soundDesk") : nil,
+                    monochrome: backstage,
+                    suggestion: index % 11 == 3,
+                    smiling: index % 6 == 0,
+                    handsRaised: index % 8 == 2,
+                    subjectExposure: index % 3 == 0,
+                    protectedBlacks: index % 5 == 0
                 )), now: now)
             } else {
                 progress = JobProgress(phase: .deciding)
-                live.apply(.decided(DecisionSummary(kept: total - 21, rejected: 21, reasons: [.blurry: 7, .duplicate: 14], sequences: 9, presetUsage: [:], denoiseSuggested: total / 4)), now: now)
+                live.apply(.decided(DecisionSummary(kept: total - 21, rejected: 21, reasons: [.blurry: 7, .duplicate: 11, .badExpression: 3], sequences: 9, presetUsage: [:], denoiseSuggested: total / 4, monochrome: total / 9, suggestions: total / 11, needsReview: 4)), now: now)
             }
         case .deciding:
             if tick % 12 == 0 {

@@ -8,8 +8,12 @@ struct PhotoInspector: View {
     let photo: SessionPhoto
 
     private var presetName: String? {
-        guard let id = photo.plan?.presetID else { return nil }
-        return model.presets[session.profileID]?.first(where: { $0.id == id })?.name
+        name(of: photo.plan?.presetID)
+    }
+
+    private func name(of presetID: String?) -> String? {
+        guard let presetID else { return nil }
+        return model.presets[session.profileID]?.first(where: { $0.id == presetID })?.name
     }
 
     var body: some View {
@@ -87,6 +91,9 @@ struct PhotoInspector: View {
                 Section("Pré-edição") {
                     LabeledContent("Origem", value: plan.source.label)
                     if let presetName { LabeledContent("Preset", value: presetName) }
+                    if plan.isMonochrome {
+                        Label("Preto e branco", systemImage: "circle.lefthalf.filled")
+                    }
                     if let exposure = plan.settings.double("Exposure2012") {
                         LabeledContent("Exposição", value: Format.exposure(exposure))
                     }
@@ -98,6 +105,92 @@ struct PhotoInspector: View {
                     }
                     if !plan.referenceFiles.isEmpty {
                         LabeledContent("Parecida com", value: plan.referenceFiles.joined(separator: ", "))
+                    }
+                    if let likelihood = plan.monochromeLikelihood, likelihood > 0 {
+                        LabeledContent("P&B nas parecidas", value: Format.percent(likelihood))
+                    }
+                    ForEach(plan.notes ?? [], id: \.self) { note in
+                        Label(note.label, systemImage: note.symbol)
+                            .foregroundStyle(.secondary)
+                    }
+                    if plan.needsReview == true {
+                        Label("Vale conferir esta edição", systemImage: "exclamationmark.bubble")
+                            .foregroundStyle(.orange)
+                    }
+                }
+
+                if let alternatives = plan.alternatives, !alternatives.isEmpty {
+                    Section {
+                        ForEach(alternatives) { alternative in
+                            LabeledContent {
+                                Button("Usar") {
+                                    model.useAlternative(alternative.id, for: photo.id, in: session.id)
+                                }
+                                .help("Usar esta versão e regravar o XMP")
+                            } label: {
+                                Label {
+                                    Text(alternative.reason.label)
+                                    Text(alternativeDetail(alternative))
+                                } icon: {
+                                    Image(systemName: alternative.isMonochrome ? "circle.lefthalf.filled" : "paintpalette")
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Outras versões")
+                    } footer: {
+                        if plan.activeAlternative != nil {
+                            Text("Você trocou a versão. A escolha continua valendo se o evento for reprocessado.")
+                        }
+                    }
+                }
+            }
+
+            if let analysis = photo.analysis, hasSceneDetails(analysis) {
+                Section("Cena") {
+                    let scene = SceneClassifier.assess(analysis)
+                    if !scene.categories.isEmpty {
+                        LabeledContent("Tipo", value: scene.categories.prefix(3).map(\.label).joined(separator: " · "))
+                    }
+                    if !scene.equipment.isEmpty {
+                        LabeledContent("Equipamento", value: scene.equipment.map(SceneClassifier.equipmentName).joined(separator: ", "))
+                    }
+                    if let people = analysis.peopleCount, people > 0 {
+                        LabeledContent("Pessoas", value: "\(people)")
+                    }
+                    if let raised = analysis.handsRaised, raised > 0 {
+                        LabeledContent("Mãos levantadas", value: "\(raised)")
+                    }
+                    if let subject = analysis.subject {
+                        LabeledContent(subject.faceLuma != nil ? "Luz no rosto" : "Luz no assunto", value: Format.percent(subject.keyLuma))
+                        LabeledContent("Luz no fundo", value: Format.percent(subject.backgroundLuma))
+                        if subject.isLowKey {
+                            Label("Assunto iluminado em fundo escuro", systemImage: "moon.stars")
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    if let color = analysis.color {
+                        LabeledContent("Cor", value: colorDescription(color))
+                    }
+                }
+            }
+
+            if let analysis = photo.analysis, let face = analysis.prominentFaces().max(by: { $0.bounds.width < $1.bounds.width }) {
+                Section("Expressão") {
+                    let expression = ExpressionScorer.assess(face, typicalOpenness: nil, thresholds: .forRigor(.balanced))
+                    LabeledContent("Olhos", value: eyesDescription(face, expression))
+                    if face.smile != nil {
+                        LabeledContent("Sorriso", value: expression.smiling ? "Sim" : "Não")
+                    }
+                    if face.mouthOpenness != nil {
+                        LabeledContent("Boca", value: mouthDescription(face, expression))
+                    }
+                    if let quality = face.captureQuality {
+                        LabeledContent("Qualidade do rosto", value: Format.percent(quality))
+                    }
+                    if face.isProfile {
+                        Label("Rosto de perfil", systemImage: "person.crop.rectangle")
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -130,6 +223,40 @@ struct PhotoInspector: View {
         }
         .formStyle(.grouped)
         .controlSize(.regular)
+    }
+
+    private func alternativeDetail(_ alternative: EditAlternative) -> String {
+        var parts: [String] = []
+        if let name = name(of: alternative.presetID) { parts.append(name) }
+        if alternative.isMonochrome { parts.append("P&B") }
+        if let exposure = alternative.settings.double("Exposure2012") { parts.append(Format.exposure(exposure)) }
+        return parts.joined(separator: " · ")
+    }
+
+    private func hasSceneDetails(_ analysis: PhotoAnalysis) -> Bool {
+        analysis.sceneLabels != nil || analysis.subject != nil || analysis.color != nil
+    }
+
+    private func colorDescription(_ color: ColorStats) -> String {
+        if color.isNearlyMonochrome { return "Quase sem cor" }
+        if color.strangeColorScore >= 0.45 {
+            if let hue = color.dominantHue, color.strongColorFraction > 0.15 { return "Estranha (luz \(Format.hueName(hue)))" }
+            return "Estranha (pele fora do tom)"
+        }
+        if let hue = color.dominantHue, color.strongColorFraction > 0.2 { return "Luz \(Format.hueName(hue)) forte" }
+        return color.saturation > 0.3 ? "Saturada" : "Natural"
+    }
+
+    private func eyesDescription(_ face: FaceInfo, _ expression: ExpressionAssessment) -> String {
+        guard let openness = face.eyeOpenness else { return "—" }
+        if openness < CullingThresholds.forRigor(.balanced).closedEyeOpenness { return "Fechados" }
+        return expression.halfBlink ? "Semicerrados" : "Abertos"
+    }
+
+    private func mouthDescription(_ face: FaceInfo, _ expression: ExpressionAssessment) -> String {
+        if expression.awkwardMouth { return "Torta, no meio de uma palavra" }
+        guard let openness = face.mouthOpenness else { return "—" }
+        return openness > 0.18 ? "Aberta" : "Fechada"
     }
 
     private func exposureLine(_ analysis: PhotoAnalysis) -> String {

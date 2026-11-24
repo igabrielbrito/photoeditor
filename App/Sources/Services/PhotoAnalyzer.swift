@@ -1,4 +1,5 @@
 import CoreImage
+import CoreVideo
 import Foundation
 import ImageIO
 import PhotoEditorCore
@@ -16,17 +17,19 @@ enum AnalyzerError: LocalizedError {
 }
 
 /// Analisa uma foto inteiramente no Mac, sem internet: metadados, prévia,
-/// nitidez, exposição, rostos, olhos, "impressão digital" da cena e nota
-/// estética (macOS 15+).
+/// nitidez, exposição, rostos (olhos, sorriso, boca, pose da cabeça),
+/// pessoas e silhueta, mãos levantadas, o que chama atenção, o que aparece
+/// na cena, cores, "impressão digital" da cena e nota estética.
 ///
 /// Usa a prévia JPEG que a câmera embute no RAW, então não precisa revelar o
-/// arquivo inteiro — por isso é rápido mesmo com centenas de fotos.
+/// arquivo inteiro.
 struct PhotoAnalyzer: Sendable {
     /// Onde gravar as miniaturas da grade (nil = não grava).
     var thumbnailsFolder: URL?
 
-    static let analysisSize = 1024
-    static let graySize = 768
+    static let analysisSize = 1536
+    static let graySize = 1024
+    static let colorSize = 384
     static let thumbnailSize = 480
 
     func analyze(_ url: URL, id: String) async throws -> PhotoAnalysis {
@@ -68,22 +71,31 @@ struct PhotoAnalyzer: Sendable {
                 }
             }
             for (index, observation) in observations.enumerated() {
-                let box = observation.boundingBox
-                // Vision usa origem no canto inferior esquerdo.
-                let rect = PhotoEditorCore.NormalizedRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
-                faces.append(FaceInfo(
-                    bounds: rect,
-                    captureQuality: qualities[index],
-                    leftEyeOpenness: Self.openness(observation.landmarks?.leftEye),
-                    rightEyeOpenness: Self.openness(observation.landmarks?.rightEye),
-                    sharpness: gray?.laplacianVariance(in: rect.expanded(by: 1.15))
-                ))
+                faces.append(Self.face(observation, quality: qualities[index], gray: gray))
             }
             if let observation = printRequest.results?.first {
                 featurePrint = Self.floats(from: observation)
             }
         } catch {
             // Sem Vision a foto ainda é analisada pela nitidez e exposição.
+        }
+
+        // O que aparece na cena, pessoas, pose, atenção e silhueta.
+        let scene = Self.sceneObservations(handler)
+
+        var subject: SubjectStats?
+        if let gray {
+            subject = SubjectAnalyzer.analyze(.init(
+                gray: gray,
+                faces: faces,
+                personMask: scene.personMask,
+                saliency: scene.saliency,
+                salientRects: scene.salientRects
+            ))
+        }
+        var color: ColorStats?
+        if let rgb = Self.rgbImage(from: preview, maxSize: Self.colorSize) {
+            color = ColorAnalyzer.analyze(rgb, faces: FaceInfo.prominent(faces).map(\.bounds))
         }
 
         var aesthetic: Double?
@@ -121,8 +133,143 @@ struct PhotoAnalyzer: Sendable {
             faces: faces,
             featurePrint: featurePrint,
             aestheticScore: aesthetic,
-            isUtility: utility
+            isUtility: utility,
+            subject: subject,
+            color: color,
+            sceneLabels: scene.labels,
+            peopleCount: scene.people,
+            handsRaised: scene.handsRaised
         )
+    }
+
+    // MARK: - Rostos
+
+    static func face(_ observation: VNFaceObservation, quality: Double?, gray: GrayImage?) -> FaceInfo {
+        let box = observation.boundingBox
+        // Vision usa origem no canto inferior esquerdo.
+        let rect = PhotoEditorCore.NormalizedRect(x: box.minX, y: 1 - box.maxY, width: box.width, height: box.height)
+        let landmarks = observation.landmarks
+        let leftEye = points(landmarks?.leftEye)
+        let rightEye = points(landmarks?.rightEye)
+        let mouth = points(landmarks?.outerLips).flatMap { outer in
+            FaceGeometry.mouth(outer: outer, inner: points(landmarks?.innerLips), leftEye: leftEye, rightEye: rightEye)
+        }
+        func degrees(_ value: NSNumber?) -> Double? { value.map { $0.doubleValue * 180 / .pi } }
+        return FaceInfo(
+            bounds: rect,
+            captureQuality: quality,
+            leftEyeOpenness: leftEye.flatMap(FaceGeometry.eyeOpenness),
+            rightEyeOpenness: rightEye.flatMap(FaceGeometry.eyeOpenness),
+            sharpness: gray?.laplacianVariance(in: rect.expanded(by: 1.15)),
+            smile: mouth?.smile,
+            mouthOpenness: mouth?.openness,
+            mouthAsymmetry: mouth?.asymmetry,
+            yaw: degrees(observation.yaw),
+            pitch: degrees(observation.pitch),
+            roll: degrees(observation.roll),
+            luma: gray?.regionLuma(in: rect.clamped().inset(0.25))?.mean
+        )
+    }
+
+    static func points(_ region: VNFaceLandmarkRegion2D?) -> [PhotoEditorCore.NormalizedPoint]? {
+        guard let region, region.pointCount >= 4 else { return nil }
+        return region.normalizedPoints.map { PhotoEditorCore.NormalizedPoint(x: Double($0.x), y: Double($0.y)) }
+    }
+
+    // MARK: - Cena
+
+    struct SceneObservations {
+        var labels: [SceneLabel]?
+        var people: Int?
+        var handsRaised: Int?
+        var personMask: GrayImage?
+        var saliency: GrayImage?
+        var salientRects: [PhotoEditorCore.NormalizedRect] = []
+    }
+
+    /// Cada pedido roda separado: se um falhar, os outros continuam valendo.
+    static func sceneObservations(_ handler: VNImageRequestHandler) -> SceneObservations {
+        var result = SceneObservations()
+
+        let classify = VNClassifyImageRequest()
+        if (try? handler.perform([classify])) != nil {
+            result.labels = (classify.results ?? [])
+                .filter { $0.confidence >= 0.1 }
+                .sorted { $0.confidence > $1.confidence }
+                .prefix(15)
+                .map { SceneLabel(identifier: $0.identifier, confidence: Double($0.confidence)) }
+        }
+
+        let humans = VNDetectHumanRectanglesRequest()
+        humans.upperBodyOnly = false
+        if (try? handler.perform([humans])) != nil {
+            result.people = humans.results?.count ?? 0
+        }
+
+        let pose = VNDetectHumanBodyPoseRequest()
+        if (try? handler.perform([pose])) != nil {
+            var raised = 0
+            for observation in pose.results ?? [] {
+                guard let joints = try? observation.recognizedPoints(.all) else { continue }
+                func joint(_ name: VNHumanBodyPoseObservation.JointName) -> VNRecognizedPoint? {
+                    guard let point = joints[name], point.confidence > 0.3 else { return nil }
+                    return point
+                }
+                // Vision: y para cima. Pulso acima do ombro = mão levantada.
+                let sides: [(VNRecognizedPoint?, VNRecognizedPoint?)] = [(joint(.leftWrist), joint(.leftShoulder)), (joint(.rightWrist), joint(.rightShoulder))]
+                if sides.contains(where: { wrist, shoulder in
+                    guard let wrist, let shoulder else { return false }
+                    return wrist.location.y > shoulder.location.y + 0.02
+                }) {
+                    raised += 1
+                }
+            }
+            result.handsRaised = raised
+        }
+
+        let saliency = VNGenerateAttentionBasedSaliencyImageRequest()
+        if (try? handler.perform([saliency])) != nil, let observation = saliency.results?.first {
+            result.saliency = grayImage(from: observation.pixelBuffer)
+            result.salientRects = (observation.salientObjects ?? []).map { box in
+                PhotoEditorCore.NormalizedRect(x: box.boundingBox.minX, y: 1 - box.boundingBox.maxY, width: box.boundingBox.width, height: box.boundingBox.height)
+            }
+        }
+
+        let segmentation = VNGeneratePersonSegmentationRequest()
+        segmentation.qualityLevel = .balanced
+        segmentation.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        if (try? handler.perform([segmentation])) != nil, let observation = segmentation.results?.first {
+            result.personMask = grayImage(from: observation.pixelBuffer)
+        }
+        return result
+    }
+
+    /// Lê uma máscara do Vision (8 bits, ou float de 0 a 1) como imagem em tons de cinza.
+    static func grayImage(from buffer: CVPixelBuffer) -> GrayImage? {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+        let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+        guard width > 0, height > 0, let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+        var pixels = [UInt8](repeating: 0, count: width * height)
+        switch CVPixelBufferGetPixelFormatType(buffer) {
+        case kCVPixelFormatType_OneComponent8:
+            for y in 0..<height {
+                let row = base.advanced(by: y * rowBytes).assumingMemoryBound(to: UInt8.self)
+                for x in 0..<width { pixels[y * width + x] = row[x] }
+            }
+        case kCVPixelFormatType_OneComponent32Float:
+            for y in 0..<height {
+                let row = base.advanced(by: y * rowBytes).assumingMemoryBound(to: Float.self)
+                for x in 0..<width {
+                    let value = row[x].isFinite ? row[x] : 0
+                    pixels[y * width + x] = UInt8(clamping: Int((value * 255).rounded()))
+                }
+            }
+        default:
+            return nil
+        }
+        return GrayImage(width: width, height: height, pixels: pixels)
     }
 
     // MARK: - Metadados
@@ -236,6 +383,25 @@ struct PhotoAnalyzer: Sendable {
         return drawn ? GrayImage(width: width, height: height, pixels: pixels) : nil
     }
 
+    static func rgbImage(from image: CGImage, maxSize: Int) -> RGBImage? {
+        let longest = max(image.width, image.height)
+        let scale = longest > maxSize ? Double(maxSize) / Double(longest) : 1
+        let width = max(8, Int(Double(image.width) * scale))
+        let height = max(8, Int(Double(image.height) * scale))
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn: Bool = pixels.withUnsafeMutableBytes { buffer in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? RGBImage(width: width, height: height, rgba: pixels) : nil
+    }
+
     static func writeJPEG(_ image: CGImage, to url: URL, quality: Double = 0.82) {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil) else { return }
@@ -244,15 +410,6 @@ struct PhotoAnalyzer: Sendable {
     }
 
     // MARK: - Vision
-
-    /// Altura ÷ largura do contorno do olho. Olho aberto ≈ 0,3; fechado ≈ 0,1 ou menos.
-    static func openness(_ region: VNFaceLandmarkRegion2D?) -> Double? {
-        guard let region, region.pointCount >= 4 else { return nil }
-        let points = region.normalizedPoints
-        let xs = points.map(\.x), ys = points.map(\.y)
-        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max(), maxX - minX > 0 else { return nil }
-        return Double((maxY - minY) / (maxX - minX))
-    }
 
     static func floats(from observation: VNFeaturePrintObservation) -> [Float]? {
         let count = observation.elementCount

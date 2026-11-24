@@ -144,6 +144,12 @@ public struct CullingSettings: Equatable, Codable, Sendable {
     public var sequenceMaxGapSeconds: Double
     /// Distância máxima entre vetores de características para considerar "a mesma cena".
     public var sequenceMaxDistance: Double
+    /// Caretas: olhos semicerrados, boca torta no meio de uma palavra.
+    public var expression: RuleAction
+    /// Foco no fundo em vez do rosto.
+    public var missedFocus: RuleAction
+    /// Rosto principal cortado pela borda.
+    public var croppedFace: RuleAction
 
     public init(
         enabled: Bool = true,
@@ -154,7 +160,10 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         duplicates: RuleAction = .reject,
         keepPerSequence: Int = 1,
         sequenceMaxGapSeconds: Double = 2.0,
-        sequenceMaxDistance: Double = 0.6
+        sequenceMaxDistance: Double = 0.6,
+        expression: RuleAction = .reject,
+        missedFocus: RuleAction = .reject,
+        croppedFace: RuleAction = .flag
     ) {
         self.enabled = enabled
         self.rigor = rigor
@@ -165,10 +174,14 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         self.keepPerSequence = keepPerSequence
         self.sequenceMaxGapSeconds = sequenceMaxGapSeconds
         self.sequenceMaxDistance = sequenceMaxDistance
+        self.expression = expression
+        self.missedFocus = missedFocus
+        self.croppedFace = croppedFace
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, rigor, blur, eyesClosed, badExposure, duplicates, keepPerSequence, sequenceMaxGapSeconds, sequenceMaxDistance
+        case expression, missedFocus, croppedFace
     }
 
     public init(from decoder: Decoder) throws {
@@ -183,6 +196,9 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         keepPerSequence = try c.decodeIfPresent(Int.self, forKey: .keepPerSequence) ?? d.keepPerSequence
         sequenceMaxGapSeconds = try c.decodeIfPresent(Double.self, forKey: .sequenceMaxGapSeconds) ?? d.sequenceMaxGapSeconds
         sequenceMaxDistance = try c.decodeIfPresent(Double.self, forKey: .sequenceMaxDistance) ?? d.sequenceMaxDistance
+        expression = (try? c.decodeIfPresent(RuleAction.self, forKey: .expression)) ?? d.expression
+        missedFocus = (try? c.decodeIfPresent(RuleAction.self, forKey: .missedFocus)) ?? d.missedFocus
+        croppedFace = (try? c.decodeIfPresent(RuleAction.self, forKey: .croppedFace)) ?? d.croppedFace
     }
 }
 
@@ -215,6 +231,21 @@ public struct EditingSettings: Equatable, Codable, Sendable {
     public var neighborWeights: NeighborWeights
     /// Marca com palavra-chave as fotos em que você provavelmente usaria Denoise.
     public var suggestDenoise: Bool
+    /// Mede a exposição pelo assunto (rosto, pessoa) em vez da foto inteira.
+    public var exposureBySubject: Bool
+    /// Não deixa a correção estourar o rosto ou o assunto.
+    public var protectHighlights: Bool
+    /// Em fundos escuros (palco), segura a correção e compensa os pretos.
+    public var protectBlacks: Bool
+    /// O que fazer em cada tipo de cena (bastidores em P&B, cor estranha...).
+    public var sceneRules: SceneRules
+    /// Confere a edição com os dois métodos (semelhança e modelo) e sugere outra
+    /// versão quando eles discordam.
+    public var doubleCheck: Bool
+    /// Usa o mesmo preset nas fotos de uma mesma cena.
+    public var consistentScenes: Bool
+    /// Como entregar as versões alternativas sugeridas.
+    public var alternativeOutput: AlternativeOutput
 
     public init(
         enabled: Bool = true,
@@ -230,7 +261,14 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         fallbackProcessVersion: String = "15.4",
         method: PredictionMethod = .automatic,
         neighborWeights: NeighborWeights = NeighborWeights(),
-        suggestDenoise: Bool = true
+        suggestDenoise: Bool = true,
+        exposureBySubject: Bool = true,
+        protectHighlights: Bool = true,
+        protectBlacks: Bool = true,
+        sceneRules: SceneRules = SceneRules(),
+        doubleCheck: Bool = true,
+        consistentScenes: Bool = true,
+        alternativeOutput: AlternativeOutput = .keyword
     ) {
         self.enabled = enabled
         self.defaultPresetID = defaultPresetID
@@ -246,12 +284,20 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         self.method = method
         self.neighborWeights = neighborWeights
         self.suggestDenoise = suggestDenoise
+        self.exposureBySubject = exposureBySubject
+        self.protectHighlights = protectHighlights
+        self.protectBlacks = protectBlacks
+        self.sceneRules = sceneRules
+        self.doubleCheck = doubleCheck
+        self.consistentScenes = consistentScenes
+        self.alternativeOutput = alternativeOutput
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, defaultPresetID, learnFromExamples, minimumExamples, neighbors, harmonizeExposure
         case exposureStrength, maxExposureShift, harmonizeWhiteBalance, whiteBalanceStrength, fallbackProcessVersion
         case method, neighborWeights, suggestDenoise
+        case exposureBySubject, protectHighlights, protectBlacks, sceneRules, doubleCheck, consistentScenes, alternativeOutput
     }
 
     public init(from decoder: Decoder) throws {
@@ -271,6 +317,13 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         method = (try? c.decodeIfPresent(PredictionMethod.self, forKey: .method)) ?? d.method
         neighborWeights = (try? c.decodeIfPresent(NeighborWeights.self, forKey: .neighborWeights)) ?? d.neighborWeights
         suggestDenoise = try c.decodeIfPresent(Bool.self, forKey: .suggestDenoise) ?? d.suggestDenoise
+        exposureBySubject = try c.decodeIfPresent(Bool.self, forKey: .exposureBySubject) ?? d.exposureBySubject
+        protectHighlights = try c.decodeIfPresent(Bool.self, forKey: .protectHighlights) ?? d.protectHighlights
+        protectBlacks = try c.decodeIfPresent(Bool.self, forKey: .protectBlacks) ?? d.protectBlacks
+        sceneRules = (try? c.decodeIfPresent(SceneRules.self, forKey: .sceneRules)) ?? d.sceneRules
+        doubleCheck = try c.decodeIfPresent(Bool.self, forKey: .doubleCheck) ?? d.doubleCheck
+        consistentScenes = try c.decodeIfPresent(Bool.self, forKey: .consistentScenes) ?? d.consistentScenes
+        alternativeOutput = (try? c.decodeIfPresent(AlternativeOutput.self, forKey: .alternativeOutput)) ?? d.alternativeOutput
     }
 }
 
@@ -286,6 +339,51 @@ public enum PredictionMethod: String, Codable, CaseIterable, Sendable {
     case combined
 }
 
+/// O que fazer quando a foto é de um tipo de cena.
+public enum SceneAction: String, Codable, CaseIterable, Sendable {
+    /// Aplica a edição (ex.: deixa em preto e branco).
+    case apply
+    /// Só sugere testar (palavra-chave e opção no app).
+    case suggest
+    /// Não faz nada.
+    case ignore
+}
+
+/// Regras por tipo de cena.
+public struct SceneRules: Equatable, Codable, Sendable {
+    /// Bastidores e voluntários (câmera, tripé, computador, mesa de som): preto e branco.
+    public var backstage: SceneAction
+    /// Cor estranha (luz de LED forte, pele roxa ou azul): preto e branco.
+    public var strangeColor: SceneAction
+    /// Preset de preto e branco usado pelas regras. nil = escolhe sozinho
+    /// (o P&B que você mais usa, ou o primeiro P&B importado).
+    public var monochromePresetID: String?
+
+    public init(backstage: SceneAction = .apply, strangeColor: SceneAction = .suggest, monochromePresetID: String? = nil) {
+        self.backstage = backstage
+        self.strangeColor = strangeColor
+        self.monochromePresetID = monochromePresetID
+    }
+
+    enum CodingKeys: String, CodingKey { case backstage, strangeColor, monochromePresetID }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = SceneRules()
+        backstage = (try? c.decodeIfPresent(SceneAction.self, forKey: .backstage)) ?? d.backstage
+        strangeColor = (try? c.decodeIfPresent(SceneAction.self, forKey: .strangeColor)) ?? d.strangeColor
+        monochromePresetID = try c.decodeIfPresent(String.self, forKey: .monochromePresetID)
+    }
+}
+
+/// Como as versões alternativas chegam ao Lightroom.
+public enum AlternativeOutput: String, Codable, CaseIterable, Sendable {
+    /// Palavra-chave "PhotoEditor: testar …" (e a troca pelo app).
+    case keyword
+    /// Também cria uma cópia do arquivo com a outra edição (IMG_1234-PB.CR2).
+    case duplicate
+}
+
 /// Pesos da distância entre duas fotos na comparação por semelhança.
 public struct NeighborWeights: Equatable, Codable, Sendable {
     /// Quantas fotos parecidas consultar.
@@ -296,15 +394,28 @@ public struct NeighborWeights: Equatable, Codable, Sendable {
     public var luma: Double
     /// Peso da diferença de temperatura de cor da câmera (por mired).
     public var whiteBalance: Double
+    /// Peso da diferença de luz do assunto (rosto/pessoa).
+    public var subject: Double
+    /// Peso da diferença de cor (saturação, cor estranha).
+    public var color: Double
+    /// Peso da diferença de cena (bastidores, palco).
+    public var scene: Double
+    /// Quanto adaptar a exposição à luz desta foto (0 = repete a exposição das
+    /// fotos parecidas; 1 = deixa o assunto tão claro quanto você deixou nelas).
+    public var exposureAdaptation: Double
 
-    public init(neighbors: Int = 7, iso: Double = 0.08, luma: Double = 1.2, whiteBalance: Double = 1.0 / 150) {
+    public init(neighbors: Int = 7, iso: Double = 0.08, luma: Double = 1.2, whiteBalance: Double = 1.0 / 150, subject: Double = 0.8, color: Double = 0.6, scene: Double = 0.4, exposureAdaptation: Double = 0.5) {
         self.neighbors = neighbors
         self.iso = iso
         self.luma = luma
         self.whiteBalance = whiteBalance
+        self.subject = subject
+        self.color = color
+        self.scene = scene
+        self.exposureAdaptation = exposureAdaptation
     }
 
-    enum CodingKeys: String, CodingKey { case neighbors, iso, luma, whiteBalance }
+    enum CodingKeys: String, CodingKey { case neighbors, iso, luma, whiteBalance, subject, color, scene, exposureAdaptation }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -313,6 +424,10 @@ public struct NeighborWeights: Equatable, Codable, Sendable {
         iso = try c.decodeIfPresent(Double.self, forKey: .iso) ?? d.iso
         luma = try c.decodeIfPresent(Double.self, forKey: .luma) ?? d.luma
         whiteBalance = try c.decodeIfPresent(Double.self, forKey: .whiteBalance) ?? d.whiteBalance
+        subject = try c.decodeIfPresent(Double.self, forKey: .subject) ?? d.subject
+        color = try c.decodeIfPresent(Double.self, forKey: .color) ?? d.color
+        scene = try c.decodeIfPresent(Double.self, forKey: .scene) ?? d.scene
+        exposureAdaptation = try c.decodeIfPresent(Double.self, forKey: .exposureAdaptation) ?? d.exposureAdaptation
     }
 }
 

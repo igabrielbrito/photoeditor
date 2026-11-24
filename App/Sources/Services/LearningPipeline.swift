@@ -68,7 +68,11 @@ struct LearningPipeline: Sendable {
         }
 
         // 2. Analisar em paralelo o que ainda não foi analisado
-        let missing = candidates.filter { knownAnalyses[$0.relative]?.featurePrint == nil }.map(\.relative)
+        // Também reanalisa fotos de sessões antigas, sem a análise nova (assunto, cor, cena).
+        let missing = candidates.filter { candidate in
+            guard let known = knownAnalyses[candidate.relative] else { return true }
+            return known.featurePrint == nil || known.subject == nil
+        }.map(\.relative)
         let analyzer = PhotoAnalyzer(thumbnailsFolder: nil)
         let total = missing.count
         let progress = self.progress
@@ -79,22 +83,19 @@ struct LearningPipeline: Sendable {
         // 3. Montar os exemplos
         let eventName = source ?? folder.lastPathComponent
         for candidate in candidates {
-            let analysis = knownAnalyses[candidate.relative] ?? outcomes[candidate.relative]?.analysis
+            let analysis = outcomes[candidate.relative]?.analysis ?? knownAnalyses[candidate.relative]
             guard let analysis, let print = analysis.featurePrint else {
                 result.failed += 1
                 continue
             }
             let preset = PresetMatcher.bestMatch(for: candidate.settings, among: presets)
             if candidate.usedDenoise { result.withDenoise += 1 }
+            var named = analysis
+            named.id = candidate.file.fileName
             result.examples.append(ExampleRecord(
                 id: candidate.file.fingerprint,
-                fileName: candidate.file.fileName,
+                analysis: named,
                 featurePrint: print,
-                iso: analysis.iso,
-                meanLuma: analysis.exposure.meanLuma,
-                asShotTemperature: analysis.asShotTemperature,
-                asShotTint: analysis.asShotTint,
-                cameraModel: analysis.cameraModel,
                 presetID: preset?.id,
                 settings: candidate.settings,
                 source: eventName,

@@ -22,14 +22,15 @@ enum DemoData {
             installPresets(in: profile, model: model)
         }
         guard let profile = model.profiles.first else { return }
+        let presets = model.presets[profile.id] ?? []
 
         let calendar = Calendar.current
         let sunday = calendar.nextDate(after: Date().addingTimeInterval(-8 * 86400), matching: DateComponents(hour: 19, minute: 30, weekday: 1), matchingPolicy: .nextTime) ?? Date()
         let wednesday = calendar.nextDate(after: sunday.addingTimeInterval(-7 * 86400), matching: DateComponents(hour: 20, minute: 0, weekday: 4), matchingPolicy: .nextTime) ?? Date()
 
-        let main = makeSession(name: "Culto Domingo Noite", date: sunday, count: 64, seed: 1, profile: profile)
-        let older = makeSession(name: "Culto Quarta Noite", date: wednesday, count: 36, seed: 7, profile: profile)
-        var running = makeSession(name: "Conferência de Jovens", date: Date(), count: 48, seed: 13, profile: profile)
+        let main = makeSession(name: "Culto Domingo Noite", date: sunday, count: 64, seed: 1, profile: profile, presets: presets)
+        let older = makeSession(name: "Culto Quarta Noite", date: wednesday, count: 36, seed: 7, profile: profile, presets: presets)
+        var running = makeSession(name: "Conferência de Jovens", date: Date(), count: 48, seed: 13, profile: profile, presets: presets)
         running.status = .analyzing
         for index in running.photos.indices where index >= 28 {
             running.photos[index].analysis = nil
@@ -84,7 +85,7 @@ enum DemoData {
 
     // MARK: - Sessões
 
-    private static func makeSession(name: String, date: Date, count: Int, seed: UInt64, profile: Profile) -> ImportSession {
+    private static func makeSession(name: String, date: Date, count: Int, seed: UInt64, profile: Profile, presets: [LightroomPreset]) -> ImportSession {
         var generator = SeededGenerator(seed: seed)
         let id = UUID()
         let thumbnails = AppInfo.thumbnailsDirectory(for: id)
@@ -102,17 +103,53 @@ enum DemoData {
             if let image = renderStageImage(hue: hue, brightness: bright, blur: sharp < 50, variant: index, generator: &generator) {
                 PhotoAnalyzer.writeJPEG(image, to: thumbnails.appendingPathComponent(fileName + ".jpg"))
             }
+            // Bastidores (câmera, tripé, mesa de som), caretas, sorrisos e mãos levantadas.
+            let backstage = index % 9 == 0
+            let grimace = index % 15 == 3
             var faces: [FaceInfo] = []
             if index % 3 == 0 {
                 let closed = index % 13 == 6
+                let smile = Double.random(in: 0...1, using: &generator)
                 faces.append(FaceInfo(
-                    bounds: NormalizedRect(x: 0.4, y: 0.25, width: 0.12, height: 0.18),
-                    captureQuality: Double.random(in: 0.3...0.8, using: &generator),
-                    leftEyeOpenness: closed ? 0.05 : 0.3,
-                    rightEyeOpenness: closed ? 0.06 : 0.32,
-                    sharpness: sharp
+                    bounds: NormalizedRect(x: 0.4, y: 0.25, width: 0.14, height: 0.2),
+                    captureQuality: grimace ? 0.28 : Double.random(in: 0.5...0.85, using: &generator),
+                    leftEyeOpenness: closed ? 0.05 : (grimace ? 0.17 : 0.3),
+                    rightEyeOpenness: closed ? 0.06 : (grimace ? 0.16 : 0.32),
+                    sharpness: sharp * 0.6,
+                    smile: grimace ? 0.05 : smile,
+                    mouthOpenness: grimace ? 0.3 : (smile > 0.6 ? 0.12 : 0.02),
+                    mouthAsymmetry: grimace ? 0.2 : 0.03,
+                    yaw: Double.random(in: -20...20, using: &generator),
+                    luma: min(0.85, bright + 0.25)
                 ))
             }
+            let strange = index % 10 == 7
+            let subject = SubjectStats(
+                source: faces.isEmpty ? .person : .faces,
+                bounds: NormalizedRect(x: 0.3, y: 0.15, width: 0.4, height: 0.7),
+                coverage: 0.2,
+                meanLuma: min(0.9, bright + 0.2),
+                p95Luma: min(0.98, bright + 0.45),
+                highlightClip: bright > 0.8 ? 0.3 : 0.01,
+                faceLuma: faces.first?.luma,
+                backgroundLuma: backstage ? 0.3 : bright * 0.35,
+                backgroundShadowClip: backstage ? 0.05 : 0.45,
+                sharpness: sharp * 0.5,
+                backgroundSharpness: sharp * 0.4
+            )
+            let color = ColorStats(
+                saturation: backstage ? 0.12 : 0.32,
+                colorfulness: 0.3,
+                strongColorFraction: strange ? 0.45 : 0.12,
+                dominantHue: strange ? 285 : hue * 360,
+                dominantShare: 0.7,
+                castStrength: strange ? 0.35 : 0.1,
+                skinHue: faces.isEmpty ? nil : (strange ? 300 : 24),
+                skinSaturation: faces.isEmpty ? nil : 0.35
+            )
+            let labels: [SceneLabel] = backstage
+                ? [SceneLabel(identifier: index % 2 == 0 ? "camera" : "mixing_console", confidence: 0.86), SceneLabel(identifier: "tripod", confidence: 0.52), SceneLabel(identifier: "people", confidence: 0.8)]
+                : [SceneLabel(identifier: "concert", confidence: 0.7), SceneLabel(identifier: "people", confidence: 0.9), SceneLabel(identifier: "light", confidence: 0.5)]
             let analysis = PhotoAnalysis(
                 id: fileName,
                 captureDate: date.addingTimeInterval(Double(scene) * 45 + Double(index % 4) * 0.4),
@@ -128,7 +165,12 @@ enum DemoData {
                 exposure: ExposureStats(meanLuma: bright, highlightClip: bright > 0.8 ? 0.35 : 0.01, shadowClip: 0.1),
                 faces: faces,
                 featurePrint: [Float(scene), Float(hue), 0.2],
-                aestheticScore: Double.random(in: -0.3...0.8, using: &generator)
+                aestheticScore: Double.random(in: -0.3...0.8, using: &generator),
+                subject: subject,
+                color: color,
+                sceneLabels: labels,
+                peopleCount: backstage ? 1 : 1 + index % 5,
+                handsRaised: index % 8 == 2 ? 3 : 0
             )
             analyses.append(analysis)
             photos.append(SessionPhoto(id: fileName, analysis: analysis))
@@ -144,15 +186,19 @@ enum DemoData {
             photos: photos
         )
         let decisions = CullingEngine.evaluate(analyses, settings: profile.culling, output: profile.output)
-        let presetID = profile.editing.defaultPresetID
+        // A pré-edição de verdade (preset do perfil, exposição pelo assunto, regras de cena).
+        let plans = EditPlanner(presets: presets, examples: [], settings: profile.editing).planAll(analyses)
         for index in session.photos.indices {
             session.photos[index].decision = decisions[session.photos[index].id]
-            var settings = DevelopSettings()
-            settings.setNumber("Exposure2012", Double(index % 7) * 0.1 - 0.2)
-            settings["WhiteBalance"] = "Custom"
-            settings.setNumber("Temperature", 4200 + Double(index % 5) * 100)
-            settings.setNumber("Tint", 6)
-            session.photos[index].plan = EditPlan(presetID: presetID, settings: settings, source: .preset)
+            var plan = plans[session.photos[index].id]
+            // Conferência dupla: os dois métodos discordaram nesta foto.
+            if index % 12 == 7, var disputed = plan, let other = presets.first(where: { $0.id != disputed.presetID && !Monochrome.isMonochrome($0) }) {
+                disputed.needsReview = true
+                disputed.notes = (disputed.notes ?? []) + [.methodsDisagree]
+                disputed.alternatives = (disputed.alternatives ?? []) + [EditAlternative(reason: .otherPreset, presetID: other.id, settings: PresetTransfer.apply(disputed.settings, from: presets.first(where: { $0.id == disputed.presetID }), to: other), confidence: 0.41)]
+                plan = disputed
+            }
+            session.photos[index].setPlan(plan)
         }
         if session.photos.count > 10 { session.photos[10].override = .keep }
         return session
@@ -241,7 +287,7 @@ enum DemoData {
              <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
               <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/"
                crs:PresetType="Normal" crs:UUID="DEMO\(index)" crs:ProcessVersion="15.4"
-               crs:Contrast2012="+\(10 + index)" crs:Highlights2012="-40" crs:HasSettings="True">
+               crs:Contrast2012="+\(10 + index)" crs:Highlights2012="-40" crs:HasSettings="True"\(name == "Preto e Branco" ? " crs:ConvertToGrayscale=\"True\"" : "")>
                <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">\(name)</rdf:li></rdf:Alt></crs:Name>
                <crs:Group><rdf:Alt><rdf:li xml:lang="x-default">Cultos</rdf:li></rdf:Alt></crs:Group>
               </rdf:Description>

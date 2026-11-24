@@ -7,6 +7,12 @@ public enum CullReason: String, Codable, CaseIterable, Sendable {
     case overexposed
     case underexposed
     case duplicate
+    /// Careta: olhos semicerrados, boca torta no meio de uma palavra.
+    case badExpression
+    /// O foco foi para o fundo: o rosto está borrado, o resto está nítido.
+    case missedFocus
+    /// O rosto principal está cortado pela borda.
+    case croppedFace
 }
 
 public enum Verdict: String, Codable, Sendable {
@@ -53,15 +59,23 @@ public struct CullingThresholds: Equatable, Sendable {
     public var maxHighlightClip: Double
     public var minMeanLuma: Double
     public var maxMeanLuma: Double
+    /// Olho semicerrado: abertura abaixo dessa fração da abertura típica do evento.
+    public var halfBlinkRatio: Double
+    /// Boca torta: ângulo (radianos) entre os cantos da boca e a linha dos olhos.
+    public var mouthAsymmetry: Double
+    /// Nota mínima do macOS para um rosto grande e de frente.
+    public var minFaceQuality: Double
+    /// Quantos "desvios" abaixo da nitidez típica dos rostos do evento indica foco errado.
+    public var focusDeviations: Double
 
     public static func forRigor(_ rigor: Rigor) -> CullingThresholds {
         switch rigor {
         case .gentle:
-            return CullingThresholds(blurDeviations: 2.6, absoluteBlurFloor: 12, closedEyeOpenness: 0.12, maxHighlightClip: 0.30, minMeanLuma: 0.03, maxMeanLuma: 0.92)
+            return CullingThresholds(blurDeviations: 2.6, absoluteBlurFloor: 12, closedEyeOpenness: 0.12, maxHighlightClip: 0.30, minMeanLuma: 0.03, maxMeanLuma: 0.92, halfBlinkRatio: 0.5, mouthAsymmetry: 0.16, minFaceQuality: 0.12, focusDeviations: 2.4)
         case .balanced:
-            return CullingThresholds(blurDeviations: 2.0, absoluteBlurFloor: 20, closedEyeOpenness: 0.15, maxHighlightClip: 0.20, minMeanLuma: 0.05, maxMeanLuma: 0.88)
+            return CullingThresholds(blurDeviations: 2.0, absoluteBlurFloor: 20, closedEyeOpenness: 0.15, maxHighlightClip: 0.20, minMeanLuma: 0.05, maxMeanLuma: 0.88, halfBlinkRatio: 0.6, mouthAsymmetry: 0.12, minFaceQuality: 0.18, focusDeviations: 1.9)
         case .strict:
-            return CullingThresholds(blurDeviations: 1.5, absoluteBlurFloor: 30, closedEyeOpenness: 0.18, maxHighlightClip: 0.12, minMeanLuma: 0.07, maxMeanLuma: 0.85)
+            return CullingThresholds(blurDeviations: 1.5, absoluteBlurFloor: 30, closedEyeOpenness: 0.18, maxHighlightClip: 0.12, minMeanLuma: 0.07, maxMeanLuma: 0.85, halfBlinkRatio: 0.68, mouthAsymmetry: 0.09, minFaceQuality: 0.25, focusDeviations: 1.5)
         }
     }
 }
@@ -76,45 +90,53 @@ public enum CullingEngine {
     public static func evaluate(_ photos: [PhotoAnalysis], settings: CullingSettings, output: OutputSettings = OutputSettings()) -> [String: CullDecision] {
         guard !photos.isEmpty else { return [:] }
         let thresholds = CullingThresholds.forRigor(settings.rigor)
-
-        // Estatística de nitidez do evento (em log, que se comporta melhor).
-        let logSharpness = photos.map { log(max($0.subjectSharpness, 0.0001)) }
-        let center = Stats.median(logSharpness)
-        let spread = max(Stats.robustSpread(logSharpness), 0.35)
-        let useRelative = photos.count >= 8
+        let context = EventContext(photos)
 
         var decisions: [String: CullDecision] = [:]
         for (index, photo) in photos.enumerated() {
             var problems: [CullReason] = []
-            let logS = logSharpness[index]
+            let logS = context.logSharpness[index]
 
             // Nitidez
-            if settings.blur != .ignore {
-                let belowFloor = photo.subjectSharpness < thresholds.absoluteBlurFloor
-                let belowEvent = useRelative && logS < center - thresholds.blurDeviations * spread
-                if belowFloor || belowEvent { problems.append(.blurry) }
+            let belowFloor = photo.subjectSharpness < thresholds.absoluteBlurFloor
+            let belowEvent = context.useRelative && logS < context.center - thresholds.blurDeviations * context.spread
+            let blurry = belowFloor || belowEvent
+            if settings.blur != .ignore, blurry { problems.append(.blurry) }
+
+            // Foco no lugar errado (o rosto borrado, o resto nítido)
+            if settings.missedFocus != .ignore, !blurry, context.missedFocus(photo, thresholds: thresholds) {
+                problems.append(.missedFocus)
             }
 
             // Olhos fechados (só em rostos que são o assunto da foto)
+            let faces = photo.prominentFaces()
+            var eyesClosed = false
             if settings.eyesClosed != .ignore {
-                let faces = photo.prominentFaces()
                 let measured = faces.compactMap(\.eyeOpenness)
                 if !measured.isEmpty, measured.contains(where: { $0 < thresholds.closedEyeOpenness }) {
+                    eyesClosed = true
                     problems.append(.eyesClosed)
                 }
             }
 
-            // Exposição
-            if settings.badExposure != .ignore {
-                let e = photo.exposure
-                if e.highlightClip > thresholds.maxHighlightClip || e.meanLuma > thresholds.maxMeanLuma {
-                    problems.append(.overexposed)
-                } else if e.meanLuma < thresholds.minMeanLuma && e.shadowClip > 0.5 {
-                    problems.append(.underexposed)
-                }
+            // Expressão (careta) em rostos grandes o bastante para julgar
+            let expressions = faces.map { ExpressionScorer.assess($0, typicalOpenness: context.typicalOpenness, thresholds: thresholds) }
+            if settings.expression != .ignore, !eyesClosed, !blurry {
+                let judged = zip(faces, expressions).filter { $0.0.bounds.width >= 0.09 && context.faceIsSharpEnough($0.0) }
+                if judged.contains(where: { $0.1.isAwkward }) { problems.append(.badExpression) }
             }
 
-            let score = qualityScore(photo, logSharpness: logS, center: center, spread: spread, problems: problems)
+            // Rosto principal cortado pela borda
+            if settings.croppedFace != .ignore, let main = faces.max(by: { $0.bounds.width < $1.bounds.width }), main.bounds.width >= 0.08, main.touchesFrameEdge {
+                problems.append(.croppedFace)
+            }
+
+            // Exposição
+            if settings.badExposure != .ignore, let problem = exposureProblem(photo, thresholds: thresholds) {
+                problems.append(problem)
+            }
+
+            let score = qualityScore(photo, logSharpness: logS, context: context, expressions: expressions, problems: problems)
             var decision = CullDecision(verdict: .keep, score: score)
             for problem in problems {
                 if action(for: problem, in: settings) == .reject {
@@ -127,14 +149,19 @@ public enum CullingEngine {
             decisions[photo.id] = decision
         }
 
-        // Sequências de fotos parecidas: mantém só as melhores.
+        // Sequências de fotos parecidas: mantém só as melhores (melhor expressão e foco).
+        let byID = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let sequences = SequenceGrouper.group(photos, maxGapSeconds: settings.sequenceMaxGapSeconds, maxDistance: settings.sequenceMaxDistance)
         for (sequenceIndex, members) in sequences.enumerated() where members.count > 1 {
             let ranked = members.sorted { lhs, rhs in
                 let a = decisions[lhs]!, b = decisions[rhs]!
                 // Fotos já rejeitadas por outro motivo ficam por último.
                 if (a.verdict == .keep) != (b.verdict == .keep) { return a.verdict == .keep }
-                return a.score > b.score
+                if abs(a.score - b.score) > 0.015 { return a.score > b.score }
+                // Empate: a mais nítida onde importa.
+                let sharpA = byID[lhs]?.focusSharpness ?? byID[lhs]?.subjectSharpness ?? 0
+                let sharpB = byID[rhs]?.focusSharpness ?? byID[rhs]?.subjectSharpness ?? 0
+                return sharpA > sharpB
             }
             let keep = max(1, settings.keepPerSequence)
             for (rank, id) in ranked.enumerated() {
@@ -178,37 +205,117 @@ public enum CullingEngine {
         case .eyesClosed: return settings.eyesClosed
         case .overexposed, .underexposed: return settings.badExposure
         case .duplicate: return settings.duplicates
+        case .badExpression: return settings.expression
+        case .missedFocus: return settings.missedFocus
+        case .croppedFace: return settings.croppedFace
         }
     }
 
-    /// Nota de 0 a 1 combinando nitidez, rostos, estética e exposição.
-    static func qualityScore(_ photo: PhotoAnalysis, logSharpness: Double, center: Double, spread: Double, problems: [CullReason]) -> Double {
-        let z = (logSharpness - center) / spread
-        let sharpness = 1 / (1 + exp(-z))
+    /// Exposição pelo assunto quando ele é conhecido: um palco escuro com o
+    /// pregador bem iluminado não é foto "escura", e um telão estourado atrás
+    /// não é foto "estourada".
+    static func exposureProblem(_ photo: PhotoAnalysis, thresholds: CullingThresholds) -> CullReason? {
+        let e = photo.exposure
+        guard let subject = photo.subject else {
+            if e.highlightClip > thresholds.maxHighlightClip || e.meanLuma > thresholds.maxMeanLuma { return .overexposed }
+            if e.meanLuma < thresholds.minMeanLuma && e.shadowClip > 0.5 { return .underexposed }
+            return nil
+        }
+        let subjectBlown = subject.highlightClip > 0.25 || (subject.faceLuma ?? 0) > 0.93
+        let frameBlown = e.highlightClip > thresholds.maxHighlightClip * 1.5 && subject.p95Luma > 0.97
+        if subjectBlown || frameBlown || e.meanLuma > thresholds.maxMeanLuma { return .overexposed }
+        if subject.keyLuma < thresholds.minMeanLuma * 1.2 && subject.p95Luma < 0.2 { return .underexposed }
+        return nil
+    }
 
-        let faces = photo.prominentFaces()
-        let faceQuality: Double = {
-            let values = faces.compactMap(\.captureQuality)
-            guard !values.isEmpty else { return 0.5 }
-            return values.reduce(0, +) / Double(values.count)
-        }()
-        let eyes: Double = {
-            let values = faces.compactMap(\.eyeOpenness)
-            guard !values.isEmpty else { return 0.5 }
-            return Stats.clamp(values.min()! / 0.3, 0, 1)
+    /// Nota de 0 a 1 combinando foco, expressão, estética e exposição.
+    static func qualityScore(_ photo: PhotoAnalysis, logSharpness: Double, context: EventContext, expressions: [ExpressionAssessment], problems: [CullReason]) -> Double {
+        let z = (logSharpness - context.center) / context.spread
+        var focus = 1 / (1 + exp(-z))
+        if let faceSharpness = photo.prominentFaces().compactMap(\.sharpness).max(), let faceCenter = context.faceCenter {
+            let zf = (log(max(faceSharpness, 0.0001)) - faceCenter) / context.faceSpread
+            focus = 0.5 * focus + 0.5 / (1 + exp(-zf))
+        }
+
+        let expression: Double = {
+            guard !expressions.isEmpty else { return 0.5 }
+            return expressions.map(\.score).reduce(0, +) / Double(expressions.count)
         }()
         let aesthetic = photo.aestheticScore.map { ($0 + 1) / 2 } ?? 0.5
         let exposure: Double = {
+            if let subject = photo.subject {
+                let clipPenalty = Stats.clamp(subject.highlightClip * 4, 0, 1)
+                let key = subject.keyLuma
+                let darkPenalty = key < 0.12 ? (0.12 - key) / 0.12 : 0
+                let brightPenalty = key > 0.85 ? (key - 0.85) / 0.15 : 0
+                return Stats.clamp(1 - clipPenalty - darkPenalty - brightPenalty, 0, 1)
+            }
             let e = photo.exposure
             let clipPenalty = Stats.clamp(e.highlightClip * 3, 0, 1)
             let darkPenalty = e.meanLuma < 0.08 ? (0.08 - e.meanLuma) / 0.08 : 0
             return Stats.clamp(1 - clipPenalty - darkPenalty, 0, 1)
         }()
 
-        var score = 0.40 * sharpness + 0.20 * faceQuality + 0.10 * eyes + 0.20 * aesthetic + 0.10 * exposure
+        var score = 0.34 * focus + 0.26 * expression + 0.24 * aesthetic + 0.16 * exposure
+        if expressions.contains(where: \.smiling) { score += 0.03 }
+        if (photo.handsRaised ?? 0) > 0 { score += 0.04 }
         if photo.isUtility == true { score -= 0.2 }
         score -= 0.1 * Double(problems.count)
         return Stats.clamp(score, 0, 1)
+    }
+}
+
+/// O que é "normal" neste evento: nitidez típica, abertura típica dos olhos,
+/// nitidez típica dos rostos.
+struct EventContext {
+    let logSharpness: [Double]
+    let center: Double
+    let spread: Double
+    let useRelative: Bool
+    /// Abertura típica dos olhos dos rostos principais.
+    let typicalOpenness: Double?
+    /// Nitidez típica dos rostos principais (em log), quando há rostos suficientes.
+    let faceCenter: Double?
+    let faceSpread: Double
+
+    init(_ photos: [PhotoAnalysis]) {
+        logSharpness = photos.map { log(max($0.subjectSharpness, 0.0001)) }
+        center = Stats.median(logSharpness)
+        spread = max(Stats.robustSpread(logSharpness), 0.35)
+        useRelative = photos.count >= 8
+
+        let openness = photos.flatMap { $0.prominentFaces().filter { !$0.isProfile }.compactMap(\.eyeOpenness) }
+        typicalOpenness = openness.count >= 5 ? Stats.percentile(openness, 0.6) : nil
+
+        let faceLogs = photos.compactMap { photo -> Double? in
+            guard let value = photo.prominentFaces().filter({ $0.bounds.width >= 0.06 }).compactMap(\.sharpness).max() else { return nil }
+            return log(max(value, 0.0001))
+        }
+        if faceLogs.count >= 6 {
+            faceCenter = Stats.median(faceLogs)
+            faceSpread = max(Stats.robustSpread(faceLogs), 0.35)
+        } else {
+            faceCenter = nil
+            faceSpread = 0.5
+        }
+    }
+
+    /// O rosto não está entre os mais borrados do evento (para julgar a expressão).
+    func faceIsSharpEnough(_ face: FaceInfo) -> Bool {
+        guard let sharpness = face.sharpness, let faceCenter else { return true }
+        return log(max(sharpness, 0.0001)) >= faceCenter - 1.5 * faceSpread
+    }
+
+    /// Rosto principal bem mais borrado que os rostos deste evento, enquanto o
+    /// resto da foto está nítido: o foco foi para o fundo.
+    func missedFocus(_ photo: PhotoAnalysis, thresholds: CullingThresholds) -> Bool {
+        guard let faceCenter else { return false }
+        let faces = photo.prominentFaces().filter { $0.bounds.width >= 0.06 }
+        guard let faceSharpness = faces.compactMap(\.sharpness).max() else { return false }
+        let faceIsSoft = log(max(faceSharpness, 0.0001)) < faceCenter - thresholds.focusDeviations * faceSpread
+        let restIsSharp = log(max(photo.sharpness, 0.0001)) >= center - 0.5 * spread
+        let background = photo.subject?.backgroundSharpness ?? photo.sharpness
+        return faceIsSoft && restIsSharp && background > faceSharpness * 2.5
     }
 }
 

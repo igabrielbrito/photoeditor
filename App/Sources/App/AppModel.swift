@@ -365,10 +365,36 @@ final class AppModel {
             session.photos[photoIndex].override = (verdict == automatic) ? nil : verdict
         }
         if let profile = profile(session.profileID), session.status == .ready {
-            ImportPipeline.writeSidecars(&session, profile: profile, only: Set(photoIDs))
+            ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id), only: Set(photoIDs))
         }
         sessions[index] = session
         try? sessionStore.save(session)
+    }
+
+    /// Troca a pré-edição de uma foto por uma versão alternativa (P&B, versão
+    /// colorida, outro preset) e regrava o XMP. A escolha vale também quando o
+    /// evento for reprocessado.
+    func useAlternative(_ alternativeID: String, for photoID: String, in sessionID: UUID) {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
+              let photoIndex = sessions[index].photos.firstIndex(where: { $0.id == photoID }) else { return }
+        var session = sessions[index]
+        guard session.photos[photoIndex].useAlternative(alternativeID) else { return }
+        if let profile = profile(session.profileID), session.status == .ready {
+            let written = ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id), only: [photoID])
+            if written == 0 {
+                alert = AppAlert(
+                    title: "XMP não atualizado",
+                    message: "\(photoID) já tem edições suas no Lightroom, então o arquivo não foi alterado. A versão escolhida fica guardada aqui."
+                )
+            }
+        }
+        sessions[index] = session
+        try? sessionStore.save(session)
+    }
+
+    /// Nomes dos presets de um perfil (para as palavras-chave "testar …").
+    func presetNames(_ profileID: UUID) -> [String: String] {
+        Dictionary((presets[profileID] ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// Refaz seleção e pré-edição com as configurações atuais do perfil,
@@ -378,7 +404,7 @@ final class AppModel {
               let profile = profile(sessions[index].profileID) else { return }
         var session = sessions[index]
         ImportPipeline.decide(&session, profile: profile, cull: true, edit: true, presets: presets[profile.id] ?? [], examples: profileStore.loadExamples(for: profile.id), model: models[profile.id], preferredMethod: reports[profile.id]?.bestMethod)
-        let written = ImportPipeline.writeSidecars(&session, profile: profile)
+        let written = ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id))
         sessions[index] = session
         try? sessionStore.save(session)
         let untouched = session.photos.count - written
@@ -490,6 +516,8 @@ final class AppModel {
         for photo in session.photos {
             if let analysis = photo.analysis { analyses[photo.id] = analysis }
             if let hash = photo.writtenSidecarHash { untouched[photo.id] = hash }
+            // Cópias com a versão alternativa que você não mexeu também não são edições suas.
+            if let file = photo.alternativeFile, let hash = photo.alternativeSidecarHash { untouched[file] = hash }
         }
         runLearning(profileID: session.profileID, folder: session.folderURL, source: session.eventName, knownAnalyses: analyses, untouched: untouched)
     }

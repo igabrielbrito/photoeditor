@@ -8,6 +8,38 @@ enum VerdictFilter: Hashable {
     case rejected
 }
 
+/// Filtros da pré-edição.
+enum EditFilter: Hashable, CaseIterable {
+    case suggestions
+    case review
+    case monochrome
+
+    var label: String {
+        switch self {
+        case .suggestions: return "Com outra versão para testar"
+        case .review: return "Para revisar a edição"
+        case .monochrome: return "Em preto e branco"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .suggestions: return "rectangle.2.swap"
+        case .review: return "exclamationmark.bubble"
+        case .monochrome: return "circle.lefthalf.filled"
+        }
+    }
+
+    func matches(_ photo: SessionPhoto) -> Bool {
+        guard let plan = photo.plan else { return false }
+        switch self {
+        case .suggestions: return !plan.suggestions.isEmpty
+        case .review: return plan.needsReview == true
+        case .monochrome: return plan.isMonochrome
+        }
+    }
+}
+
 /// Revisão de um evento: grade de fotos (conteúdo, sem vidro), barra de
 /// ferramentas de vidro com filtros e a ação principal, e um painel de
 /// progresso flutuante enquanto a importação roda.
@@ -20,6 +52,7 @@ struct SessionView: View {
 
     @State private var filter: VerdictFilter = .all
     @State private var reason: CullReason?
+    @State private var editFilter: EditFilter?
     @State private var selectedID: String?
     @AppStorage("showInspector") private var showInspector = true
     @AppStorage(ThumbnailZoom.key) private var cellSize: Double = ThumbnailZoom.defaultSize
@@ -45,6 +78,7 @@ struct SessionView: View {
             case .rejected: if photo.verdict != .reject { return false }
             }
             if let reason, !(photo.effectiveDecision?.allReasons.contains(reason) ?? false) { return false }
+            if let editFilter, !editFilter.matches(photo) { return false }
             return true
         }
     }
@@ -154,6 +188,7 @@ struct SessionView: View {
                 Button("Mostrar Todas") {
                     filter = .all
                     reason = nil
+                    editFilter = nil
                 }
             }
         } else {
@@ -265,6 +300,15 @@ struct SessionView: View {
                 model.setVerdict(photo.decision?.verdict, for: [photo.id], in: sessionID)
             }
         }
+        if let alternatives = photo.plan?.alternatives, !alternatives.isEmpty {
+            Menu("Usar Outra Versão", systemImage: "rectangle.2.swap") {
+                ForEach(alternatives) { alternative in
+                    Button(alternative.reason.label) {
+                        model.useAlternative(alternative.id, for: photo.id, in: sessionID)
+                    }
+                }
+            }
+        }
         Divider()
         Button("Ver em Tamanho Grande", systemImage: "arrow.up.left.and.arrow.down.right") {
             selectedID = photo.id
@@ -312,11 +356,20 @@ struct SessionView: View {
                     }
                 }
                 .pickerStyle(.inline)
+                Picker("Pré-edição", selection: $editFilter) {
+                    Label("Qualquer edição", systemImage: "circle.dashed").tag(EditFilter?.none)
+                    Divider()
+                    ForEach(EditFilter.allCases, id: \.self) { item in
+                        Label("\(item.label) (\(session.photos.filter(item.matches).count))", systemImage: item.symbol)
+                            .tag(Optional(item))
+                    }
+                }
+                .pickerStyle(.inline)
             } label: {
-                Label("Filtrar por motivo", systemImage: reason == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                Label("Filtrar", systemImage: reason == nil && editFilter == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
             }
             .disabled(showsStage)
-            .help(reason.map { "Mostrando: \($0.pluralLabel.lowercased())" } ?? "Filtrar por motivo")
+            .help(reason.map { "Mostrando: \($0.pluralLabel.lowercased())" } ?? editFilter.map { "Mostrando: \($0.label.lowercased())" } ?? "Filtrar por motivo ou pela pré-edição")
         }
 
         ToolbarSpacer(.fixed)
@@ -498,7 +551,8 @@ private struct PhotoCell: View {
                 .overlay { ThumbnailImage(url: thumbnail, contentMode: .fit) }
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .opacity(rejected ? 0.38 : 1)
-                .saturation(rejected ? 0.4 : 1)
+                // A miniatura é a cor da câmera: mostra em P&B quando a edição é P&B.
+                .saturation(photo.plan?.isMonochrome == true ? 0 : (rejected ? 0.4 : 1))
                 .overlay(alignment: .topLeading) { statusBadge(rejected: rejected) }
                 .overlay(alignment: .topTrailing) {
                     if photo.override != nil {
@@ -528,6 +582,20 @@ private struct PhotoCell: View {
                     Image(systemName: "exclamationmark.triangle")
                         .font(.caption)
                         .foregroundStyle(.orange)
+                }
+                if let plan = photo.plan, !rejected {
+                    if !plan.suggestions.isEmpty {
+                        Image(systemName: "rectangle.2.swap")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help("Tem outra versão para testar")
+                    }
+                    if plan.needsReview == true {
+                        Image(systemName: "exclamationmark.bubble")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help("Vale conferir a edição")
+                    }
                 }
             }
             .padding(.horizontal, 2)

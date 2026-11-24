@@ -7,23 +7,73 @@ public struct LearningInput: Sendable {
     public var meanLuma: Double
     public var asShotTemperature: Double?
     public var asShotTint: Double?
+    /// Luz do rosto/assunto (gama).
+    public var subjectLuma: Double?
+    /// Luz do fundo (gama).
+    public var backgroundLuma: Double?
+    /// Partes claras do assunto (percentil 95, gama).
+    public var subjectHighlights: Double?
+    /// Saturação média.
+    public var saturation: Double?
+    /// Chance de cor estranha.
+    public var strangeColor: Double?
+    /// Chance de bastidores.
+    public var backstage: Double?
+    /// Chance de palco.
+    public var stage: Double?
+    public var faceCount: Int?
+    /// Largura do maior rosto (fração da foto).
+    public var largestFace: Double?
 
-    public init(featurePrint: [Float], iso: Double?, meanLuma: Double, asShotTemperature: Double?, asShotTint: Double?) {
+    public init(featurePrint: [Float], iso: Double?, meanLuma: Double, asShotTemperature: Double?, asShotTint: Double?, subjectLuma: Double? = nil, backgroundLuma: Double? = nil, subjectHighlights: Double? = nil, saturation: Double? = nil, strangeColor: Double? = nil, backstage: Double? = nil, stage: Double? = nil, faceCount: Int? = nil, largestFace: Double? = nil) {
         self.featurePrint = featurePrint
         self.iso = iso
         self.meanLuma = meanLuma
         self.asShotTemperature = asShotTemperature
         self.asShotTint = asShotTint
+        self.subjectLuma = subjectLuma
+        self.backgroundLuma = backgroundLuma
+        self.subjectHighlights = subjectHighlights
+        self.saturation = saturation
+        self.strangeColor = strangeColor
+        self.backstage = backstage
+        self.stage = stage
+        self.faceCount = faceCount
+        self.largestFace = largestFace
+    }
+
+    /// - Parameter deep: a análise tem as informações novas (exemplos antigos não têm).
+    init(analysis: PhotoAnalysis, featurePrint: [Float], deep: Bool) {
+        let scene: SceneAssessment? = analysis.sceneLabels != nil ? SceneClassifier.assess(analysis) : nil
+        self.init(
+            featurePrint: featurePrint,
+            iso: analysis.iso,
+            meanLuma: analysis.exposure.meanLuma,
+            asShotTemperature: analysis.asShotTemperature,
+            asShotTint: analysis.asShotTint,
+            subjectLuma: analysis.subject?.keyLuma,
+            backgroundLuma: analysis.subject?.backgroundLuma,
+            subjectHighlights: analysis.subject?.p95Luma,
+            saturation: analysis.color?.saturation,
+            strangeColor: analysis.color?.strangeColorScore,
+            backstage: scene?.backstage,
+            stage: scene?.stage,
+            faceCount: deep ? analysis.faces.count : nil,
+            largestFace: deep ? (analysis.largestFace?.bounds.width ?? 0) : nil
+        )
     }
 
     public init?(_ analysis: PhotoAnalysis) {
         guard let print = analysis.featurePrint else { return nil }
-        self.init(featurePrint: print, iso: analysis.iso, meanLuma: analysis.exposure.meanLuma, asShotTemperature: analysis.asShotTemperature, asShotTint: analysis.asShotTint)
+        self.init(analysis: analysis, featurePrint: print, deep: analysis.subject != nil || analysis.sceneLabels != nil)
     }
 
     public init(_ example: ExampleRecord) {
-        self.init(featurePrint: example.featurePrint, iso: example.iso, meanLuma: example.meanLuma, asShotTemperature: example.asShotTemperature, asShotTint: example.asShotTint)
+        self.init(analysis: example.analysis, featurePrint: example.featurePrint, deep: example.hasDeepAnalysis)
     }
+
+    /// Tem as informações da análise nova.
+    public var isDeep: Bool { subjectLuma != nil || saturation != nil || backstage != nil }
 }
 
 /// Transforma uma foto num vetor curto de números para o modelo:
@@ -37,22 +87,48 @@ public struct FeatureEncoder: Codable, Equatable, Sendable {
     var metadataMeans: [Double]
     var scaleMeans: [Double]
     var scaleDeviations: [Double]
+    /// 1 (ou nil): só dados da câmera. 2: também assunto, cor, cena e rostos.
+    var metadataVersion: Int?
 
     public var dimension: Int { scaleMeans.count }
 
-    static let metadataCount = 4
+    /// Usa os dados novos da análise.
+    public var usesDeepFeatures: Bool { (metadataVersion ?? 1) >= 2 }
 
-    /// Dados da câmera em escala parecida: ISO (stops), brilho, temperatura (mired/100), tint.
-    static func rawMetadata(_ input: LearningInput, defaults: [Double]?) -> [Double] {
-        let iso = input.iso.map { log2(max($0, 25) / 100) }
-        let wb = input.asShotTemperature.map { Stats.mired($0) / 100 }
-        let tint = input.asShotTint.map { $0 / 20 }
-        return [
-            iso ?? defaults?[0] ?? 3,
+    var metadataCount: Int { Self.metadataCount(version: metadataVersion ?? 1) }
+
+    static func metadataCount(version: Int) -> Int { version >= 2 ? 13 : 4 }
+
+    /// Dados da foto em escala parecida. Versão 1: ISO (stops), brilho,
+    /// temperatura (mired/100), tint. Versão 2 acrescenta luz do assunto e do
+    /// fundo, partes claras, saturação, cor estranha, bastidores, palco e rostos.
+    static func rawMetadata(_ input: LearningInput, defaults: [Double]?, version: Int = 1) -> [Double] {
+        let values = optionalMetadata(input, version: version)
+        let fallback: [Double] = [3, input.meanLuma * 4, 2.5, 0, input.meanLuma * 4, input.meanLuma * 4, 1.6, 0.6, 0, 0, 0, 0, 0]
+        return values.enumerated().map { index, value in value ?? defaults?[index] ?? fallback[index] }
+    }
+
+    /// Cada dado, ou nil quando não se sabe.
+    static func optionalMetadata(_ input: LearningInput, version: Int) -> [Double?] {
+        var values: [Double?] = [
+            input.iso.map { log2(max($0, 25) / 100) },
             input.meanLuma * 4,
-            wb ?? defaults?[2] ?? 2.5,
-            tint ?? defaults?[3] ?? 0
+            input.asShotTemperature.map { Stats.mired($0) / 100 },
+            input.asShotTint.map { $0 / 20 }
         ]
+        guard version >= 2 else { return values }
+        values += [
+            input.subjectLuma.map { $0 * 4 },
+            input.backgroundLuma.map { $0 * 4 },
+            input.subjectHighlights.map { $0 * 2 },
+            input.saturation.map { $0 * 4 },
+            input.strangeColor.map { $0 * 2 },
+            input.backstage.map { $0 * 2 },
+            input.stage.map { $0 * 2 },
+            input.faceCount.map { log2(1 + Double($0)) },
+            input.largestFace.map { $0 * 5 }
+        ]
+        return values
     }
 
     /// Ajusta o codificador aos exemplos (PCA aleatorizado + padronização).
@@ -103,27 +179,32 @@ public struct FeatureEncoder: Codable, Equatable, Sendable {
         }
         guard !components.isEmpty else { return nil }
 
+        // Dados novos só quando uma parte boa dos exemplos tem a análise nova.
+        let deepShare = Double(rows.filter(\.isDeep).count) / Double(n)
+        let version = deepShare >= 0.2 ? 2 : 1
+        let count = metadataCount(version: version)
+
         var encoder = FeatureEncoder(
             printDimension: dimension,
             printMean: mean,
             components: components,
             metadataMeans: [],
             scaleMeans: [],
-            scaleDeviations: []
+            scaleDeviations: [],
+            metadataVersion: version
         )
 
-        // Médias dos dados da câmera (para preencher o que faltar)
-        var sums = [Double](repeating: 0, count: metadataCount)
-        var counts = [Double](repeating: 0, count: metadataCount)
+        // Médias dos dados (para preencher o que faltar)
+        var sums = [Double](repeating: 0, count: count)
+        var counts = [Double](repeating: 0, count: count)
         for input in rows {
-            let raw = rawMetadata(input, defaults: nil)
-            let present = [input.iso != nil, true, input.asShotTemperature != nil, input.asShotTint != nil]
-            for index in 0..<metadataCount where present[index] {
-                sums[index] += raw[index]
+            for (index, value) in optionalMetadata(input, version: version).enumerated() {
+                guard let value else { continue }
+                sums[index] += value
                 counts[index] += 1
             }
         }
-        encoder.metadataMeans = (0..<metadataCount).map { counts[$0] > 0 ? sums[$0] / counts[$0] : 0 }
+        encoder.metadataMeans = (0..<count).map { counts[$0] > 0 ? sums[$0] / counts[$0] : 0 }
 
         // Padronização
         let unscaled = rows.map { encoder.unscaledFeatures($0) }
@@ -141,7 +222,7 @@ public struct FeatureEncoder: Codable, Equatable, Sendable {
 
     func unscaledFeatures(_ input: LearningInput) -> [Double] {
         var features: [Double] = []
-        features.reserveCapacity(components.count + Self.metadataCount)
+        features.reserveCapacity(components.count + metadataCount)
         input.featurePrint.withUnsafeBufferPointer { print in
             for component in components {
                 var sum = 0.0
@@ -149,7 +230,7 @@ public struct FeatureEncoder: Codable, Equatable, Sendable {
                 features.append(sum)
             }
         }
-        features += Self.rawMetadata(input, defaults: metadataMeans)
+        features += Self.rawMetadata(input, defaults: metadataMeans, version: metadataVersion ?? 1)
         return features
     }
 
