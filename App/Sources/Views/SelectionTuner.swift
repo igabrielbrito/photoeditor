@@ -82,7 +82,7 @@ struct SelectionTuner: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 440)
+        .frame(width: 500)
         .fixedSize(horizontal: false, vertical: true)
         .onChange(of: settings) {
             withAnimation(.snappy) { model.applyCulling(settings, to: sessionID) }
