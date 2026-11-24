@@ -596,7 +596,7 @@ final class AppModel {
                 let now = Date()
                 guard now.timeIntervalSince(lastUpdate) > 0.15 || fraction >= 1 else { return }
                 lastUpdate = now
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     self?.training = TrainingState(profileID: profileID, stage: stage, fraction: fraction)
                 }
             }
