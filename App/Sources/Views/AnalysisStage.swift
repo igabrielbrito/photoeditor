@@ -17,25 +17,32 @@ struct AnalysisStage: View {
     private var isDone: Bool { progress.phase == .done }
 
     var body: some View {
-        VStack(spacing: 26) {
-            Spacer(minLength: 12)
-            header
-            if isDone {
-                doneSummary
-            } else {
-                counter
-                progressBar
-                statusLine
-                statistics
+        // Rolável quando a janela é baixa: a tela de análise não impõe altura
+        // mínima à janela (o que fazia o AppKit entrar em ciclo de layout).
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 26) {
+                    Spacer(minLength: 12)
+                    header
+                    if isDone {
+                        doneSummary
+                    } else {
+                        counter
+                        progressBar
+                        statusLine
+                        statistics
+                    }
+                    mosaic
+                    Spacer(minLength: 12)
+                    footer
+                }
+                .padding(.horizontal, 40)
+                .padding(.vertical, 24)
+                .frame(maxWidth: 860)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
-            mosaic
-            Spacer(minLength: 12)
-            footer
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.horizontal, 40)
-        .padding(.vertical, 24)
-        .frame(maxWidth: 860)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: isDone)
     }
 
@@ -159,20 +166,28 @@ struct AnalysisStage: View {
     private var statistics: some View {
         if live.analyzed > 0 {
             VStack(spacing: 14) {
-                FlowLayout(spacing: 10, lineSpacing: 8) {
-                    StatChip(symbol: "person.2", value: live.faces, label: "rostos")
-                    StatChip(symbol: "camera.metering.unknown", value: live.likelyBlurry, label: "parecem tremidas")
-                    if live.monochrome > 0 {
-                        StatChip(symbol: "circle.lefthalf.filled", value: live.monochrome, label: "em P&B")
+                // Duas linhas fixas (e não um layout que quebra sozinho): o
+                // tamanho mínimo fica previsível para a janela.
+                VStack(spacing: 8) {
+                    HStack(spacing: 10) {
+                        StatChip(symbol: "person.2", value: live.faces, label: "rostos")
+                        StatChip(symbol: "camera.metering.unknown", value: live.likelyBlurry, label: "parecem tremidas")
+                        if live.monochrome > 0 {
+                            StatChip(symbol: "circle.lefthalf.filled", value: live.monochrome, label: "em P&B")
+                        }
+                        if live.suggestions > 0 {
+                            StatChip(symbol: "rectangle.2.swap", value: live.suggestions, label: "com sugestão")
+                        }
                     }
-                    if live.suggestions > 0 {
-                        StatChip(symbol: "rectangle.2.swap", value: live.suggestions, label: "com sugestão")
-                    }
-                    if live.denoise > 0 {
-                        StatChip(symbol: "wand.and.sparkles", value: live.denoise, label: "Denoise sugerido")
-                    }
-                    if live.exampleCount > 0 {
-                        StatChip(symbol: "sparkles", value: live.exampleCount, label: "fotos suas de referência")
+                    if live.denoise > 0 || live.exampleCount > 0 {
+                        HStack(spacing: 10) {
+                            if live.denoise > 0 {
+                                StatChip(symbol: "wand.and.sparkles", value: live.denoise, label: "Denoise sugerido")
+                            }
+                            if live.exampleCount > 0 {
+                                StatChip(symbol: "sparkles", value: live.exampleCount, label: "fotos suas de referência")
+                            }
+                        }
                     }
                 }
                 if !live.presetShares.isEmpty {
@@ -232,20 +247,26 @@ struct AnalysisStage: View {
                 .foregroundStyle(.green)
                 .symbolEffect(.bounce, value: isDone)
             if let summary = live.summary {
-                FlowLayout(spacing: 10, lineSpacing: 8) {
-                    StatChip(symbol: "checkmark.circle", value: summary.kept, label: "mantidas")
-                    StatChip(symbol: "xmark.circle", value: summary.rejected, label: "rejeitadas")
-                    if summary.sequences > 0 {
-                        StatChip(symbol: "square.on.square", value: summary.sequences, label: "sequências")
+                VStack(spacing: 8) {
+                    HStack(spacing: 10) {
+                        StatChip(symbol: "checkmark.circle", value: summary.kept, label: "mantidas")
+                        StatChip(symbol: "xmark.circle", value: summary.rejected, label: "rejeitadas")
+                        if summary.sequences > 0 {
+                            StatChip(symbol: "square.on.square", value: summary.sequences, label: "sequências")
+                        }
                     }
-                    if summary.monochrome > 0 {
-                        StatChip(symbol: "circle.lefthalf.filled", value: summary.monochrome, label: "em P&B")
-                    }
-                    if summary.suggestions > 0 {
-                        StatChip(symbol: "rectangle.2.swap", value: summary.suggestions, label: "com sugestão")
-                    }
-                    if summary.denoiseSuggested > 0 {
-                        StatChip(symbol: "wand.and.sparkles", value: summary.denoiseSuggested, label: "Denoise sugerido")
+                    if summary.monochrome > 0 || summary.suggestions > 0 || summary.denoiseSuggested > 0 {
+                        HStack(spacing: 10) {
+                            if summary.monochrome > 0 {
+                                StatChip(symbol: "circle.lefthalf.filled", value: summary.monochrome, label: "em P&B")
+                            }
+                            if summary.suggestions > 0 {
+                                StatChip(symbol: "rectangle.2.swap", value: summary.suggestions, label: "com sugestão")
+                            }
+                            if summary.denoiseSuggested > 0 {
+                                StatChip(symbol: "wand.and.sparkles", value: summary.denoiseSuggested, label: "Denoise sugerido")
+                            }
+                        }
                     }
                 }
             }
