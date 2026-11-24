@@ -55,6 +55,8 @@ final class Updater {
     var failure: UpdateError?
     /// Token do GitHub (só leitura) para baixar de um repositório privado.
     private(set) var token: String? = Updater.loadToken()
+    /// Grava o que estiver pendente antes de o app fechar para a troca.
+    @ObservationIgnored var prepareForQuit: (() -> Void)?
 
     static let repository = "igabrielbrito/photoeditor"
 
@@ -167,7 +169,7 @@ final class Updater {
             let backup = try Self.replace(current, with: newApp)
             replaced = true
             try Self.relaunch(current, removing: [backup, folder])
-            NSApp.terminate(nil)
+            await quitForRelaunch()
         } catch {
             if replaced {
                 state = .failed("A versão nova já está instalada. Feche o app e abra de novo para usar.")
@@ -176,6 +178,22 @@ final class Updater {
             failure = error as? UpdateError
             state = .failed(Self.message(for: error))
         }
+    }
+
+    /// Fecha o app para a versão nova abrir. Com uma folha aberta (como esta
+    /// janela de atualização), o macOS recusa o pedido de fechar; então a folha
+    /// fecha antes. Se mesmo assim o app continuar aberto, ele sai direto (o
+    /// que estava pendente já foi gravado).
+    private func quitForRelaunch() async {
+        prepareForQuit?()
+        isPresented = false
+        try? await Task.sleep(for: .milliseconds(500))
+        for window in NSApp.windows {
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+        }
+        NSApp.terminate(nil)
+        try? await Task.sleep(for: .seconds(4))
+        exit(0)
     }
 
     /// `--install-update <zip>`: instala um arquivo local, como se tivesse

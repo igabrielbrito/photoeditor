@@ -109,6 +109,7 @@ final class AppModel {
         _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { self.flushPendingWrites() }
         }
+        updater.prepareForQuit = { [weak self] in self?.flushPendingWrites() }
         Updater.removeLeftovers()
         updater.installFromArgumentIfRequested()
         startUpdateChecks()
