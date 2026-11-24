@@ -17,31 +17,36 @@ struct AnalysisStage: View {
     private var isDone: Bool { progress.phase == .done }
 
     var body: some View {
-        // Rolável quando a janela é baixa: a tela de análise não impõe altura
-        // mínima à janela (o que fazia o AppKit entrar em ciclo de layout).
-        GeometryReader { geometry in
-            ScrollView {
-                VStack(spacing: 26) {
-                    Spacer(minLength: 12)
-                    header
-                    if isDone {
-                        doneSummary
-                    } else {
-                        counter
-                        progressBar
-                        statusLine
-                        statistics
+        VStack(spacing: 0) {
+            // Rolável quando a janela é baixa: a tela de análise não impõe
+            // altura mínima à janela (o que fazia o AppKit entrar em ciclo de layout).
+            GeometryReader { geometry in
+                ScrollView {
+                    VStack(spacing: 22) {
+                        Spacer(minLength: 8)
+                        header
+                        if isDone {
+                            doneSummary
+                        } else {
+                            counter
+                            progressBar
+                            statusLine
+                            statistics
+                        }
+                        mosaic
+                        Spacer(minLength: 8)
                     }
-                    mosaic
-                    Spacer(minLength: 12)
-                    footer
+                    .padding(.horizontal, 40)
+                    .padding(.top, 16)
+                    .frame(maxWidth: 860)
+                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
-                .padding(.horizontal, 40)
-                .padding(.vertical, 24)
-                .frame(maxWidth: 860)
-                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            // Cancelar / Revisar Fotos sempre à vista.
+            footer
+                .padding(.top, 10)
+                .padding(.bottom, 20)
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.45), value: isDone)
     }
