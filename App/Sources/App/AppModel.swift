@@ -319,9 +319,10 @@ final class AppModel {
         session.photos.filter { $0.analysis == nil && $0.error == nil }.count
     }
 
-    /// Fotos analisadas por uma versão antiga do app (sem rosto, cor e cena).
+    /// Fotos analisadas por uma versão antiga do app (sem foco nos olhos,
+    /// tons, rosto, cor e cena).
     func outdatedAnalysisCount(_ session: ImportSession) -> Int {
-        session.photos.filter { $0.analysis != nil && $0.analysis?.subject == nil }.count
+        session.photos.filter { $0.analysis != nil && $0.analysis?.tone == nil }.count
     }
 
     /// Refaz a análise das fotos analisadas por uma versão antiga do app e
@@ -333,7 +334,7 @@ final class AppModel {
             alert = AppAlert(title: "Pasta do evento não encontrada", message: "A pasta \(sessions[index].folderURL.lastPathComponent) foi movida ou apagada.")
             return
         }
-        for photoIndex in sessions[index].photos.indices where sessions[index].photos[photoIndex].analysis?.subject == nil {
+        for photoIndex in sessions[index].photos.indices where sessions[index].photos[photoIndex].analysis?.tone == nil {
             sessions[index].photos[photoIndex].analysis = nil
             sessions[index].photos[photoIndex].error = nil
         }

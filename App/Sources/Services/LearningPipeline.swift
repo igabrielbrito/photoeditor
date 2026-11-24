@@ -73,7 +73,7 @@ struct LearningPipeline: Sendable {
         // Também reanalisa fotos de sessões antigas, sem a análise nova (assunto, cor, cena).
         let missing = candidates.filter { candidate in
             guard let known = knownAnalyses[candidate.relative] else { return true }
-            return known.featurePrint == nil || known.subject == nil
+            return known.featurePrint == nil || known.tone == nil
         }.map(\.relative)
         let analyzer = PhotoAnalyzer(thumbnailsFolder: nil)
         let total = missing.count

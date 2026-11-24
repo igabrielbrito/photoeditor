@@ -426,7 +426,7 @@ struct SessionView: View {
                 }
                 if model.outdatedAnalysisCount(session) > 0 && progress?.isRunning != true {
                     Button("Refazer Análise Completa (\(model.outdatedAnalysisCount(session)))", systemImage: "sparkle.magnifyingglass") { model.reanalyze(session.id) }
-                        .help("Analisa de novo as fotos importadas por uma versão anterior: rosto, cor, cena e expressão")
+                        .help("Analisa de novo as fotos importadas por uma versão anterior: foco nos olhos, tons, rosto, cor, cena e expressão")
                 }
                 Divider()
                 Button("Aprender com as Correções no Lightroom", systemImage: "sparkles") { model.learn(fromSession: session.id) }
