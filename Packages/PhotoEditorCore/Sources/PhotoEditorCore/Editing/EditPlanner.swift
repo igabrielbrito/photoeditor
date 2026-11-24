@@ -272,6 +272,9 @@ public struct EditPlanner {
             for (photo, plan) in members {
                 // Uma escolha manual ou a versão trocada pelo usuário não é desfeita aqui.
                 guard plan.activeAlternative == nil else { continue }
+                // Quem ficou em P&B pelo próprio conteúdo (bastidores, cor estranha)
+                // vota, mas não é mudado pela maioria.
+                guard !plan.has(.backstageMonochrome), !plan.has(.strangeColorMonochrome) else { continue }
                 let monoMismatch = wantMono.map { $0 != plan.isMonochrome } ?? false
                 let sameColorClass = wantMono == nil || plan.isMonochrome == wantMono
                 let presetMismatch = majority != nil && sameColorClass && plan.presetID != majority

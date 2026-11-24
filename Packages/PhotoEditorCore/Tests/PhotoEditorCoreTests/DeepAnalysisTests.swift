@@ -572,6 +572,27 @@ final class LearnedExposureAndConsistencyTests: XCTestCase {
         XCTAssertEqual(independent["C.CR2"]?.presetID, other.id)
     }
 
+    func testBackstagePhotoKeepsMonochromeInsideAColorScene() throws {
+        let color = try color()
+        let mono = LightroomPreset(id: "pb", name: "P&B", settings: DevelopSettings(values: ["ConvertToGrayscale": "True"]))
+        var settings = EditingSettings()
+        settings.defaultPresetID = color.id
+        let planner = EditPlanner(presets: [color, mono], examples: [], settings: settings)
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        var photos = (0..<4).map { Fixtures.photo("S\($0).CR2", date: start.addingTimeInterval(Double($0)), print: [0, 0, 0]) }
+        photos[1].sceneLabels = [SceneLabel(identifier: "camera", confidence: 0.9), SceneLabel(identifier: "tripod", confidence: 0.7)]
+        let plans = planner.planAll(photos, groups: [photos.map(\.id)])
+        XCTAssertTrue(plans["S1.CR2"]!.isMonochrome)
+        XCTAssertFalse(plans["S0.CR2"]!.isMonochrome)
+
+        // Numa sequência de bastidores, a foto em que a câmera não foi reconhecida acompanha as outras.
+        var backstage = photos
+        for index in [0, 1, 2] { backstage[index].sceneLabels = photos[1].sceneLabels }
+        let unified = planner.planAll(backstage, groups: [backstage.map(\.id)])
+        XCTAssertTrue(unified["S3.CR2"]!.isMonochrome)
+        XCTAssertTrue(unified["S3.CR2"]!.notes!.contains(.sceneConsistency))
+    }
+
     func testRunnerUpPresetIsSuggestedWhenTheVoteIsClose() throws {
         let preset = try color()
         var other = preset

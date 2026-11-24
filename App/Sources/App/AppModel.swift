@@ -307,6 +307,28 @@ final class AppModel {
         session.photos.filter { $0.analysis == nil && $0.error == nil }.count
     }
 
+    /// Fotos analisadas por uma versão antiga do app (sem rosto, cor e cena).
+    func outdatedAnalysisCount(_ session: ImportSession) -> Int {
+        session.photos.filter { $0.analysis != nil && $0.analysis?.subject == nil }.count
+    }
+
+    /// Refaz a análise das fotos analisadas por uma versão antiga do app e
+    /// depois a seleção e a pré-edição. Escolhas manuais e fotos já editadas
+    /// no Lightroom continuam protegidas.
+    func reanalyze(_ sessionID: UUID) {
+        guard tasks[sessionID] == nil, let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+        guard FileManager.default.fileExists(atPath: sessions[index].folderPath) else {
+            alert = AppAlert(title: "Pasta do evento não encontrada", message: "A pasta \(sessions[index].folderURL.lastPathComponent) foi movida ou apagada.")
+            return
+        }
+        for photoIndex in sessions[index].photos.indices where sessions[index].photos[photoIndex].analysis?.subject == nil {
+            sessions[index].photos[photoIndex].analysis = nil
+            sessions[index].photos[photoIndex].error = nil
+        }
+        try? sessionStore.save(sessions[index])
+        resumeAnalysis(sessionID)
+    }
+
     /// Eventos que podem receber mais fotos (importação em partes).
     var appendableSessions: [ImportSession] {
         sessions.filter { $0.status == .ready && jobs[$0.id]?.isRunning != true }

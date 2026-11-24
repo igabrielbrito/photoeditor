@@ -109,8 +109,12 @@ struct PhotoInspector: View {
                     if let likelihood = plan.monochromeLikelihood, likelihood > 0 {
                         LabeledContent("P&B nas parecidas", value: Format.percent(likelihood))
                     }
-                    ForEach(plan.notes ?? [], id: \.self) { note in
+                    ForEach(visibleNotes(plan), id: \.self) { note in
                         Label(note.label, systemImage: note.symbol)
+                            .foregroundStyle(.secondary)
+                    }
+                    if let chosen = plan.activeAlternative {
+                        Label("Você escolheu: \(chosen.label.lowercased())", systemImage: "hand.raised")
                             .foregroundStyle(.secondary)
                     }
                     if plan.needsReview == true {
@@ -223,6 +227,13 @@ struct PhotoInspector: View {
         }
         .formStyle(.grouped)
         .controlSize(.regular)
+    }
+
+    /// Notas que ainda valem para a versão em uso (depois de trocar para a
+    /// versão colorida, as notas de P&B não fazem mais sentido).
+    private func visibleNotes(_ plan: EditPlan) -> [PlanNote] {
+        let monochromeNotes: Set<PlanNote> = [.backstageMonochrome, .strangeColorMonochrome, .learnedMonochrome]
+        return (plan.notes ?? []).filter { plan.isMonochrome || !monochromeNotes.contains($0) }
     }
 
     private func alternativeDetail(_ alternative: EditAlternative) -> String {
