@@ -100,6 +100,8 @@ final class EDRGlowView: NSView {
 
     func update(_ newState: GlowState) {
         let wasActive = state.active
+        // Voltou a trabalhar enquanto assentava: o próximo fim assenta de novo.
+        if state.settled && !newState.settled { settle = 0 }
         state = newState
         if newState.pulses > lastPulses {
             for _ in 0..<min(newState.pulses - lastPulses, 3) { addRipple() }

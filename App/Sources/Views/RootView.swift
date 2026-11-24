@@ -7,12 +7,15 @@ struct RootView: View {
     @EnvironmentObject private var preferences: Preferences
     @State private var searchText = ""
 
-    /// O brilho só aparece com a tela de análise visível (nunca na revisão).
+    /// Com a tela de análise do evento visível, o brilho segue a análise dele.
+    /// Em qualquer outra tela, acende enquanto o app trabalha: aprendendo com
+    /// exemplos ou correções, treinando e avaliando, importando presets,
+    /// reanalisando ou refazendo a seleção.
     private var glowState: GlowState {
         let policy = model.glowPolicy
         guard case let .session(id)? = model.selection, let progress = model.jobs[id],
               progress.isRunning || progress.phase == .done else {
-            return GlowState(active: false, settled: false, tempo: 0, pulses: 0, policy: policy)
+            return model.workGlow
         }
         let live = model.live[id]
         let tempo: Double = progress.phase == .copying
@@ -38,6 +41,9 @@ struct RootView: View {
         }
         .sheet(isPresented: Bindable(model.updater).isPresented) {
             UpdateSheet()
+        }
+        .onChange(of: model.isWorking) { wasWorking, working in
+            if wasWorking && !working { model.settleWorkGlow() }
         }
         .overlay {
             if glowState.policy.enabled {

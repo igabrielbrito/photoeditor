@@ -6,6 +6,7 @@ import SwiftUI
 /// regravados logo depois (fotos já editadas no Lightroom não mudam).
 struct SelectionTuner: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     let sessionID: UUID
     @State private var settings: CullingSettings
 
@@ -79,6 +80,19 @@ struct SelectionTuner: View {
                 }
             } footer: {
                 Text("Muda só este evento. Suas escolhas manuais e as fotos já editadas no Lightroom ficam como estão.")
+            }
+
+            Section {
+                LabeledContent {
+                    Button("Analisar Tudo de Novo") {
+                        dismiss()
+                        model.reanalyze(sessionID, all: true)
+                    }
+                        .disabled(session?.status != .ready || model.jobs[sessionID]?.isRunning == true)
+                } label: {
+                    Text("Análise completa")
+                    Text("Olha cada foto de novo (foco, rostos, luz, cena) e refaz a seleção e a pré-edição. Leva alguns minutos.")
+                }
             }
         }
         .formStyle(.grouped)

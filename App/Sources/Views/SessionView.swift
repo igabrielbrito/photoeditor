@@ -425,9 +425,12 @@ struct SessionView: View {
                     Button("Continuar Análise (\(model.pendingAnalysisCount(session)))", systemImage: "play.circle") { model.resumeAnalysis(session.id) }
                 }
                 if model.outdatedAnalysisCount(session) > 0 && progress?.isRunning != true {
-                    Button("Refazer Análise Completa (\(model.outdatedAnalysisCount(session)))", systemImage: "sparkle.magnifyingglass") { model.reanalyze(session.id) }
-                        .help("Analisa de novo as fotos importadas por uma versão anterior: foco nos olhos, tons, rosto, cor, cena e expressão")
+                    Button("Atualizar Análise (\(model.outdatedAnalysisCount(session)))", systemImage: "sparkle.magnifyingglass") { model.reanalyze(session.id) }
+                        .help("Analisa de novo só as fotos importadas por uma versão anterior: foco nos olhos, tons, rosto, cor, cena e expressão")
                 }
+                Button("Analisar Tudo de Novo", systemImage: "sparkles.rectangle.stack") { model.reanalyze(session.id, all: true) }
+                    .disabled(session.status != .ready || progress?.isRunning == true)
+                    .help("Refaz a análise de todas as fotos, a seleção e a pré-edição. Suas escolhas manuais e as fotos já editadas no Lightroom continuam como estão.")
                 Divider()
                 Button("Aprender com as Correções no Lightroom", systemImage: "sparkles") { model.learn(fromSession: session.id) }
                     .disabled(session.status != .ready || model.learning != nil)

@@ -72,6 +72,13 @@ final class AppModel {
     var lightroomEdits: [UUID: Int] = [:]
     /// Atualizações do app.
     let updater = Updater()
+    /// Brilho da borda depois de um trabalho: assenta colorido e apaga.
+    var workGlowSettling = false
+    /// Brilho curto para trabalhos rápidos (ajustar a seleção, importar presets).
+    var workGlowFlashing = false
+    /// Aumenta a cada passo do trabalho (ondulações no brilho).
+    var workPulses = 0
+    @ObservationIgnored private var workGlowToken = 0
     @ObservationIgnored private var pendingWrites: [UUID: Task<Void, Never>] = [:]
     let power = PowerMonitor.shared
     @ObservationIgnored private let sleepGuard = SleepGuard()
@@ -148,6 +155,63 @@ final class AppModel {
             lowPower: power.lowPowerMode,
             reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         )
+    }
+
+    // MARK: - Brilho do trabalho
+
+    /// Algo está analisando ou aprendendo (importação, reanálise, exemplos, treino).
+    var isWorking: Bool {
+        learning != nil || training != nil || jobs.values.contains(where: \.isRunning)
+    }
+
+    /// Brilho em volta da janela para o trabalho em andamento, em qualquer tela.
+    var workGlow: GlowState {
+        let policy = glowPolicy
+        let busy = isWorking || workGlowFlashing
+        guard busy || workGlowSettling else {
+            return GlowState(active: false, settled: false, tempo: 0, pulses: workPulses, policy: policy)
+        }
+        var tempo = 0.45
+        if let running = jobs.first(where: { $0.value.isRunning }) {
+            tempo = min(1, (live[running.key]?.rate ?? 2) / 8)
+        } else if let training {
+            tempo = 0.3 + 0.5 * training.fraction
+        } else if learning != nil {
+            tempo = 0.6
+        }
+        return GlowState(active: true, settled: !busy, tempo: tempo, pulses: workPulses, policy: policy)
+    }
+
+    /// O trabalho terminou: as cores assentam e o brilho apaga.
+    func settleWorkGlow() {
+        workGlowToken += 1
+        let token = workGlowToken
+        workGlowFlashing = false
+        workGlowSettling = true
+        workPulses += 1
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            guard let self, self.workGlowToken == token else { return }
+            self.workGlowSettling = false
+        }
+    }
+
+    /// Um trabalho rápido: acende, ondula e assenta.
+    func flashWorkGlow() {
+        workGlowToken += 1
+        let token = workGlowToken
+        workGlowSettling = false
+        workGlowFlashing = true
+        workPulses += 2
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1300))
+            guard let self, self.workGlowToken == token else { return }
+            if self.isWorking {
+                self.workGlowFlashing = false
+            } else {
+                self.settleWorkGlow()
+            }
+        }
     }
 
     var analysisPlan: AnalysisPlan {
@@ -346,13 +410,14 @@ final class AppModel {
     /// Refaz a análise das fotos analisadas por uma versão antiga do app e
     /// depois a seleção e a pré-edição. Escolhas manuais e fotos já editadas
     /// no Lightroom continuam protegidas.
-    func reanalyze(_ sessionID: UUID) {
+    /// - Parameter all: analisa todas as fotos de novo (não só as da versão antiga).
+    func reanalyze(_ sessionID: UUID, all: Bool = false) {
         guard tasks[sessionID] == nil, let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         guard FileManager.default.fileExists(atPath: sessions[index].folderPath) else {
             alert = AppAlert(title: "Pasta do evento não encontrada", message: "A pasta \(sessions[index].folderURL.lastPathComponent) foi movida ou apagada.")
             return
         }
-        for photoIndex in sessions[index].photos.indices where sessions[index].photos[photoIndex].analysis?.tone == nil {
+        for photoIndex in sessions[index].photos.indices where all || sessions[index].photos[photoIndex].analysis?.tone == nil {
             sessions[index].photos[photoIndex].analysis = nil
             sessions[index].photos[photoIndex].error = nil
         }
@@ -460,6 +525,7 @@ final class AppModel {
         let written = ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id))
         sessions[index] = session
         try? sessionStore.save(session)
+        flashWorkGlow()
         let untouched = session.photos.count - written
         if untouched > 0 {
             alert = AppAlert(
@@ -484,6 +550,7 @@ final class AppModel {
             if let decision = decisions[session.photos[photoIndex].id] { session.photos[photoIndex].decision = decision }
         }
         sessions[index] = session
+        flashWorkGlow()
         scheduleSidecarWrite(sessionID)
     }
 
@@ -530,6 +597,7 @@ final class AppModel {
         sessions[index] = session
         try? sessionStore.save(session)
         pendingWrites[sessionID] = nil
+        workPulses += 1
     }
 
     // MARK: - Correções no Lightroom
@@ -626,6 +694,7 @@ final class AppModel {
         do {
             let result = try profileStore.importPresets(from: urls, into: profileID)
             reloadPresetsAndExamples(for: profileID)
+            flashWorkGlow()
             if var profile = profile(profileID), profile.editing.defaultPresetID == nil, let first = result.imported.first {
                 profile.editing.defaultPresetID = first.id
                 save(profile)
@@ -684,6 +753,7 @@ final class AppModel {
         learning = LearningState(profileID: profileID, completed: 0, total: 0)
         let pipeline = LearningPipeline(presets: presets[profileID] ?? [], analysis: analysisPlan) { @MainActor [weak self] done, total in
             self?.learning = LearningState(profileID: profileID, completed: done, total: total)
+            if done % 4 == 0 { self?.workPulses += 1 }
         }
         let store = profileStore
         Task { [weak self] in
@@ -749,7 +819,9 @@ final class AppModel {
                 guard now.timeIntervalSince(lastUpdate) > 0.15 || fraction >= 1 else { return }
                 lastUpdate = now
                 Task { @MainActor [weak self] in
-                    self?.training = TrainingState(profileID: profileID, stage: stage, fraction: fraction)
+                    guard let self else { return }
+                    if self.training?.stage != stage { self.workPulses += 1 }
+                    self.training = TrainingState(profileID: profileID, stage: stage, fraction: fraction)
                 }
             }
             try? store.saveModel(outcome?.model, for: profileID)

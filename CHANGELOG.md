@@ -22,6 +22,10 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - Na revisão, um aviso mostra quantas fotos você já editou no Lightroom, com o botão "Aprender com as Correções".
 - Depois de aprender, o app mostra o que você mudou em relação a ele (exposição, temperatura, preset, P&B).
 
+### Brilho colorido em todo trabalho (0.4)
+- O brilho em volta da janela, o mesmo da análise, agora acende sempre que o app trabalha, em qualquer tela: aprendendo com pastas de exemplo ou com as correções no Lightroom, treinando e avaliando, importando presets, analisando de novo, ajustando a seleção e regravando os XMP. No fim, as cores assentam e apagam.
+- "Analisar Tudo de Novo" (menu do evento e painel Ajustar Seleção) refaz a análise completa de um evento já feito, com a tela de análise; escolhas manuais e fotos editadas no Lightroom continuam protegidas. "Atualizar Análise" analisa só as fotos de versões anteriores.
+
 ### Perfis e atualização (0.4)
 - Perfis em cartões com foto de capa (a melhor do último evento), como no Início.
 - "Verificar Atualizações…" (menu do app e Ajustes): baixa a versão nova, troca o app e abre de novo, com os dados preservados. Se o macOS não deixar trocar, o app avisa na hora e continua na versão atual. A procura automática é opcional. Como o repositório é privado, o download pelo app usa um token do GitHub só de leitura, colado uma vez em Ajustes › Geral › Atualizações.
