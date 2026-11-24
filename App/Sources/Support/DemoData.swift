@@ -7,7 +7,8 @@ import PhotoEditorCore
 /// analisadas e um perfil com presets. Usado para capturas de tela e para
 /// testar a interface sem cartão nem fotos de verdade.
 ///
-/// `--screen home|session|progress|import|profiles|preview` escolhe a tela inicial.
+/// `--screen home|session|selection|progress|import|profiles|precision|scenes|preview|update`
+/// escolhe a tela inicial.
 @MainActor
 enum DemoData {
     /// Mantém a simulação viva enquanto o app roda.
@@ -96,6 +97,9 @@ enum DemoData {
         case "selection":
             model.selection = .session(main.id)
             model.demoOpensSelection = true
+        case "update":
+            model.selection = .home
+            model.updater.showDemo()
         default:
             model.selection = .home
         }

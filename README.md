@@ -37,7 +37,10 @@ ele precisa estar (olho, rosto, foto) e o rigor das outras regras, com o
 resultado na hora.
 
 Para atualizar: menu do app → **Verificar Atualizações…**. O app baixa a versão
-nova, troca e abre de novo; perfis, eventos e exemplos continuam.
+nova, troca e abre de novo; perfis, eventos e exemplos continuam. Enquanto o
+repositório for privado, o download precisa de um token do GitHub só de
+leitura (uma vez, em **Ajustes → Geral → Atualizações**: token "fine-grained"
+só para este repositório, permissão *Contents: Read-only*).
 
 ### Aprendizado
 - Cada perfil aprende com as suas fotos editadas (RAW + XMP, e o `.acr` do

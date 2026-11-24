@@ -188,6 +188,13 @@ final class Updater {
         Task { await install(release, localFile: zip) }
     }
 
+    /// Modo demonstração: a janela com uma versão nova de exemplo.
+    func showDemo() {
+        let url = URL(string: "https://example.com/PhotoEditor-Dev-0.4.1-build30-sdk27.zip")!
+        state = .available(AppRelease(version: "0.4.1", build: 30, assetName: url.lastPathComponent, downloadURL: url))
+        isPresented = true
+    }
+
     // MARK: - Token
 
     /// Guarda o token num arquivo só seu, na pasta de dados do app. (As Chaves

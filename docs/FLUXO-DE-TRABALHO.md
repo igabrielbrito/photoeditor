@@ -42,4 +42,7 @@ O número de build é o número da execução do CI.
   adicionar o certificado e o passo `notarytool`.
 - Trocar o identificador (`io.github.igabrielbrito…`) por um domínio próprio
   antes do primeiro lançamento público, porque ele não deve mudar depois.
-- Atualizações automáticas: integrar o [Sparkle](https://sparkle-project.org).
+- Atualizações: o app já se atualiza pelo GitHub Releases (`Updater`), mas
+  com o repositório público e o app notarizado o token deixa de ser
+  necessário; para muitos usuários, avaliar o [Sparkle](https://sparkle-project.org)
+  (assinatura das versões, notas, canais).
