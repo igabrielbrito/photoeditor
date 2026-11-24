@@ -48,6 +48,15 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - **Sugerir em vez de decidir quando há dúvida.** Versões alternativas ficam no
   plano da foto (`EditAlternative`), viram palavra-chave no XMP e podem ser
   trocadas no app; a escolha do usuário é lembrada ao reprocessar.
+- **Correção sobre as fotos parecidas (stacking).** As fotos parecidas dão a
+  base; um corretor treinado nas diferenças entre essa previsão (sem olhar a
+  resposta) e o que o usuário fez aprende o efeito de câmera, lente, abertura e
+  luz. Para cada ajuste, a validação cruzada escolhe entre não corrigir, um
+  modelo linear e árvores (gradient boosting em Swift puro), e só fica o que
+  diminui o erro nas fotos dele.
+- **Foco comparado na mesma escala.** O foco de todas as fotos é medido numa
+  imagem de detalhe de ~3000 px, com uma medida que não depende do contraste;
+  a resolução máxima só compara fotos da mesma rajada entre si.
 - **Perfis versionáveis.** Todos os tipos salvos decodificam com valores padrão,
   então versões novas do app abrem perfis antigos.
 
