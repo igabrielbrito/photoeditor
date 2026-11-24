@@ -144,6 +144,10 @@ jobs:
             else
               echo "::warning::A captura $name não ficou pronta"
               [[ -n "$pid" ]] && sample "$pid" 3 -file "shots/$name.sample.txt" >/dev/null 2>&1 || true
+              # Se o app fechou sozinho, guarda o relatório de falha do macOS.
+              sleep 3
+              crash=$(ls -t "$HOME"/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1 || true)
+              [[ -n "$crash" ]] && cp "$crash" "shots/$name.crash.ips" || true
             fi
             for _ in $(seq 1 30); do
               pgrep -f "$APP/Contents/MacOS/$EXE" >/dev/null || break
