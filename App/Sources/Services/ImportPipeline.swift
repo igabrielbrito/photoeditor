@@ -25,6 +25,8 @@ struct ImportConfiguration: Sendable {
     var resumeOnly = false
     var analysis = AnalysisPlan(concurrency: 4, priority: .userInitiated, label: "Máxima")
     var animationLabel: String? = nil
+    /// Estilo escolhido para esta importação (nil = o de cada câmera).
+    var styleOverride: UUID? = nil
 }
 
 struct JobProgress: Equatable, Sendable {
@@ -191,6 +193,7 @@ struct ImportPipeline: Sendable {
                     status: .analyzing,
                     photos: fileNames.map { SessionPhoto(id: $0) }
                 )
+                session.styleOverride = configuration.styleOverride
                 if let exportRoot = configuration.exportRoot {
                     let exportFolder = exportRoot.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
                     if (try? fileManager.createDirectory(at: exportFolder, withIntermediateDirectories: true)) != nil {
@@ -205,7 +208,7 @@ struct ImportPipeline: Sendable {
         // 3. Analisar (só as fotos que ainda não foram analisadas)
         var editing = profile.editing
         editing.enabled = configuration.edit && profile.editing.enabled
-        let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod, corrector: corrector)
+        let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod, corrector: corrector, context: Self.planningContext(profile: profile, session: session))
         let pending = session.photos.filter { $0.analysis == nil }.map(\.id)
         let analysisStart = Date()
         let total = pending.count
@@ -389,6 +392,12 @@ struct ImportPipeline: Sendable {
 
     // MARK: - Etapas reaproveitadas pela revisão
 
+    /// Estilos do perfil, preferência pelo recente e o evento (as suas
+    /// correções neste evento pesam mais nele).
+    static func planningContext(profile: Profile, session: ImportSession) -> PlanningContext {
+        PlanningContext(styleBook: profile.styleBook, styleOverride: session.styleOverride, eventID: session.id, recency: profile.editing.recency, now: Date())
+    }
+
     static func decide(_ session: inout ImportSession, profile: Profile, cull: Bool, edit: Bool, presets: [LightroomPreset], examples: [ExampleRecord], model: TrainedModel?, preferredMethod: PredictionMethod?, corrector: ResidualCorrector? = nil) {
         let analyses = session.photos.compactMap(\.analysis)
         // A seleção ajustada só para este evento tem prioridade sobre a do perfil.
@@ -398,7 +407,7 @@ struct ImportPipeline: Sendable {
 
         var editing = profile.editing
         editing.enabled = edit && profile.editing.enabled
-        let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod, corrector: corrector)
+        let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod, corrector: corrector, context: planningContext(profile: profile, session: session))
         // Pré-edição do evento inteiro, com a conferência de consistência por cena.
         let plans = planner.planAll(analyses, batch: BatchStats(photos: analyses))
 

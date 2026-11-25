@@ -55,7 +55,13 @@ struct PhotoAnalyzer: Sendable {
 
         let gray = Self.grayImage(from: preview, maxSize: Self.graySize)
         let sharpness = gray?.regionalSharpness() ?? 0
-        let exposure = gray?.exposureStats() ?? ExposureStats(meanLuma: 0.5, highlightClip: 0, shadowClip: 0)
+        // A luz é medida no RAW revelado (a prévia JPEG da câmera já vem com o
+        // estilo de imagem e a correção automática de luz da Canon, que mudam
+        // de foto para foto). A prévia continua para nitidez, rostos e cena.
+        let isRAW = ImportSettings.rawExtensions.contains(url.pathExtension.lowercased())
+        let rawGray = isRAW ? Self.rawGray(url, maxSize: Self.graySize, matching: gray) : nil
+        let lumaGray = rawGray ?? gray
+        let exposure = lumaGray?.exposureStats() ?? ExposureStats(meanLuma: 0.5, highlightClip: 0, shadowClip: 0)
 
         var faces: [FaceInfo] = []
         var featurePrint: [Float]?
@@ -104,6 +110,23 @@ struct PhotoAnalyzer: Sendable {
                 saliency: scene.saliency,
                 salientRects: scene.salientRects
             ))
+            // Luz do assunto e do fundo no RAW; nitidez continua da prévia.
+            if let rawGray, var measured = subject {
+                let raw = SubjectAnalyzer.analyze(.init(
+                    gray: rawGray,
+                    faces: faces,
+                    personMask: scene.personMask,
+                    saliency: scene.saliency,
+                    salientRects: scene.salientRects
+                ))
+                measured.meanLuma = raw.meanLuma
+                measured.p95Luma = raw.p95Luma
+                measured.highlightClip = raw.highlightClip
+                measured.faceLuma = raw.faceLuma
+                measured.backgroundLuma = raw.backgroundLuma
+                measured.backgroundShadowClip = raw.backgroundShadowClip
+                subject = measured
+            }
         }
         var color: ColorStats?
         let rgb = Self.rgbImage(from: preview, maxSize: Self.colorSize)
@@ -129,7 +152,7 @@ struct PhotoAnalyzer: Sendable {
             }
         }
 
-        return PhotoAnalysis(
+        var analysis = PhotoAnalysis(
             id: id,
             captureDate: metadata.captureDate ?? Self.modificationDate(url),
             cameraModel: metadata.cameraModel,
@@ -155,7 +178,33 @@ struct PhotoAnalyzer: Sendable {
             handsRaised: scene.handsRaised,
             tone: tone
         )
+        analysis.cameraSerial = metadata.serial
+        analysis.cameraOwner = metadata.owner
+        analysis.meteringVersion = rawGray != nil ? 2 : nil
+        return analysis
     }
+
+    /// O RAW revelado em tamanho pequeno, em cinza, para medir a luz.
+    /// nil se não der para revelar ou se a orientação não bater com a prévia.
+    static func rawGray(_ url: URL, maxSize: Int, matching preview: GrayImage?) -> GrayImage? {
+        guard let filter = CIRAWFilter(imageURL: url) else { return nil }
+        let native = filter.nativeSize
+        let longest = max(native.width, native.height)
+        guard longest > 0 else { return nil }
+        filter.scaleFactor = Float(min(1, Double(maxSize) / Double(longest)))
+        filter.isDraftModeEnabled = true
+        guard let image = filter.outputImage, !image.extent.isInfinite, !image.extent.isEmpty,
+              let cgImage = rawContext.createCGImage(image, from: image.extent, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)),
+              let gray = grayImage(from: cgImage, maxSize: maxSize) else { return nil }
+        if let preview {
+            let a = Double(gray.width) / Double(max(gray.height, 1))
+            let b = Double(preview.width) / Double(max(preview.height, 1))
+            guard abs(a - b) / b < 0.03 else { return nil }
+        }
+        return gray
+    }
+
+    static let rawContext = CIContext(options: [.cacheIntermediates: false])
 
     // MARK: - Foco
 
@@ -353,6 +402,9 @@ struct PhotoAnalyzer: Sendable {
         var focalLength: Double?
         var width: Int?
         var height: Int?
+        /// Número de série do corpo e dono gravado na câmera.
+        var serial: String?
+        var owner: String?
 
         init(source: CGImageSource) {
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
@@ -366,6 +418,9 @@ struct PhotoAnalyzer: Sendable {
             focalLength = (exif[kCGImagePropertyExifFocalLength] as? NSNumber)?.doubleValue
             width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue
             height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue
+            let canon = properties[kCGImagePropertyMakerCanonDictionary] as? [CFString: Any] ?? [:]
+            serial = Self.text(exif[kCGImagePropertyExifBodySerialNumber]) ?? Self.text(canon[kCGImagePropertyMakerCanonCameraSerialNumber])
+            owner = Self.text(exif[kCGImagePropertyExifCameraOwnerName]) ?? Self.text(canon[kCGImagePropertyMakerCanonOwnerName]) ?? Self.text(tiff[kCGImagePropertyTIFFArtist])
             if let raw = exif[kCGImagePropertyExifDateTimeOriginal] as? String, var date = Self.exifDate.date(from: raw) {
                 // Frações de segundo: essenciais para ordenar rajadas.
                 if let subsec = exif[kCGImagePropertyExifSubsecTimeOriginal] as? String, let fraction = Double("0." + subsec) {
@@ -373,6 +428,13 @@ struct PhotoAnalyzer: Sendable {
                 }
                 captureDate = date
             }
+        }
+
+        static func text(_ value: Any?) -> String? {
+            let raw: String?
+            if let string = value as? String { raw = string } else if let number = value as? NSNumber { raw = number.stringValue } else { raw = nil }
+            let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty || trimmed == "0" ? nil : trimmed
         }
 
         static let exifDate: DateFormatter = {

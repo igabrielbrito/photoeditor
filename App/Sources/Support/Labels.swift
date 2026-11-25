@@ -438,7 +438,7 @@ extension LearningReport {
         var parts: [String] = []
         if let accuracy = best?.presetAccuracy { parts.append("preset certo em \(Format.percent(accuracy)) das fotos") }
         if let exposure = best?.exposureError { parts.append("exposição com erro médio de \(Format.decimal(exposure)) EV") }
-        if let temperature = best?.temperatureError { parts.append("temperatura com erro médio de \(Int(temperature.rounded())) K") }
+        if let temperature = best?.temperatureError { parts.append("temperatura com erro médio de \(Int(temperature.rounded())) K\(best?.temperatureMiredError.map { " (\(Int($0.rounded())) mired)" } ?? "")") }
         let detail = parts.isEmpty ? "" : ": " + parts.joined(separator: ", ")
         return "Avaliado em \(Format.photos(evaluatedCount)). Melhor método: \(bestMethod.label.lowercased())\(detail)."
     }
@@ -455,7 +455,7 @@ extension LearningReport {
             var columns = [title]
             columns.append("preset \(metrics.presetAccuracy.map(Format.percent) ?? "—")")
             columns.append("exposição \(metrics.exposureError.map { Format.decimal($0) + " EV" } ?? "—")")
-            columns.append("temperatura \(metrics.temperatureError.map { "\(Int($0.rounded())) K" } ?? "—")")
+            columns.append("temperatura \(metrics.temperatureError.map { "\(Int($0.rounded())) K" } ?? "—") / \(metrics.temperatureMiredError.map { "\(Int($0.rounded())) mired" } ?? "—")")
             columns.append("tint \(metrics.tintError.map { Format.decimal($0, digits: 1) } ?? "—")")
             if let denoise = metrics.denoiseAccuracy { columns.append("denoise \(Format.percent(denoise))") }
             if let monochrome = metrics.monochromeAccuracy { columns.append("P&B \(Format.percent(monochrome))") }
@@ -470,6 +470,17 @@ extension LearningReport {
         if !perPreset.isEmpty {
             lines.append("")
             lines.append("Por preset: " + perPreset.map { "\($0.name) \(Format.percent($0.accuracy)) (\($0.count))" }.joined(separator: ", "))
+        }
+        if let recent, let recentEventCount {
+            lines.append(row("Eventos recentes (\(recentEventCount))", recent))
+        }
+        if let styles, !styles.isEmpty {
+            lines.append("")
+            for style in styles { lines.append(row("Estilo \(style.name)", style.metrics)) }
+        }
+        if let confusions, !confusions.isEmpty {
+            lines.append("")
+            lines.append("Presets trocados: " + confusions.map { "\($0.actualName) → \($0.predictedName) \($0.count)×\($0.nearlyEqual ? " (quase iguais)" : "")" }.joined(separator: ", "))
         }
         lines.append("")
         lines.append("Pesos da comparação: vizinhos \(weights.neighbors) · ISO \(Format.decimal(weights.iso, digits: 3)) · brilho \(Format.decimal(weights.luma, digits: 2)) · temperatura \(Format.decimal(weights.whiteBalance, digits: 4)) · assunto \(Format.decimal(weights.subject, digits: 2)) · cor \(Format.decimal(weights.color, digits: 2)) · cena \(Format.decimal(weights.scene, digits: 2)) · adaptação da exposição \(Format.percent(weights.exposureAdaptation))")
@@ -535,5 +546,25 @@ enum Remaining {
         let left = elapsed / fraction * (1 - fraction)
         if left < 60 { return "~\(max(5, Int((left / 5).rounded()) * 5)) s" }
         return "~\(Int((left / 60).rounded())) min"
+    }
+}
+
+extension RecencyPreference {
+    var label: String {
+        switch self {
+        case .off: return "Não"
+        case .light: return "Pouco (1 ano)"
+        case .medium: return "Médio (6 meses)"
+        case .strong: return "Muito (3 meses)"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .off: return "Todas as edições valem igual, antigas e novas."
+        case .light: return "Uma edição de 1 ano atrás vale metade de uma de hoje. Nenhuma deixa de contar."
+        case .medium: return "Uma edição de 6 meses atrás vale metade de uma de hoje. Nenhuma deixa de contar."
+        case .strong: return "Uma edição de 3 meses atrás vale metade de uma de hoje: o seu jeito de agora manda."
+        }
     }
 }

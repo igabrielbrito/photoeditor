@@ -37,6 +37,8 @@ struct ImportSheet: View {
     @State private var copyToEventFolder = true
     @State private var skipPreviouslyImported = true
     @State private var profileID: UUID?
+    /// nil = cada câmera segue o próprio estilo.
+    @State private var styleOverride: UUID?
     @State private var cull = true
     @State private var edit = true
     @State private var createExportFolder = false
@@ -240,6 +242,14 @@ struct ImportSheet: View {
                 Picker("Perfil", selection: Binding(get: { profile?.id }, set: { profileID = $0 })) {
                     ForEach(model.profiles) { profile in
                         Label(profile.name, systemImage: profile.symbol).tag(Optional(profile.id))
+                    }
+                }
+                if let profile, profile.styleBook.isActive, appendTarget == nil {
+                    Picker("Estilo", selection: $styleOverride) {
+                        Text("O de cada câmera").tag(UUID?.none)
+                        ForEach(profile.styleBook.styles) { style in
+                            Text(style.name).tag(Optional(style.id))
+                        }
                     }
                 }
             } footer: {
@@ -450,7 +460,8 @@ struct ImportSheet: View {
             exportRoot: createExportFolder ? preferences.exportRoot : nil,
             ejectWhenDone: ejectWhenDone && request.isCard,
             skipPreviouslyImported: skipPreviouslyImported || target != nil,
-            appendTo: target
+            appendTo: target,
+            styleOverride: target == nil ? styleOverride : nil
         )
         dismiss()
         model.startImport(configuration)

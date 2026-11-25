@@ -392,10 +392,21 @@ extension DemoData {
             example.lensModel = lens
             example.aperture = lens.hasPrefix("EF35") || lens.hasPrefix("EF50") ? 1.4 : 2.8
             example.focalLength = lens.hasPrefix("EF35") ? 35 : (lens.hasPrefix("EF50") ? 50 : 135)
+            // Eventos em datas diferentes (a avaliação separa os mais recentes).
+            example.editedAt = Date().addingTimeInterval(-Double(index % sources.count) * 45 * 86_400)
             examples.append(example)
         }
         try? model.profileStore.saveExamples(examples, for: profile.id)
-        if let outcome = LearningTrainer.run(examples: examples, presets: presets, settings: profile.editing) {
+        // Dois estilos: o seu (5D) e o dos voluntários (6D).
+        let mine = PhotoStyle(name: "Meu estilo")
+        let team = PhotoStyle(name: "Voluntários")
+        let book = StyleBook(styles: [mine, team], assignments: ["model:Canon EOS 5D Mark III": mine.id, "model:Canon EOS 6D": team.id])
+        if var updated = model.profile(profile.id) {
+            updated.styleBook = book
+            model.save(updated)
+        }
+        let context = PlanningContext(styleBook: book, recency: profile.editing.recency, now: Date())
+        if let outcome = LearningTrainer.run(examples: examples, presets: presets, settings: profile.editing, context: context) {
             try? model.profileStore.saveModel(outcome.model, for: profile.id)
             try? model.profileStore.saveReport(outcome.report, for: profile.id)
             try? model.profileStore.saveCorrector(outcome.corrector, for: profile.id)

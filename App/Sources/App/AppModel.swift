@@ -31,6 +31,13 @@ struct LearningState: Equatable {
     var startedAt = Date()
 }
 
+/// Uma câmera do perfil e quantas fotos dela o app conhece.
+struct CameraCount: Identifiable, Equatable {
+    var identity: CameraIdentity
+    var count: Int
+    var id: String { identity.primaryKey ?? "?" }
+}
+
 /// Treino e avaliação de um perfil em andamento.
 struct TrainingState: Equatable {
     var profileID: UUID
@@ -337,7 +344,9 @@ final class AppModel {
                 eventDate: configuration.eventDate,
                 status: .copying
             )
-            sessions.insert(placeholder, at: 0)
+            var withStyle = placeholder
+            withStyle.styleOverride = configuration.styleOverride
+            sessions.insert(withStyle, at: 0)
         }
         jobs[sessionID] = JobProgress(phase: .scanning)
         live[sessionID] = LiveAnalysis()
@@ -518,6 +527,41 @@ final class AppModel {
         recordFeedback([item], profileID: session.profileID)
     }
 
+    // MARK: - Estilos
+
+    /// Câmeras que aparecem nos exemplos e nos eventos do perfil, com quantas fotos.
+    func cameras(of profileID: UUID) -> [CameraCount] {
+        var counts: [String: (CameraIdentity, Int)] = [:]
+        func add(_ identity: CameraIdentity) {
+            guard let key = identity.primaryKey else { return }
+            counts[key] = (identity, (counts[key]?.1 ?? 0) + 1)
+        }
+        for example in profileStore.loadExamples(for: profileID) { add(example.camera) }
+        for session in sessions where session.profileID == profileID {
+            for photo in session.photos { if let analysis = photo.analysis { add(analysis.camera) } }
+        }
+        return counts.values.map { CameraCount(identity: $0.0, count: $0.1) }.sorted { $0.count > $1.count }
+    }
+
+    /// Separa o perfil em estilos: a câmera com mais fotos fica com "Meu estilo"
+    /// e cada outra ganha um estilo com o nome dela (dá para renomear).
+    func createStyles(for profileID: UUID) {
+        guard var profile = profile(profileID), !profile.styleBook.isActive else { return }
+        let cameras = cameras(of: profileID)
+        var book = profile.styleBook
+        if book.styles.isEmpty { book.styles = [PhotoStyle(name: "Meu estilo")] }
+        if let first = cameras.first, let key = first.identity.primaryKey { book.assignments[key] = book.styles[0].id }
+        for camera in cameras.dropFirst() {
+            guard let key = camera.identity.primaryKey else { continue }
+            let style = PhotoStyle(name: "Estilo da \(camera.identity.model ?? "câmera")")
+            book.styles.append(style)
+            book.assignments[key] = style.id
+        }
+        if book.styles.count == 1 { book.styles.append(PhotoStyle(name: "Outro estilo")) }
+        profile.styleBook = book
+        save(profile)
+    }
+
     // MARK: - Aprender com as revisões
 
     func feedback(for profileID: UUID) -> [CullFeedback] {
@@ -606,6 +650,21 @@ final class AppModel {
                 message: "\(Format.photos(written)) atualizadas. \(Format.photos(untouched)) já tinham edições suas no Lightroom e não foram alteradas."
             )
         }
+    }
+
+    /// Refaz a pré-edição de um evento com os exemplos atuais, sem avisos.
+    /// Fotos editadas no Lightroom não mudam. Devolve quantas foram atualizadas.
+    @discardableResult
+    func reapplyEdits(_ sessionID: UUID) -> Int {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
+              let profile = profile(sessions[index].profileID), sessions[index].status == .ready else { return 0 }
+        var session = sessions[index]
+        ImportPipeline.decide(&session, profile: profile, cull: true, edit: true, presets: presets[profile.id] ?? [], examples: profileStore.loadExamples(for: profile.id), model: models[profile.id], preferredMethod: reports[profile.id]?.bestMethod, corrector: correctors[profile.id])
+        let written = ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id))
+        sessions[index] = session
+        try? sessionStore.save(session)
+        flashWorkGlow()
+        return written
     }
 
     // MARK: - Ajustar a seleção de um evento
@@ -830,7 +889,7 @@ final class AppModel {
         }
         let store = profileStore
         Task { [weak self] in
-            var result = await pipeline.learn(from: folder, source: source, knownAnalyses: knownAnalyses, untouchedHashes: untouched)
+            var result = await pipeline.learn(from: folder, source: source, knownAnalyses: knownAnalyses, untouchedHashes: untouched, sessionID: sessionID)
             // O que o app tinha feito em cada foto (para aprender com a diferença).
             var pairs: [(app: DevelopSettings, appPresetID: String?, final: DevelopSettings, finalPresetID: String?)] = []
             for index in result.examples.indices {
@@ -849,6 +908,12 @@ final class AppModel {
                 try? self.sessionStore.save(self.sessions[index])
                 self.lightroomEdits[sessionID] = 0
             }
+            // As suas correções valem para o resto do mesmo evento: refaz a
+            // pré-edição das fotos que você ainda não editou.
+            var refreshed = 0
+            if let sessionID, !result.examples.isEmpty {
+                refreshed = self.reapplyEdits(sessionID)
+            }
             let recognized = result.examples.filter { $0.presetID != nil }.count
             var message = "\(Format.photos(result.examples.count)) adicionadas como exemplo (o perfil agora tem \(total))."
             if !pairs.isEmpty {
@@ -856,6 +921,9 @@ final class AppModel {
             }
             if !result.examples.isEmpty {
                 message += " Preset reconhecido em \(recognized) delas."
+            }
+            if refreshed > 0 {
+                message += " \(Format.photos(refreshed)) deste evento que você ainda não editou foram atualizadas com as suas correções."
             }
             if result.withDenoise > 0 { message += " Denoise usado em \(result.withDenoise)." }
             if result.skippedUnedited > 0 { message += " \(Format.photos(result.skippedUnedited)) sem edição foram ignoradas." }
@@ -886,10 +954,11 @@ final class AppModel {
         let settings = profile.editing
         let store = profileStore
         let profileName = profile.name
+        let context = PlanningContext(styleBook: profile.styleBook, recency: profile.editing.recency, now: Date())
         Task.detached(priority: .utility) { [weak self] in
             var lastUpdate = Date.distantPast
             let started = Date()
-            var timed = LearningTrainer.run(examples: examples, presets: presets, settings: settings) { stage, fraction in
+            var timed = LearningTrainer.run(examples: examples, presets: presets, settings: settings, context: context) { stage, fraction in
                 let now = Date()
                 guard now.timeIntervalSince(lastUpdate) > 0.15 || fraction >= 1 else { return }
                 lastUpdate = now

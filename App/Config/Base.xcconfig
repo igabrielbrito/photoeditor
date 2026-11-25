@@ -2,7 +2,7 @@
 // A versão do app fica aqui: MARKETING_VERSION segue SemVer (MAJOR.MINOR.PATCH).
 // O número de build é preenchido pelo CI (número da execução).
 
-MARKETING_VERSION = 0.5.0
+MARKETING_VERSION = 0.6.0
 CURRENT_PROJECT_VERSION = 1
 
 MACOSX_DEPLOYMENT_TARGET = 26.0

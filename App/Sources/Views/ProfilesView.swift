@@ -164,6 +164,7 @@ struct ProfileEditor: View {
                 general
                 presetsSection
                 learningSection
+                StylesSection(profileID: profileID, profile: profile)
                 precisionSection
                     .id("precision")
                 cullingSection
@@ -380,7 +381,20 @@ struct ProfileEditor: View {
                     }
                 }
                 if let temperature = best.temperatureError {
-                    LabeledContent("Temperatura (erro médio)", value: "\(Int(temperature.rounded())) K")
+                    LabeledContent("Temperatura (erro médio)") {
+                        Text("\(Int(temperature.rounded())) K\(best.temperatureMiredError.map { "  ·  \(Int($0.rounded())) mired" } ?? "")")
+                            .monospacedDigit()
+                    }
+                    .help("Mired é a escala em que o olho percebe a cor: 10 mired ≈ 150 K numa luz de 3200 K e ≈ 300 K à luz do dia. Fotos em P&B não entram nessa conta.")
+                }
+                if let recent = report.recent, let events = report.recentEventCount {
+                    LabeledContent {
+                        Text(Self.summary(recent))
+                            .monospacedDigit()
+                    } label: {
+                        Text("Eventos recentes")
+                        Text(events == 1 ? "O último evento: o seu estilo de hoje" : "Os \(events) últimos eventos: o seu estilo de hoje")
+                    }
                 }
                 if let tint = best.tintError {
                     LabeledContent("Matiz (erro médio)", value: Format.decimal(tint, digits: 1))
@@ -414,6 +428,29 @@ struct ProfileEditor: View {
                             LabeledContent(AdjustmentName.label(correction.key)) {
                                 Text("erro \(Format.percent(correction.improvement)) menor · \(correction.kind == .trees ? "árvores" : "linear")")
                                     .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+                if let styles = report.styles, !styles.isEmpty {
+                    DisclosureGroup("Por estilo") {
+                        ForEach(styles, id: \.styleID) { style in
+                            LabeledContent(style.name) {
+                                Text(Self.summary(style.metrics))
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                }
+                if let confusions = report.confusions, !confusions.isEmpty {
+                    DisclosureGroup("Presets que ele troca") {
+                        ForEach(Array(confusions.enumerated()), id: \.offset) { _, pair in
+                            LabeledContent {
+                                Text(pair.nearlyEqual ? "quase iguais: não pesa" : "diferentes: vale ensinar")
+                                    .foregroundStyle(pair.nearlyEqual ? Color.secondary : Color.orange)
+                            } label: {
+                                Text("\(pair.actualName) → \(pair.predictedName)")
+                                Text("\(pair.count)× você usou o primeiro e ele escolheu o segundo")
                             }
                         }
                     }
@@ -467,6 +504,15 @@ struct ProfileEditor: View {
         } footer: {
             Text("O app separa parte das suas fotos, edita sozinho sem olhar a resposta e compara com o que você fez. O relatório tem só números, sem fotos.")
         }
+    }
+
+    /// "preset 80% · 0,30 EV · 9 mired"
+    static func summary(_ metrics: LearningMetrics) -> String {
+        [
+            metrics.presetAccuracy.map { "preset \(Format.percent($0))" },
+            metrics.exposureError.map { "\(Format.decimal($0)) EV" },
+            metrics.temperatureMiredError.map { "\(Int($0.rounded())) mired" }
+        ].compactMap { $0 }.joined(separator: " · ")
     }
 
     private var cullingSection: some View {
@@ -558,6 +604,12 @@ struct ProfileEditor: View {
     private var editingSection: some View {
         Section("Pré-edição") {
             Toggle("Pré-editar fotos", isOn: profile.editing.enabled)
+            Picker(selection: profile.editing.recency) {
+                ForEach(RecencyPreference.allCases, id: \.self) { Text($0.label).tag($0) }
+            } label: {
+                Text("Edições recentes pesam mais")
+                Text(profile.wrappedValue.editing.recency.explanation)
+            }
             Toggle(isOn: profile.editing.harmonizeExposure) {
                 Text("Uniformizar exposição")
                 Text("Aproxima o brilho de cada foto do brilho típico do evento.")

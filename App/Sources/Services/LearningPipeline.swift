@@ -29,11 +29,13 @@ struct LearningPipeline: Sendable {
         var relative: String
         var settings: DevelopSettings
         var usedDenoise: Bool
+        var editedAt: Date?
     }
 
     /// - Parameter knownAnalyses: análises já feitas (evita reanalisar fotos de uma sessão).
     /// - Parameter untouchedHashes: hashes dos XMP que o próprio app gravou (fotos que você não editou).
-    func learn(from folder: URL, source: String? = nil, knownAnalyses: [String: PhotoAnalysis] = [:], untouchedHashes: [String: String] = [:]) async -> Result {
+    /// - Parameter sessionID: evento do app de onde vêm as fotos (as correções dele valem mais nele).
+    func learn(from folder: URL, source: String? = nil, knownAnalyses: [String: PhotoAnalysis] = [:], untouchedHashes: [String: String] = [:], sessionID: UUID? = nil) async -> Result {
         let files = ImportScanner.scan(folder, extensions: ImportSettings.rawExtensions)
         var result = Result(examples: [], skippedUnedited: 0, skippedRejected: 0, failed: 0, withDenoise: 0)
 
@@ -66,14 +68,17 @@ struct LearningPipeline: Sendable {
                 settings = settings.merging(contents.settings.removingPresetMetadata())
                 denoise = denoise || contents.mentionsDenoise || AuxiliarySidecar.usesDenoise(contents.settings)
             }
-            candidates.append(Candidate(file: file, relative: relative, settings: settings, usedDenoise: denoise))
+            // Quando você editou: o XMP é regravado pelo Lightroom a cada edição.
+            let edited = (try? sidecarURL.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            candidates.append(Candidate(file: file, relative: relative, settings: settings, usedDenoise: denoise, editedAt: edited))
         }
 
         // 2. Analisar em paralelo o que ainda não foi analisado
         // Também reanalisa fotos de sessões antigas, sem a análise nova (assunto, cor, cena).
         let missing = candidates.filter { candidate in
             guard let known = knownAnalyses[candidate.relative] else { return true }
-            return known.featurePrint == nil || known.tone == nil
+            // ...e as que tiveram a luz medida na prévia JPEG (agora é no RAW).
+            return known.featurePrint == nil || known.tone == nil || (known.meteringVersion ?? 0) < 2
         }.map(\.relative)
         let analyzer = PhotoAnalyzer(thumbnailsFolder: nil)
         let total = missing.count
@@ -95,7 +100,7 @@ struct LearningPipeline: Sendable {
             var named = analysis
             named.id = candidate.file.fileName
             result.relativePaths[candidate.file.fingerprint] = candidate.relative
-            result.examples.append(ExampleRecord(
+            var example = ExampleRecord(
                 id: candidate.file.fingerprint,
                 analysis: named,
                 featurePrint: print,
@@ -103,7 +108,10 @@ struct LearningPipeline: Sendable {
                 settings: candidate.settings,
                 source: eventName,
                 usedDenoise: candidate.usedDenoise
-            ))
+            )
+            example.editedAt = candidate.editedAt
+            example.sessionID = sessionID
+            result.examples.append(example)
         }
         return result
     }

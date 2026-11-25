@@ -5,6 +5,16 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Algoritmo da pré-edição (0.6)
+- **Estilos no perfil:** cada pessoa que fotografa pode ter o próprio estilo (ex.: o seu e o dos voluntários). A câmera é reconhecida pelo número de série, pelo dono gravado nela ou pelo modelo; câmeras novas aparecem marcadas para você escolher o estilo. Cada estilo imita só as edições das fotos dele (preset, cor, contraste, efeitos); a luz é aprendida com todas. Na importação dá para escolher outro estilo só daquela vez.
+- **Edições recentes pesam mais:** uma edição de 6 meses atrás vale metade de uma de hoje (ajustável: pouco, médio, muito); nenhuma deixa de contar. Vale para as fotos parecidas e para o modelo treinado.
+- **Edições fora do padrão pesam menos** (uma foto criativa ou um teste não puxa as outras).
+- **Recursos novos do Lightroom acompanham:** um ajuste que o preset não tem e que você passou a usar nas fotos parecidas (como um efeito novo) entra na pré-edição.
+- **Luz medida no RAW**, não na prévia JPEG da câmera (que vem com o estilo de imagem e a correção automática de luz). Exemplos antigos precisam ser adicionados de novo para ganhar a medida nova.
+- **Balanço de branco:** relativo ao da câmera, pela mediana das fotos coloridas parecidas (em P&B a temperatura não conta).
+- **Correções do evento valem para o resto do evento:** depois de "Aprender com as Correções", as fotos do mesmo evento que você ainda não editou são refeitas com o que você corrigiu (as editadas no Lightroom não mudam).
+- **Precisão mais honesta:** temperatura também em mired (a escala do olho) e sem as fotos P&B; acerto nos eventos recentes, por estilo e a lista dos presets que o app troca (dizendo se são quase iguais).
+
 ### Revisão rápida (0.5)
 - Na foto grande, cada escolha já passa para a próxima: ↑ mantém, ↓ rejeita, → deixa como está, ← volta, Z desfaz. Clicar em Manter ou Rejeitar também marca e avança.
 - Nos filtros Rejeitadas e Mantidas, "Revisar Uma a Uma" abre a fila; a lista não muda enquanto você revisa, e no fim aparece um resumo do que você salvou.
