@@ -499,12 +499,10 @@ struct PreviewSheet: View {
                         .help("Deixa como está e vai para a próxima (→)")
                 }
             }
+            // Sobre o fundo preto da foto, sem vidro (o vidro claro apagava o texto).
             Text(hintLine)
                 .font(.caption)
-                .foregroundStyle(.white.opacity(0.75))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .glassEffect(.regular, in: .capsule)
+                .foregroundStyle(Color.white.opacity(0.7))
         }
         .padding(.bottom, 18)
     }
