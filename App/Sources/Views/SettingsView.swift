@@ -10,6 +10,8 @@ struct SettingsView: View {
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var launchError: String?
     @State private var tokenDraft = ""
+    @State private var tokenTest: (ok: Bool, message: String)?
+    @State private var testingToken = false
 
     var body: some View {
         TabView {
@@ -24,6 +26,12 @@ struct SettingsView: View {
     private func saveToken() {
         model.updater.saveToken(tokenDraft)
         tokenDraft = ""
+        // Já confere se o token enxerga o repositório.
+        testingToken = true
+        Task {
+            tokenTest = await model.updater.testToken()
+            testingToken = false
+        }
     }
 
     /// Resultado da última verificação, ao lado do botão.
@@ -97,8 +105,27 @@ struct SettingsView: View {
                         HStack(spacing: 10) {
                             Label("Salvo neste Mac", systemImage: "checkmark.circle.fill")
                                 .foregroundStyle(.secondary)
-                            Button("Remover") { model.updater.removeToken() }
+                            Button("Testar") {
+                                testingToken = true
+                                Task {
+                                    tokenTest = await model.updater.testToken()
+                                    testingToken = false
+                                }
+                            }
+                            .disabled(testingToken)
+                            Button("Remover") {
+                                model.updater.removeToken()
+                                tokenTest = nil
+                            }
                         }
+                    }
+                    if testingToken {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else if let tokenTest {
+                        Label(tokenTest.message, systemImage: tokenTest.ok ? "checkmark.circle" : "exclamationmark.triangle")
+                            .foregroundStyle(tokenTest.ok ? Color.secondary : Color.orange)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     SecureField("Token do GitHub", text: $tokenDraft, prompt: Text("github_pat_…"))
@@ -111,7 +138,7 @@ struct SettingsView: View {
                     }
                 }
             } footer: {
-                Text("O repositório do app é privado, então o GitHub só entrega a versão nova com um token. Crie um token \"fine-grained\" com acesso só ao repositório photoeditor e a permissão Contents em \"Read-only\". Ele fica guardado só neste Mac e serve apenas para baixar o app.")
+                Text("O repositório do app é privado, então o GitHub só entrega a versão nova com um token. Ao criar o token \"fine-grained\": em \"Repository access\" escolha \"Only select repositories\" › photoeditor (o padrão, \"Public repositories\", não enxerga o app) e em \"Repository permissions\" deixe \"Contents\" como \"Read-only\". Ele fica guardado só neste Mac e serve apenas para baixar o app.")
             }
             Section("Lightroom") {
                 LabeledContent("Aplicativo") {

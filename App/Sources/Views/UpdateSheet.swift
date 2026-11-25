@@ -92,7 +92,7 @@ struct UpdateSheet: View {
             Button("Fechar") { dismiss() }
                 .keyboardShortcut(.cancelAction)
             switch updater.failure {
-            case .needsToken?, .badToken?:
+            case .needsToken?, .badToken?, .tokenNoAccess?:
                 Button("Página de Downloads") { updater.openDownloadsPage() }
                 SettingsLink {
                     Text("Abrir Ajustes…")

@@ -26,6 +26,7 @@ final class Updater {
         case server
         case needsToken
         case badToken
+        case tokenNoAccess
         case noFile
         case invalidApp
         case translocated
@@ -37,7 +38,8 @@ final class Updater {
             switch self {
             case .server: return "Não foi possível falar com o GitHub agora."
             case .needsToken: return "O repositório do app é privado, então o GitHub só entrega a versão nova com um token. Cole um token de leitura em Ajustes › Geral › Atualizações (é uma vez só) ou baixe pela página de downloads."
-            case .badToken: return "O GitHub recusou o token salvo: ele venceu ou não tem acesso ao repositório do app. Crie outro e cole em Ajustes › Geral › Atualizações."
+            case .badToken: return "O GitHub não aceitou o token salvo: ele está errado ou venceu. Crie outro e cole em Ajustes › Geral › Atualizações."
+            case .tokenNoAccess: return "O token funciona, mas não enxerga o repositório do app. Ao criar o token, em \"Repository access\" escolha \"Only select repositories\" › photoeditor, e em \"Repository permissions\" deixe \"Contents\" como \"Read-only\"."
             case .noFile: return "A versão publicada não tem o arquivo do app."
             case .invalidApp: return "O arquivo baixado não é este app."
             case .translocated: return "O app está rodando direto da pasta em que foi baixado. Mova o \(AppInfo.displayName) para a pasta Aplicativos, abra de novo e tente outra vez."
@@ -115,7 +117,8 @@ final class Updater {
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             // Repositório privado responde 404 a quem não tem acesso.
             if status == 401 || status == 403 || status == 404 {
-                throw token == nil ? UpdateError.needsToken : UpdateError.badToken
+                if token == nil { throw UpdateError.needsToken }
+                throw status == 401 ? UpdateError.badToken : UpdateError.tokenNoAccess
             }
             guard status == 200 else { throw UpdateError.server }
             UserDefaults.standard.set(Date(), forKey: "lastUpdateCheck")
@@ -226,9 +229,34 @@ final class Updater {
         try? FileManager.default.removeItem(at: url)
         FileManager.default.createFile(atPath: url.path, contents: Data(trimmed.utf8), attributes: [.posixPermissions: 0o600])
         token = trimmed
-        if failure == .needsToken || failure == .badToken {
+        if failure == .needsToken || failure == .badToken || failure == .tokenNoAccess {
             failure = nil
             state = .idle
+        }
+    }
+
+    /// Confere o token salvo direto no GitHub e diz o que está errado, se algo estiver.
+    func testToken() async -> (ok: Bool, message: String) {
+        guard let token else { return (false, "Nenhum token salvo.") }
+        var request = URLRequest(url: feedURL)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("PhotoEditor-Updater", forHTTPHeaderField: "User-Agent")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.timeoutInterval = 20
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            switch (response as? HTTPURLResponse)?.statusCode ?? 0 {
+            case 200:
+                guard let release = UpdateCatalog.release(fromGitHubJSON: data, appName: assetPrefix) else {
+                    return (true, "Token certo. A versão publicada ainda não tem o arquivo do app.")
+                }
+                return (true, "Token certo. Última versão publicada: \(release.version) (build \(release.build)).")
+            case 401: return (false, UpdateError.badToken.errorDescription ?? "")
+            case 403, 404: return (false, UpdateError.tokenNoAccess.errorDescription ?? "")
+            case let status: return (false, "O GitHub respondeu com erro \(status). Tente de novo daqui a pouco.")
+            }
+        } catch {
+            return (false, Self.message(for: error))
         }
     }
 
@@ -297,7 +325,8 @@ final class Updater {
         let (bytes, response) = try await URLSession.shared.bytes(for: request, delegate: RedirectWithoutToken())
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 401 || status == 403 || status == 404 {
-            throw request.value(forHTTPHeaderField: "Authorization") == nil ? UpdateError.needsToken : UpdateError.badToken
+            if request.value(forHTTPHeaderField: "Authorization") == nil { throw UpdateError.needsToken }
+            throw status == 401 ? UpdateError.badToken : UpdateError.tokenNoAccess
         }
         guard status == 200 else { throw UpdateError.server }
         let expected = response.expectedContentLength > 0 ? Double(response.expectedContentLength) : Double(expectedSize ?? 0)

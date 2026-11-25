@@ -48,7 +48,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Perfis e atualização (0.4)
 - Perfis em cartões com foto de capa (a melhor do último evento), como no Início.
-- "Verificar Atualizações…" (menu do app e Ajustes): baixa a versão nova, troca o app e abre de novo, com os dados preservados. Se o macOS não deixar trocar, o app avisa na hora e continua na versão atual. A procura automática é opcional. Como o repositório é privado, o download pelo app usa um token do GitHub só de leitura, colado uma vez em Ajustes › Geral › Atualizações.
+- "Verificar Atualizações…" (menu do app e Ajustes): baixa a versão nova, troca o app e abre de novo, com os dados preservados. Se o macOS não deixar trocar, o app avisa na hora e continua na versão atual. A procura automática é opcional. Como o repositório é privado, o download pelo app usa um token do GitHub só de leitura, colado uma vez em Ajustes › Geral › Atualizações; o botão "Testar" diz se o token enxerga o repositório e o que ajustar.
 - Ajustes da seleção que ainda não tinham sido gravados nos XMP são gravados ao fechar o app.
 
 ### Análise mais completa
