@@ -233,6 +233,20 @@ jobs:
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Capturas de tela do build ${{ steps.meta.outputs.build }} (${{ matrix.sdk }}, ${GITHUB_SHA::7})"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${{ matrix.shots }}"
 
+      - name: Publicar capturas de prévia (execução manual)
+        # Para conferir mudanças visuais (ex.: ícone) antes de publicar um build.
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd shots
+          rm -rf .git *.log
+          git init -q
+          git checkout -q -b "${{ matrix.shots }}-previa"
+          git add .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Prévia (${{ matrix.sdk }}, ${GITHUB_SHA::7})"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${{ matrix.shots }}-previa"
+
       - uses: actions/upload-artifact@v4
         if: "!startsWith(github.ref, 'refs/tags/')"
         with:
