@@ -7,7 +7,7 @@ import PhotoEditorCore
 /// analisadas e um perfil com presets. Usado para capturas de tela e para
 /// testar a interface sem cartão nem fotos de verdade.
 ///
-/// `--screen home|session|selection|progress|import|profiles|precision|scenes|preview|update|training`
+/// `--screen home|session|selection|progress|import|profiles|precision|scenes|preview|update|training|training-hud|review`
 /// escolhe a tela inicial.
 @MainActor
 enum DemoData {
@@ -100,6 +100,14 @@ enum DemoData {
         case "update":
             model.selection = .home
             model.updater.showDemo()
+        case "review":
+            // Revisão rápida das rejeitadas, com os atalhos.
+            model.selection = .session(main.id)
+            model.demoOpensReview = true
+        case "training-hud":
+            // Treino em segundo plano visto de outra tela.
+            model.selection = .home
+            model.training = TrainingState(profileID: profile.id, stage: "Treinando com as suas fotos", fraction: 0.45, startedAt: Date().addingTimeInterval(-30))
         case "training":
             // Treino em andamento: o brilho da borda acende fora da tela de análise.
             model.selection = .profiles

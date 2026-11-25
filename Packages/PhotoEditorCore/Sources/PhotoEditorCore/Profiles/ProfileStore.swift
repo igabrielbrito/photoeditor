@@ -172,6 +172,22 @@ public final class ProfileStore {
         try encoder.encode(model).write(to: url, options: .atomic)
     }
 
+    // MARK: - Revisões (manter/rejeitar)
+
+    public func loadFeedback(for id: UUID) -> [CullFeedback] {
+        let url = folder(for: id).appendingPathComponent("cull-feedback.json")
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        return (try? Self.makeDecoder().decode([CullFeedback].self, from: data)) ?? []
+    }
+
+    public func saveFeedback(_ feedback: [CullFeedback], for id: UUID) throws {
+        let url = folder(for: id).appendingPathComponent("cull-feedback.json")
+        try fileManager.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(feedback).write(to: url, options: .atomic)
+    }
+
     public func loadCorrector(for id: UUID) -> ResidualCorrector? {
         let url = folder(for: id).appendingPathComponent("corrector.json")
         guard let data = try? Data(contentsOf: url) else { return nil }

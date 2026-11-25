@@ -38,6 +38,13 @@ public struct CullDecision: Equatable, Codable, Sendable {
     public var focus: Double?
     /// Limite de foco usado para esta foto (depende do nível e da câmera).
     public var focusThreshold: Double?
+    /// Parte do limite que veio das suas revisões (já somada em `focusThreshold`).
+    public var learnedFocusOffset: Double?
+
+    /// O limite antes do que foi aprendido nas revisões.
+    public var baseFocusThreshold: Double? {
+        focusThreshold.map { $0 - (learnedFocusOffset ?? 0) }
+    }
 
     public init(verdict: Verdict, rejectReasons: [CullReason] = [], flags: [CullReason] = [], score: Double = 0.5, sequenceID: Int? = nil, isSequencePick: Bool = false, isHighlight: Bool = false, focus: Double? = nil, focusThreshold: Double? = nil) {
         self.verdict = verdict
@@ -137,6 +144,7 @@ public enum CullingEngine {
             var missed = false
             var focus: Double?
             var focusThreshold: Double?
+            var appliedOffset: Double?
             if settings.focusLevel != .off {
                 let belowFloor = photo.subjectSharpness < thresholds.absoluteBlurFloor
                 let stats = context.sharpnessStats[group] ?? context.sharpnessStats[""]
@@ -148,6 +156,12 @@ public enum CullingEngine {
                     var threshold = thresholds.focusFloor
                     if let target = context.focusStats[group] ?? context.focusStats[""] {
                         threshold = max(threshold, target.center - thresholds.focusDeviations * target.spread)
+                    }
+                    // O que você ensinou nas revisões desta câmera.
+                    if let offset = settings.learnedFocusOffsets[photo.cameraModel ?? ""] {
+                        let adjusted = max(0.12, threshold + offset)
+                        appliedOffset = adjusted - threshold
+                        threshold = adjusted
                     }
                     focusThreshold = threshold
                     missed = !blurry && score < threshold
@@ -189,6 +203,7 @@ public enum CullingEngine {
 
             let score = qualityScore(photo, logSharpness: logS, context: context, expressions: expressions, problems: problems, focus: focus, group: group)
             var decision = CullDecision(verdict: .keep, score: score, focus: focus, focusThreshold: focusThreshold)
+            decision.learnedFocusOffset = appliedOffset
             for problem in problems {
                 if action(for: problem, in: settings) == .reject {
                     decision.rejectReasons.append(problem)

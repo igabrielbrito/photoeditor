@@ -5,6 +5,26 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Revisão rápida (0.5)
+- Na foto grande, cada escolha já passa para a próxima: ↑ mantém, ↓ rejeita, → deixa como está, ← volta, Z desfaz. Clicar em Manter ou Rejeitar também marca e avança.
+- Nos filtros Rejeitadas e Mantidas, "Revisar Uma a Uma" abre a fila; a lista não muda enquanto você revisa, e no fim aparece um resumo do que você salvou.
+- Os atalhos aparecem na primeira vez (e no botão do teclado, ou ?).
+
+### Aprender com as suas escolhas (0.5)
+- Cada foto que você salva ou rejeita (e cada decisão que confirma com →) fica guardada no perfil. Depois de algumas revisões com o mesmo padrão, o limite de foco de cada câmera se ajusta sozinho (ex.: mais tolerante com a 6D dos voluntários).
+- Em Perfis › Pré-seleção, "Aprendido com as suas revisões" mostra o que mudou, sugere "Só marcar" para regras que você costuma desfazer e tem "Esquecer Revisões".
+
+### Treino visível (0.5)
+- Treino e leitura de exemplos mostram, em qualquer tela, a etapa, a porcentagem e o tempo que falta; clicar leva aos perfis.
+- Quando o treino em segundo plano termina, chega uma notificação com o resultado. A Precisão mostra quanto o último treino levou.
+
+### Uma cópia só do app (0.5)
+- Aberto fora de Aplicativos, o app oferece se mover para lá (fechando a versão antiga e abrindo de novo).
+- Em Aplicativos, oferece mandar para o Lixo as cópias antigas espalhadas pelo Mac.
+
+### Ícone novo (0.5)
+- O brilho colorido da análise nas bordas e uma abertura de vidro no centro, feito no formato do Icon Composer (o macOS aplica o Liquid Glass).
+
 ### Foco e seleção (0.4)
 - Foco medido nos olhos e no rosto, numa imagem de detalhe, com uma medida que não depende do contraste da cena.
 - Níveis de foco como no Lightroom: Desligado, Tolerante, Normal, Exigente, Máximo; e onde ele precisa estar: no olho, no rosto ou na foto.

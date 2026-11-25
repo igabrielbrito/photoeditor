@@ -74,6 +74,8 @@ public struct LearningReport: Codable, Equatable, Sendable {
     /// Fotos de exemplo com a análise da 0.4 (lente, abertura, luz, névoa):
     /// sem ela, a correção por câmera e lente não tem como aprender.
     public var currentExampleCount: Int?
+    /// Quanto o treino levou, em segundos.
+    public var duration: Double?
 
     public struct CorrectionResult: Codable, Equatable, Sendable {
         public var key: String

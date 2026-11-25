@@ -28,6 +28,7 @@ struct LearningState: Equatable {
     var profileID: UUID
     var completed: Int
     var total: Int
+    var startedAt = Date()
 }
 
 /// Treino e avaliação de um perfil em andamento.
@@ -35,6 +36,7 @@ struct TrainingState: Equatable {
     var profileID: UUID
     var stage: String
     var fraction: Double
+    var startedAt = Date()
 }
 
 /// Estado central do app.
@@ -58,6 +60,11 @@ final class AppModel {
     var demoOpensPreview = false
     /// Modo demonstração: abre o painel "Ajustar Seleção".
     var demoOpensSelection = false
+    /// Modo demonstração: abre a revisão rápida das rejeitadas.
+    var demoOpensReview = false
+    /// O que as suas revisões ensinaram, por perfil.
+    var reviewResults: [UUID: CullingCalibration.Result] = [:]
+    @ObservationIgnored private var feedbackCache: [UUID: [CullFeedback]] = [:]
     /// Modo demonstração: seção para onde rolar ao abrir (ex.: "precision").
     var demoScrollTarget: String?
     /// Estado ao vivo das importações (alimenta a tela de análise).
@@ -119,6 +126,11 @@ final class AppModel {
         updater.prepareForQuit = { [weak self] in self?.flushPendingWrites() }
         Updater.removeLeftovers()
         updater.installFromArgumentIfRequested()
+        // Uma cópia só, em Aplicativos (depois que a janela abrir).
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            AppLocation.checkAtLaunch()
+        }
         startUpdateChecks()
     }
 
@@ -140,6 +152,10 @@ final class AppModel {
     }
 
     func reloadPresetsAndExamples(for id: UUID) {
+        if reviewResults[id] == nil {
+            let list = feedback(for: id)
+            if !list.isEmpty { reviewResults[id] = CullingCalibration.compute(list) }
+        }
         presets[id] = profileStore.loadPresets(for: id)
         exampleCounts[id] = profileStore.loadExamples(for: id).count
         reports[id] = profileStore.loadReport(for: id)
@@ -477,16 +493,73 @@ final class AppModel {
     func setVerdict(_ verdict: Verdict?, for photoIDs: [String], in sessionID: UUID) {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         var session = sessions[index]
+        var feedback: [CullFeedback] = []
         for photoID in photoIDs {
             guard let photoIndex = session.photos.firstIndex(where: { $0.id == photoID }) else { continue }
             let automatic = session.photos[photoIndex].decision?.verdict ?? .keep
             session.photos[photoIndex].override = (verdict == automatic) ? nil : verdict
+            if session.status == .ready, let item = CullFeedback(photo: session.photos[photoIndex], sessionID: sessionID, chosen: verdict ?? automatic) {
+                feedback.append(item)
+            }
         }
+        recordFeedback(feedback, profileID: session.profileID)
         if let profile = profile(session.profileID), session.status == .ready {
             ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id), only: Set(photoIDs))
         }
         sessions[index] = session
         try? sessionStore.save(session)
+    }
+
+    /// Na revisão rápida, você confirmou a decisão do app (→): também ensina.
+    func confirmVerdict(of photoID: String, in sessionID: UUID) {
+        guard let session = session(sessionID), session.status == .ready,
+              let photo = session.photos.first(where: { $0.id == photoID }),
+              let item = CullFeedback(photo: photo, sessionID: sessionID, chosen: photo.verdict) else { return }
+        recordFeedback([item], profileID: session.profileID)
+    }
+
+    // MARK: - Aprender com as revisões
+
+    func feedback(for profileID: UUID) -> [CullFeedback] {
+        if let cached = feedbackCache[profileID] { return cached }
+        let loaded = profileStore.loadFeedback(for: profileID)
+        feedbackCache[profileID] = loaded
+        return loaded
+    }
+
+    private func recordFeedback(_ items: [CullFeedback], profileID: UUID) {
+        guard !items.isEmpty else { return }
+        var list = feedback(for: profileID) + items
+        if list.count > 6000 { list.removeFirst(list.count - 6000) }
+        feedbackCache[profileID] = list
+        try? profileStore.saveFeedback(list, for: profileID)
+    }
+
+    /// Ajusta a pré-seleção do perfil com o que as suas revisões ensinaram
+    /// (hoje: o limite de foco de cada câmera). Vale para os próximos eventos.
+    @discardableResult
+    func learnFromReviews(profileID: UUID) -> CullingCalibration.Result? {
+        let list = feedback(for: profileID)
+        guard !list.isEmpty, var profile = profile(profileID) else { return nil }
+        let result = CullingCalibration.compute(list)
+        reviewResults[profileID] = result
+        if profile.culling.learnedFocusOffsets != result.focusOffsets {
+            profile.culling.learnedFocusOffsets = result.focusOffsets
+            save(profile)
+            flashWorkGlow()
+        }
+        return result
+    }
+
+    /// Esquece as revisões do perfil e desfaz o que foi aprendido com elas.
+    func forgetReviews(profileID: UUID) {
+        feedbackCache[profileID] = []
+        try? profileStore.saveFeedback([], for: profileID)
+        reviewResults[profileID] = nil
+        if var profile = profile(profileID), !profile.culling.learnedFocusOffsets.isEmpty {
+            profile.culling.learnedFocusOffsets = [:]
+            save(profile)
+        }
     }
 
     /// Troca a pré-edição de uma foto por uma versão alternativa (P&B, versão
@@ -752,7 +825,7 @@ final class AppModel {
         guard learning == nil else { return }
         learning = LearningState(profileID: profileID, completed: 0, total: 0)
         let pipeline = LearningPipeline(presets: presets[profileID] ?? [], analysis: analysisPlan) { @MainActor [weak self] done, total in
-            self?.learning = LearningState(profileID: profileID, completed: done, total: total)
+            self?.learning = LearningState(profileID: profileID, completed: done, total: total, startedAt: self?.learning?.startedAt ?? Date())
             if done % 4 == 0 { self?.workPulses += 1 }
         }
         let store = profileStore
@@ -812,18 +885,22 @@ final class AppModel {
         let presets = presets[profileID] ?? []
         let settings = profile.editing
         let store = profileStore
+        let profileName = profile.name
         Task.detached(priority: .utility) { [weak self] in
             var lastUpdate = Date.distantPast
-            let outcome = LearningTrainer.run(examples: examples, presets: presets, settings: settings) { stage, fraction in
+            let started = Date()
+            var timed = LearningTrainer.run(examples: examples, presets: presets, settings: settings) { stage, fraction in
                 let now = Date()
                 guard now.timeIntervalSince(lastUpdate) > 0.15 || fraction >= 1 else { return }
                 lastUpdate = now
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     if self.training?.stage != stage { self.workPulses += 1 }
-                    self.training = TrainingState(profileID: profileID, stage: stage, fraction: fraction)
+                    self.training = TrainingState(profileID: profileID, stage: stage, fraction: fraction, startedAt: self.training?.startedAt ?? Date())
                 }
             }
+            timed?.report.duration = Date().timeIntervalSince(started)
+            let outcome = timed
             try? store.saveModel(outcome?.model, for: profileID)
             try? store.saveReport(outcome?.report, for: profileID)
             try? store.saveCorrector(outcome?.corrector, for: profileID)
@@ -835,8 +912,13 @@ final class AppModel {
                     self.save(profile)
                 }
                 self.reloadPresetsAndExamples(for: profileID)
-                if announce, let report = outcome?.report {
-                    self.alert = AppAlert(title: "Treino concluído", message: report.shortSummary)
+                if let report = outcome?.report {
+                    if announce {
+                        self.alert = AppAlert(title: "Treino concluído", message: report.shortSummary)
+                    } else {
+                        // Treino em segundo plano: avisa quando termina.
+                        Notifications.post(title: "Perfil \(profileName) atualizado", body: report.shortSummary)
+                    }
                 }
             }
         }

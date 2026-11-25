@@ -42,6 +42,14 @@ struct RootView: View {
         .sheet(isPresented: Bindable(model.updater).isPresented) {
             UpdateSheet()
         }
+        .overlay(alignment: .bottomTrailing) {
+            if model.selection != .profiles, model.training != nil || model.learning != nil {
+                BackgroundWorkHUD()
+                    .padding(20)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth, value: model.training != nil || model.learning != nil)
         .onChange(of: model.isWorking) { wasWorking, working in
             if wasWorking && !working { model.settleWorkGlow() }
         }
@@ -179,5 +187,70 @@ private struct LearningStatus: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+}
+
+/// Treino ou aprendizado em segundo plano, visível em qualquer tela.
+/// Clicar leva aos perfis, onde está o detalhe.
+struct BackgroundWorkHUD: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button {
+            model.selection = .profiles
+        } label: {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                HStack(spacing: 12) {
+                    Image(systemName: model.training != nil ? "brain" : "photo.stack")
+                        .font(.title3)
+                        .symbolEffect(.pulse)
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title)
+                            .font(.headline)
+                        Text(detail(now: context.date))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        ProgressView(value: fraction)
+                            .frame(width: 220)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+            }
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
+        .help("Abrir os perfis")
+    }
+
+    private var profileName: String {
+        let id = model.training?.profileID ?? model.learning?.profileID
+        return id.flatMap { model.profile($0)?.name } ?? "perfil"
+    }
+
+    private var title: String {
+        model.training != nil ? "Treinando \(profileName)" : "Lendo exemplos de \(profileName)"
+    }
+
+    private var fraction: Double {
+        if let training = model.training { return training.fraction }
+        if let learning = model.learning, learning.total > 0 { return Double(learning.completed) / Double(learning.total) }
+        return 0
+    }
+
+    private func detail(now: Date) -> String {
+        var parts: [String] = []
+        if let training = model.training {
+            parts.append(training.stage)
+            parts.append(Format.percent(training.fraction))
+            if let left = Remaining.estimate(fraction: training.fraction, startedAt: training.startedAt, now: now) { parts.append(left) }
+        } else if let learning = model.learning {
+            parts.append(learning.total > 0 ? "\(learning.completed) de \(learning.total) fotos" : "Procurando fotos")
+            if let left = Remaining.estimate(fraction: fraction, startedAt: learning.startedAt, now: now) { parts.append(left) }
+        }
+        return parts.joined(separator: " · ")
     }
 }

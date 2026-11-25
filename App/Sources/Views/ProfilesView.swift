@@ -356,7 +356,15 @@ struct ProfileEditor: View {
         Section {
             if let trainingState {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(trainingState.stage)
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        HStack {
+                            Text(trainingState.stage)
+                            Spacer()
+                            Text([Format.percent(trainingState.fraction), Remaining.estimate(fraction: trainingState.fraction, startedAt: trainingState.startedAt, now: context.date)].compactMap { $0 }.joined(separator: " · "))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                        }
+                    }
                     ProgressView(value: trainingState.fraction)
                 }
                 .padding(.vertical, 2)
@@ -430,7 +438,7 @@ struct ProfileEditor: View {
                         }
                     }
                 }
-                Text("Avaliado em \(Format.photos(report.evaluatedCount))\(report.groupedByEvent ? " de \(report.eventCount) eventos" : ""), em \(Format.shortDay(report.createdAt)).")
+                Text("Avaliado em \(Format.photos(report.evaluatedCount))\(report.groupedByEvent ? " de \(report.eventCount) eventos" : ""), em \(Format.shortDay(report.createdAt))\(report.duration.map { ". O treino levou \(Format.seconds($0))" } ?? "").")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if report.exampleCount > 0, (report.currentExampleCount ?? 0) < report.exampleCount {
@@ -499,10 +507,43 @@ struct ProfileEditor: View {
             rulePicker("Caretas", symbol: "face.dashed", selection: profile.culling.expression)
             rulePicker("Foco fora do olho ou do rosto", symbol: "eye.trianglebadge.exclamationmark", selection: profile.culling.missedFocus)
             rulePicker("Rosto cortado na borda", symbol: "crop", selection: profile.culling.croppedFace)
+            reviewLessons
         } header: {
             Text("Pré-seleção")
         } footer: {
             Text("Careta é olho semicerrado ou boca torta no meio de uma palavra. Em sequências, o app fica com a foto de melhor expressão e rosto mais nítido. Em cultos, muita gente fecha os olhos orando ou adorando: \"Só marcar\" deixa a decisão com você.")
+        }
+    }
+
+    /// O que as suas revisões (manter/rejeitar) já ensinaram.
+    @ViewBuilder
+    private var reviewLessons: some View {
+        if let result = model.reviewResults[profileID], result.reviewed > 0 {
+            DisclosureGroup {
+                if result.lessons.isEmpty {
+                    Text("Ainda nada mudou: o app ajusta depois de algumas revisões com o mesmo padrão.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(Array(result.lessons.enumerated()), id: \.offset) { _, lesson in
+                    HStack {
+                        Label(lesson.text, systemImage: "sparkles")
+                        Spacer()
+                        if let reason = lesson.rescuedReason, profile.wrappedValue.culling.action(for: reason) == .reject {
+                            Button("Só Marcar") { profile.wrappedValue.culling.setAction(.flag, for: reason) }
+                                .help("Passa a só marcar essas fotos, sem rejeitar")
+                        }
+                    }
+                }
+                Button("Esquecer Revisões", role: .destructive) { model.forgetReviews(profileID: profileID) }
+                    .help("Apaga as revisões guardadas e desfaz o que foi aprendido com elas")
+            } label: {
+                Label {
+                    Text("Aprendido com as suas revisões")
+                    Text("\(result.reviewed) revisadas · \(Format.photos(result.rescued)) salvas")
+                } icon: {
+                    Image(systemName: "hand.thumbsup")
+                }
+            }
         }
     }
 

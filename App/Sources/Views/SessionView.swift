@@ -132,7 +132,8 @@ struct SessionView: View {
                     PreviewSheet(
                         session: session,
                         photoIDs: visiblePhotos.map(\.id),
-                        selectedID: Binding(get: { self.selectedID ?? "" }, set: { self.selectedID = $0 })
+                        selectedID: Binding(get: { self.selectedID ?? "" }, set: { self.selectedID = $0 }),
+                        filter: filter
                     )
                 }
                 .onAppear {
@@ -140,6 +141,12 @@ struct SessionView: View {
                     if model.demoOpensSelection {
                         model.demoOpensSelection = false
                         showingTuner = true
+                    }
+                    if model.demoOpensReview {
+                        model.demoOpensReview = false
+                        filter = .rejected
+                        selectedID = visiblePhotos.first?.id
+                        previewing = true
                     }
                     if model.demoOpensPreview {
                         model.demoOpensPreview = false
@@ -215,6 +222,12 @@ struct SessionView: View {
                         }
                         TipView(keysTip)
                             .tipBackground(.fill.quinary)
+                        if filter != .all {
+                            QuickReviewBar(count: photos.count, filter: filter) {
+                                selectedID = photos.first?.id
+                                previewing = true
+                            }
+                        }
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 18) {
                             ForEach(photos) { photo in
                                 PhotoCell(
@@ -655,5 +668,36 @@ private struct PhotoCell: View {
             .background(color, in: Circle())
             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
             .padding(7)
+    }
+}
+
+/// Atalho para revisar uma a uma as fotos do filtro (rejeitadas ou mantidas).
+struct QuickReviewBar: View {
+    let count: Int
+    let filter: VerdictFilter
+    var action: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: filter == .rejected ? "xmark.circle" : "checkmark.circle")
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(filter == .rejected ? "\(Format.photos(count)) rejeitadas" : "\(Format.photos(count)) mantidas")
+                    .font(.headline)
+                Text(filter == .rejected
+                     ? "Confira uma a uma: ↑ salva a foto, → deixa rejeitada. O app aprende com as suas escolhas."
+                     : "Confira uma a uma: ↓ rejeita a foto, → deixa mantida. O app aprende com as suas escolhas.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+            Button("Revisar Uma a Uma", systemImage: "rectangle.stack", action: action)
+                .controlSize(.large)
+                .fixedSize()
+        }
+        .padding(14)
+        .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }

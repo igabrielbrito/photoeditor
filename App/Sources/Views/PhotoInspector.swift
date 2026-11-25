@@ -315,19 +315,48 @@ struct PhotoInspector: View {
 }
 
 /// Foto grande (Espaço ou duplo clique), com controles de vidro flutuando
-/// sobre a imagem e os mesmos atalhos da grade.
+/// sobre a imagem. É também a revisão rápida: cada escolha (teclado ou botão)
+/// já passa para a próxima foto, e o app aprende com o que você decide.
 struct PreviewSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let session: ImportSession
-    let photoIDs: [String]
     @Binding var selectedID: String
+    /// Lista fixa ao abrir: marcar uma rejeitada como mantida não tira a foto da fila.
+    @State private var photoIDs: [String]
+    /// Filtro de onde a revisão começou (muda o que ↓ e → significam).
+    let filter: VerdictFilter
+    @State private var history: [(photoID: String, override: Verdict?)] = []
+    @State private var finished = false
+    @State private var showingShortcuts = false
+    @State private var lessons: CullingCalibration.Result?
+    @AppStorage("quickReviewShortcutsShown") private var shortcutsShown = false
+
+    init(session: ImportSession, photoIDs: [String], selectedID: Binding<String>, filter: VerdictFilter = .all) {
+        self.session = session
+        _photoIDs = State(initialValue: photoIDs)
+        _selectedID = selectedID
+        self.filter = filter
+    }
 
     private var photo: SessionPhoto? {
         model.session(session.id)?.photos.first(where: { $0.id == selectedID })
     }
 
     private var index: Int? { photoIDs.firstIndex(of: selectedID) }
+    private var isQueue: Bool { filter != .all }
+    /// Fotos que você mudou nesta revisão.
+    private var changed: (kept: Int, rejected: Int) {
+        let photos = model.session(session.id)?.photos ?? []
+        let ids = Set(history.map { $0.photoID })
+        var kept = 0, rejected = 0
+        for photo in photos where ids.contains(photo.id) {
+            let automatic = photo.decision?.verdict ?? .keep
+            guard photo.verdict != automatic else { continue }
+            if photo.verdict == .keep { kept += 1 } else { rejected += 1 }
+        }
+        return (kept, rejected)
+    }
 
     var body: some View {
         ZStack {
@@ -339,30 +368,48 @@ struct PreviewSheet: View {
             .saturation(photo?.plan?.isMonochrome == true ? 0 : 1)
             .padding(.horizontal, 24)
             .padding(.top, 70)
-            .padding(.bottom, 96)
+            .padding(.bottom, 110)
+            if finished { summary }
         }
         .overlay(alignment: .top) { header }
-        .overlay(alignment: .bottom) { controls }
+        .overlay(alignment: .bottom) { if !finished { controls } }
         .frame(minWidth: 760, idealWidth: 1240, minHeight: 520, idealHeight: 880)
         .focusable()
         .focusEffectDisabled()
-        .onKeyPress(.leftArrow) { step(-1) }
-        .onKeyPress(.rightArrow) { step(1) }
+        .onKeyPress(.leftArrow) { back() }
+        .onKeyPress(.rightArrow) { confirm() }
+        .onKeyPress(.upArrow) { choose(.keep) }
+        .onKeyPress(.downArrow) { choose(.reject) }
         .onKeyPress(.space) {
-            dismiss()
+            close()
             return .handled
         }
-        .onKeyPress(characters: CharacterSet(charactersIn: "pxuPXU")) { press in
-            guard let photo else { return .ignored }
+        .onKeyPress(characters: CharacterSet(charactersIn: "pxuzPXUZ?")) { press in
             switch press.characters.lowercased() {
-            case "p": model.setVerdict(.keep, for: [photo.id], in: session.id)
-            case "x": model.setVerdict(.reject, for: [photo.id], in: session.id)
-            case "u": model.setVerdict(photo.decision?.verdict, for: [photo.id], in: session.id)
+            case "p": return choose(.keep)
+            case "x": return choose(.reject)
+            case "z": return undo()
+            case "?":
+                showingShortcuts.toggle()
+                return .handled
+            case "u":
+                guard let photo else { return .ignored }
+                remember(photo)
+                model.setVerdict(nil, for: [photo.id], in: session.id)
+                return .handled
             default: return .ignored
             }
-            if press.characters.lowercased() != "u" { _ = step(1) }
-            return .handled
         }
+        .onAppear {
+            if isQueue && (!shortcutsShown || AppInfo.isDemo) {
+                shortcutsShown = true
+                Task {
+                    try? await Task.sleep(for: .milliseconds(400))
+                    showingShortcuts = true
+                }
+            }
+        }
+        .onDisappear { _ = model.learnFromReviews(profileID: session.profileID) }
     }
 
     private var header: some View {
@@ -371,7 +418,7 @@ struct PreviewSheet: View {
                 Text(selectedID)
                     .font(.headline)
                 if let index {
-                    Text("\(index + 1) de \(photoIDs.count)")
+                    Text(positionText(index))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -396,7 +443,17 @@ struct PreviewSheet: View {
 
             Spacer()
 
-            Button("Fechar", systemImage: "xmark") { dismiss() }
+            Button("Atalhos", systemImage: "keyboard") { showingShortcuts.toggle() }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .help("Atalhos da revisão (?)")
+                .popover(isPresented: $showingShortcuts, arrowEdge: .bottom) {
+                    ReviewShortcuts(filter: filter)
+                }
+
+            Button("Fechar", systemImage: "xmark") { close() }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
@@ -406,56 +463,224 @@ struct PreviewSheet: View {
         .padding(16)
     }
 
+    private func positionText(_ index: Int) -> String {
+        let reviewed = Set(history.map { $0.photoID }).count
+        var text = "\(index + 1) de \(photoIDs.count)"
+        if reviewed > 0 { text += " · \(reviewed) revisadas" }
+        return text
+    }
+
     private var controls: some View {
-        GlassEffectContainer(spacing: 14) {
-            HStack(spacing: 14) {
-                Button("Anterior", systemImage: "chevron.left") { _ = step(-1) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.extraLarge)
-                    .disabled(index == 0)
+        VStack(spacing: 10) {
+            GlassEffectContainer(spacing: 14) {
+                HStack(spacing: 14) {
+                    Button("Anterior", systemImage: "chevron.left") { _ = back() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.extraLarge)
+                        .disabled(index == 0)
+                        .help("Foto anterior (←)")
 
-                if let photo {
-                    HStack(spacing: 8) {
-                        verdictButton("Manter", symbol: "checkmark", key: "P", verdict: .keep, photo: photo)
-                        verdictButton("Rejeitar", symbol: "xmark", key: "X", verdict: .reject, photo: photo)
+                    if let photo {
+                        HStack(spacing: 8) {
+                            verdictButton("Manter", symbol: "checkmark", key: "↑", verdict: .keep, photo: photo)
+                            verdictButton("Rejeitar", symbol: "xmark", key: "↓", verdict: .reject, photo: photo)
+                        }
+                        .padding(6)
+                        .glassEffect(.regular.interactive(), in: .capsule)
                     }
-                    .padding(6)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                }
 
-                Button("Próxima", systemImage: "chevron.right") { _ = step(1) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .controlSize(.extraLarge)
-                    .disabled(index == photoIDs.count - 1)
+                    Button("Próxima", systemImage: "chevron.right") { _ = confirm() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(.circle)
+                        .controlSize(.extraLarge)
+                        .help("Deixa como está e vai para a próxima (→)")
+                }
             }
+            Text(hintLine)
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.75))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 5)
+                .glassEffect(.regular, in: .capsule)
         }
-        .padding(.bottom, 22)
+        .padding(.bottom, 18)
+    }
+
+    private var hintLine: String {
+        switch filter {
+        case .rejected: return "→ continua rejeitada  ·  ↑ manter  ·  ← voltar  ·  Z desfaz"
+        case .kept: return "→ continua mantida  ·  ↓ rejeitar  ·  ← voltar  ·  Z desfaz"
+        case .all: return "→ próxima  ·  ↑ manter  ·  ↓ rejeitar  ·  ← voltar  ·  Z desfaz"
+        }
     }
 
     private func verdictButton(_ title: String, symbol: String, key: String, verdict: Verdict, photo: SessionPhoto) -> some View {
         let selected = photo.verdict == verdict
         return Button {
-            model.setVerdict(verdict, for: [photo.id], in: session.id)
+            _ = choose(verdict)
         } label: {
-            Label(title, systemImage: symbol)
-                .labelStyle(.titleAndIcon)
-                .frame(minWidth: 96)
+            HStack(spacing: 8) {
+                Label(title, systemImage: symbol)
+                    .labelStyle(.titleAndIcon)
+                Text(key)
+                    .font(.caption.weight(.semibold))
+                    .opacity(0.7)
+            }
+            .frame(minWidth: 112)
         }
         .buttonStyle(.borderedProminent)
         .buttonBorderShape(.capsule)
         .controlSize(.large)
         .tint(selected ? (verdict == .keep ? Color.green : Color.red) : Color.secondary.opacity(0.25))
-        .help("\(title) (\(key))")
+        .help("\(title) e ir para a próxima (\(key))")
     }
 
-    private func step(_ offset: Int) -> KeyPress.Result {
-        guard let index else { return .ignored }
-        let next = min(max(index + offset, 0), photoIDs.count - 1)
-        selectedID = photoIDs[next]
+    private var summary: some View {
+        let result = changed
+        return VStack(spacing: 14) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 44))
+                .foregroundStyle(.green)
+                .accessibilityHidden(true)
+            Text("Revisão concluída")
+                .font(.title2.weight(.semibold))
+            Text(summaryText(result))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            if let lessons, !lessons.lessons.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(lessons.lessons.enumerated()), id: \.offset) { _, lesson in
+                        Label(lesson.text, systemImage: "sparkles")
+                            .font(.subheadline)
+                    }
+                }
+                .padding(12)
+                .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            HStack {
+                Button("Revisar de Novo") {
+                    finished = false
+                    if let first = photoIDs.first { selectedID = first }
+                }
+                Button("Fechar") { close() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .controlSize(.large)
+        }
+        .padding(28)
+        .frame(maxWidth: 460)
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+    }
+
+    private func summaryText(_ result: (kept: Int, rejected: Int)) -> String {
+        switch (result.kept, result.rejected) {
+        case (0, 0): return "Você manteve todas as decisões do app."
+        case let (kept, 0): return "Você salvou \(Format.photos(kept)) que o app tinha rejeitado."
+        case let (0, rejected): return "Você rejeitou \(Format.photos(rejected)) que o app tinha mantido."
+        case let (kept, rejected): return "Você salvou \(Format.photos(kept)) e rejeitou \(Format.photos(rejected))."
+        }
+    }
+
+    // MARK: - Ações
+
+    private func remember(_ photo: SessionPhoto) {
+        history.append((photo.id, photo.override))
+    }
+
+    /// Marca e passa para a próxima.
+    private func choose(_ verdict: Verdict) -> KeyPress.Result {
+        guard let photo, !finished else { return .ignored }
+        remember(photo)
+        model.setVerdict(verdict, for: [photo.id], in: session.id)
+        advance()
         return .handled
+    }
+
+    /// Deixa a decisão como está (e conta como revisada) e passa para a próxima.
+    private func confirm() -> KeyPress.Result {
+        guard let photo, !finished else { return .ignored }
+        if isQueue {
+            remember(photo)
+            model.confirmVerdict(of: photo.id, in: session.id)
+        }
+        advance()
+        return .handled
+    }
+
+    private func back() -> KeyPress.Result {
+        if finished {
+            finished = false
+            return .handled
+        }
+        guard let index, index > 0 else { return .ignored }
+        selectedID = photoIDs[index - 1]
+        return .handled
+    }
+
+    /// Desfaz a última escolha e volta para aquela foto.
+    private func undo() -> KeyPress.Result {
+        guard let last = history.popLast() else { return .ignored }
+        model.setVerdict(last.override, for: [last.photoID], in: session.id)
+        selectedID = last.photoID
+        finished = false
+        return .handled
+    }
+
+    private func advance() {
+        guard let index else { return }
+        if index + 1 < photoIDs.count {
+            selectedID = photoIDs[index + 1]
+        } else if isQueue {
+            lessons = model.learnFromReviews(profileID: session.profileID)
+            withAnimation(.smooth) { finished = true }
+        }
+    }
+
+    private func close() {
+        dismiss()
+    }
+}
+
+/// Os atalhos da revisão rápida (aparece na primeira vez e no botão do teclado).
+struct ReviewShortcuts: View {
+    let filter: VerdictFilter
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Revisão rápida")
+                .font(.headline)
+            Text("Cada escolha já passa para a próxima foto. O app aprende com o que você decide.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                row("→", filter == .kept ? "Continua mantida" : (filter == .rejected ? "Continua rejeitada" : "Próxima foto"))
+                row("↑", "Manter (vai para a edição)")
+                row("↓", "Rejeitar")
+                row("←", "Volta para a anterior")
+                row("Z", "Desfaz a última escolha")
+                row("Espaço", "Fecha")
+            }
+            Text("Clicar em Manter ou Rejeitar também marca e avança.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(18)
+        .frame(width: 320)
+    }
+
+    private func row(_ key: String, _ action: String) -> some View {
+        GridRow {
+            Text(key)
+                .font(.callout.monospaced().weight(.semibold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(.fill.tertiary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .gridColumnAlignment(.center)
+            Text(action)
+        }
     }
 }

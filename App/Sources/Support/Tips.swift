@@ -14,7 +14,7 @@ struct LightroomTip: Tip {
 struct ReviewKeysTip: Tip {
     var title: Text { Text("Revise pelo teclado") }
     var message: Text? {
-        Text("P mantém, X rejeita e U volta à decisão automática, como no Lightroom. Espaço abre a foto grande.")
+        Text("P mantém, X rejeita e U volta à decisão automática, como no Lightroom. Espaço abre a foto grande; lá, ↑ mantém, ↓ rejeita e → passa para a próxima.")
     }
     var image: Image? { Image(systemName: "keyboard") }
 }

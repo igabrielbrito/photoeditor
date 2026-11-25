@@ -32,6 +32,11 @@ Depois de editar no Lightroom, use **Aprender com as Correções** na tela do
 evento (o app avisa quantas fotos você editou): ele aprende o que você mudou,
 inclusive o que muda de câmera para câmera e de lente para lente.
 
+Na foto grande, a **revisão rápida** passa sozinha para a próxima a cada escolha:
+↑ mantém, ↓ rejeita, → deixa como está, ← volta, Z desfaz. Nos filtros
+Rejeitadas/Mantidas, **Revisar Uma a Uma** abre a fila. O app aprende com essas
+escolhas (o limite de foco de cada câmera se ajusta).
+
 Na revisão, **Ajustar Seleção** muda o nível de foco (como no Lightroom), onde
 ele precisa estar (olho, rosto, foto) e o rigor das outras regras, com o
 resultado na hora.

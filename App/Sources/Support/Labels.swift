@@ -479,3 +479,61 @@ extension LearningReport {
         return lines.joined(separator: "\n")
     }
 }
+
+extension CullingCalibration.Lesson {
+    var text: String {
+        switch kind {
+        case let .focus(camera, offset):
+            let name = camera.isEmpty ? "câmera sem nome" : camera
+            return offset < 0
+                ? "Foco da \(name): mais tolerante, pelas suas revisões"
+                : "Foco da \(name): mais exigente, pelas suas revisões"
+        case let .rescuedOften(reason, rescued, total):
+            return "Você salvou \(rescued) de \(total) fotos rejeitadas por \(reason.label.lowercased())"
+        }
+    }
+
+    /// A regra que você costuma desfazer (para oferecer "Só marcar").
+    var rescuedReason: CullReason? {
+        if case let .rescuedOften(reason, _, _) = kind { return reason }
+        return nil
+    }
+}
+
+extension CullingSettings {
+    /// A regra do perfil que gera cada motivo de rejeição.
+    func action(for reason: CullReason) -> RuleAction {
+        switch reason {
+        case .blurry: return blur
+        case .eyesClosed: return eyesClosed
+        case .overexposed, .underexposed: return badExposure
+        case .duplicate: return duplicates
+        case .badExpression: return expression
+        case .missedFocus: return missedFocus
+        case .croppedFace: return croppedFace
+        }
+    }
+
+    mutating func setAction(_ action: RuleAction, for reason: CullReason) {
+        switch reason {
+        case .blurry: blur = action
+        case .eyesClosed: eyesClosed = action
+        case .overexposed, .underexposed: badExposure = action
+        case .duplicate: duplicates = action
+        case .badExpression: expression = action
+        case .missedFocus: missedFocus = action
+        case .croppedFace: croppedFace = action
+        }
+    }
+}
+
+enum Remaining {
+    /// "~40 s", "~3 min" (nil enquanto não dá para estimar).
+    static func estimate(fraction: Double, startedAt: Date, now: Date = Date()) -> String? {
+        let elapsed = now.timeIntervalSince(startedAt)
+        guard fraction > 0.04, fraction < 1, elapsed > 2 else { return nil }
+        let left = elapsed / fraction * (1 - fraction)
+        if left < 60 { return "~\(max(5, Int((left / 5).rounded()) * 5)) s" }
+        return "~\(Int((left / 60).rounded())) min"
+    }
+}
