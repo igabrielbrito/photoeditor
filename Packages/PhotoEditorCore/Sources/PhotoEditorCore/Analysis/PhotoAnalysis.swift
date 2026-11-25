@@ -226,6 +226,11 @@ public struct PhotoAnalysis: Identifiable, Equatable, Codable, Sendable {
     public var handsRaised: Int?
     /// Contraste, névoa e luzes fortes.
     public var tone: ToneStats?
+    /// Número de série do corpo e dono gravado na câmera (para saber de quem é a foto).
+    public var cameraSerial: String? = nil
+    public var cameraOwner: String? = nil
+    /// Como a luz foi medida: 2 = no RAW (versões antigas mediam na prévia JPEG).
+    public var meteringVersion: Int? = nil
 
     public init(
         id: String,

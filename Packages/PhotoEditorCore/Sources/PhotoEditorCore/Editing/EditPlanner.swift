@@ -167,11 +167,15 @@ public struct EditPlan: Equatable, Codable, Sendable {
 /// Uma foto de exemplo parecida com a foto nova, com o peso da semelhança.
 public struct Neighbor: Sendable {
     public let example: ExampleRecord
+    /// Peso para o estilo (preset, cor, ajustes): semelhança, recência, estilo, evento.
     public let weight: Double
+    /// Peso para a luz (balanço de branco): o estilo quase não importa.
+    public let lightWeight: Double
 
-    public init(example: ExampleRecord, weight: Double) {
+    public init(example: ExampleRecord, weight: Double, lightWeight: Double? = nil) {
         self.example = example
         self.weight = weight
+        self.lightWeight = lightWeight ?? weight
     }
 }
 
@@ -200,8 +204,14 @@ public struct EditPlanner {
     let exampleScenes: [String: SceneAssessment]
     /// Correção por câmera, lente e luz sobre a previsão das fotos parecidas.
     public let corrector: ResidualCorrector?
+    /// Estilos, preferência pelo recente e evento.
+    public let context: PlanningContext
+    /// Quão típico é cada exemplo (edições fora do padrão pesam menos).
+    let typicality: [String: Double]
 
-    public init(presets: [LightroomPreset], examples: [ExampleRecord], settings: EditingSettings, model: TrainedModel? = nil, preferredMethod: PredictionMethod? = nil, corrector: ResidualCorrector? = nil) {
+    public init(presets: [LightroomPreset], examples: [ExampleRecord], settings: EditingSettings, model: TrainedModel? = nil, preferredMethod: PredictionMethod? = nil, corrector: ResidualCorrector? = nil, context: PlanningContext = .neutral, typicality: [String: Double]? = nil) {
+        self.context = context
+        self.typicality = typicality ?? ExampleWeighting.typicality(examples)
         self.presets = presets
         self.examples = examples
         self.settings = settings
@@ -538,7 +548,7 @@ public struct EditPlanner {
         guard photo.featurePrint != nil else { return [] }
         let photoScene = photo.sceneLabels != nil ? SceneClassifier.assess(photo) : nil
         let scored = examples.map { ($0, distance(photo, $0, photoScene: photoScene)) }
-        return Self.nearest(scored, k: settings.neighborWeights.neighbors)
+        return weightedNearest(scored, photo: photo, k: settings.neighborWeights.neighbors)
     }
 
     static func nearest(_ scored: [(ExampleRecord, Double)], k: Int) -> [Neighbor] {
@@ -550,7 +560,45 @@ public struct EditPlanner {
             .map { Neighbor(example: $0.0, weight: 1 / ($0.1 + 0.05)) }
     }
 
+    /// As fotos parecidas, pesadas também pelo que importa além da semelhança:
+    /// - recência: edições recentes pesam mais (nenhuma deixa de contar);
+    /// - estilo: no estilo da foto, pesam as edições do mesmo estilo; na luz, todas;
+    /// - evento: as suas correções no mesmo evento valem mais;
+    /// - edições fora do padrão pesam menos.
+    /// Entre as mais parecidas (até 4× k), ficam as de maior peso: uma foto
+    /// parecida e recente ganha de uma um pouco mais parecida e antiga.
+    func weightedNearest(_ scored: [(ExampleRecord, Double)], photo: PhotoAnalysis, k: Int) -> [Neighbor] {
+        let count = max(1, k)
+        let candidates = scored
+            .filter { $0.1.isFinite }
+            .sorted { $0.1 < $1.1 }
+            .prefix(count * 4)
+        let photoStyle = context.styleBook.isActive ? context.styleID(of: photo) : nil
+        var weighted: [Neighbor] = []
+        weighted.reserveCapacity(candidates.count)
+        for (example, distance) in candidates {
+            let similarity = 1 / (distance + 0.05)
+            var common = ExampleWeighting.recency(example, context: context) * (typicality[example.id] ?? 1)
+            if let event = context.eventID, example.sessionID == event { common *= ExampleWeighting.sameEventBoost }
+            var look = common
+            var light = common
+            if let photoStyle, context.styleID(of: example) != photoStyle {
+                look *= ExampleWeighting.otherStyleForLook
+                light *= ExampleWeighting.otherStyleForLight
+            }
+            weighted.append(Neighbor(example: example, weight: similarity * look, lightWeight: similarity * light))
+        }
+        // k vizinhos para o estilo; quem só entra pela luz vem junto, com peso de estilo baixo.
+        let byLook = weighted.sorted { $0.weight > $1.weight }.prefix(count)
+        let lookIDs = Set(byLook.map(\.example.id))
+        let byLight = weighted.sorted { $0.lightWeight > $1.lightWeight }.prefix(count).filter { !lookIDs.contains($0.example.id) }
+        return Array(byLook) + byLight.map { Neighbor(example: $0.example, weight: 0, lightWeight: $0.lightWeight) }
+    }
+
     func neighborPrediction(_ photo: PhotoAnalysis, neighbors nearby: [Neighbor], forcedPresetID: String? = nil, forcedMonochrome: Bool? = nil) -> EditPrediction? {
+        // Vizinhos só de luz (peso 0 no estilo) ficam para o balanço de branco.
+        let lightOnly = nearby
+        let nearby = nearby.filter { $0.weight > 0 }
         guard !nearby.isEmpty else { return nil }
         let totalWeight = nearby.reduce(0.0) { $0 + $1.weight }
 
@@ -595,8 +643,25 @@ public struct EditPlanner {
             }
         }
         var values: [String: Double] = [:]
+        let relevantWeight = relevant.reduce(0.0) { $0 + $1.weight }
         for key in keys {
             let baseValue = base.double(key) ?? 0
+            // Ajuste que o preset não tem (um recurso novo do Lightroom, por
+            // exemplo): entra se a maior parte das fotos parecidas (pesando as
+            // recentes) usou, com a média de quem usou.
+            if base.values[key] == nil {
+                let users = relevant.filter { $0.example.settings.values[key] != nil }
+                let share = users.reduce(0.0) { $0 + $1.weight } / max(relevantWeight, 1e-9)
+                guard share >= 0.5 else { continue }
+                var sum = 0.0, weight = 0.0
+                for neighbor in users {
+                    guard let value = neighbor.example.settings.double(key) else { continue }
+                    sum += value * neighbor.weight
+                    weight += neighbor.weight
+                }
+                if weight > 0 { values[key] = sum / weight }
+                continue
+            }
             var sum = 0.0, weight = 0.0
             for neighbor in relevant {
                 guard let value = transferredValue(neighbor.example, key: key, chosen: preset, base: baseValue) else { continue }
@@ -605,6 +670,7 @@ public struct EditPlanner {
             }
             if weight > 0 { values[key] = sum / weight }
         }
+        let extras = newFeatures(relevant, base: base)
 
         // 2b. Exposição adaptada à luz do assunto desta foto: deixa o rosto tão
         // claro quanto você deixou nas fotos parecidas, em vez de repetir o EV.
@@ -638,22 +704,18 @@ public struct EditPlanner {
         // 3. Balanço de branco relativo ao "como fotografado" de cada foto.
         var temperature: Double?
         var tint: Double?
-        let wbNeighbors = relevant.filter { $0.example.settings.double("Temperature") != nil && $0.example.asShotTemperature != nil }
-        if let photoAsShot = photo.asShotTemperature, !wbNeighbors.isEmpty {
-            let weight = wbNeighbors.reduce(0.0) { $0 + $1.weight }
-            let miredShift = wbNeighbors.reduce(0.0) { partial, neighbor in
-                let finalMired = Stats.mired(neighbor.example.settings.double("Temperature")!)
-                let asShotMired = Stats.mired(neighbor.example.asShotTemperature!)
-                return partial + (finalMired - asShotMired) * neighbor.weight
-            } / weight
+        // A luz é a mesma para todos os estilos: usa as fotos coloridas
+        // parecidas de qualquer estilo (em P&B a temperatura não diz nada).
+        var wbNeighbors = lightOnly.filter { $0.example.miredShift != nil && !$0.example.isMonochrome && $0.lightWeight > 0 }
+        if wbNeighbors.isEmpty { wbNeighbors = lightOnly.filter { $0.example.miredShift != nil && $0.lightWeight > 0 } }
+        if let photoAsShot = photo.asShotTemperature, photoAsShot > 0, !wbNeighbors.isEmpty {
+            // Mediana ponderada: um exemplo com LED maluco não puxa a média.
+            let miredShift = Stats.weightedMedian(wbNeighbors.map { ($0.example.miredShift!, $0.lightWeight) })
             temperature = Stats.kelvin(fromMired: Stats.mired(photoAsShot) + miredShift)
 
             let tintNeighbors = wbNeighbors.filter { $0.example.settings.double("Tint") != nil && $0.example.asShotTint != nil }
             if let photoTint = photo.asShotTint, !tintNeighbors.isEmpty {
-                let tintWeight = tintNeighbors.reduce(0.0) { $0 + $1.weight }
-                let tintShift = tintNeighbors.reduce(0.0) { partial, neighbor in
-                    partial + (neighbor.example.settings.double("Tint")! - neighbor.example.asShotTint!) * neighbor.weight
-                } / tintWeight
+                let tintShift = Stats.weightedMedian(tintNeighbors.map { ($0.example.settings.double("Tint")! - $0.example.asShotTint!, $0.lightWeight) })
                 tint = photoTint + tintShift
             }
         }
@@ -674,11 +736,53 @@ public struct EditPlanner {
             tint: tint,
             denoise: denoise,
             fallbackSettings: preset == nil ? base : nil,
-            references: relevant.prefix(3).map(\.example.fileName),
+            references: relevant.sorted { $0.weight > $1.weight }.prefix(3).map(\.example.fileName),
             monochrome: monochrome,
             notes: notes,
-            blacksShift: blacksShift
+            blacksShift: blacksShift,
+            extras: extras
         )
+    }
+
+    /// Ajustes que não são números (ou blocos inteiros, como um efeito novo do
+    /// Lightroom) que a maioria das fotos parecidas usa e o preset não tem:
+    /// vêm do exemplo de maior peso que os usa. Máscaras e recortes ficam de
+    /// fora (são da foto, não do estilo).
+    func newFeatures(_ relevant: [Neighbor], base: DevelopSettings) -> DevelopSettings {
+        let total = relevant.reduce(0.0) { $0 + $1.weight }
+        guard total > 0 else { return .empty }
+        let ordered = relevant.sorted { $0.weight > $1.weight }
+        var result = DevelopSettings()
+        var textKeys = Set<String>()
+        for neighbor in relevant {
+            for (key, value) in neighbor.example.settings.values where base.values[key] == nil && DevelopSettings.parseNumber(value) == nil {
+                textKeys.insert(key)
+            }
+        }
+        for key in textKeys where !Self.photoSpecific(key) && !DevelopSettings.presetMetadataKeys.contains(key) {
+            let share = relevant.filter { $0.example.settings.values[key] != nil }.reduce(0.0) { $0 + $1.weight } / total
+            guard share >= 0.5, let value = ordered.first(where: { $0.example.settings.values[key] != nil })?.example.settings.values[key] else { continue }
+            result.values[key] = value
+        }
+        var elementNames = Set<String>()
+        for neighbor in relevant {
+            for element in neighbor.example.settings.elements where base.element(element.localName) == nil {
+                elementNames.insert(element.localName)
+            }
+        }
+        for name in elementNames where !Self.photoSpecific(name) && !DevelopSettings.presetMetadataKeys.contains(name) {
+            let share = relevant.filter { $0.example.settings.element(name) != nil }.reduce(0.0) { $0 + $1.weight } / total
+            guard share >= 0.5, let element = ordered.lazy.compactMap({ $0.example.settings.element(name) }).first else { continue }
+            result.elements.append(element)
+        }
+        return result
+    }
+
+    /// Ajustes que pertencem a uma foto específica (não se copiam para outra).
+    static func photoSpecific(_ key: String) -> Bool {
+        let lowered = key.lowercased()
+        return ["mask", "crop", "retouch", "correction", "spot", "redeye", "upright", "perspective", "rawfilename", "lensprofile", "alreadyapplied", "hassettings", "version", "lensmanual", "autolateralca"]
+            .contains { lowered.contains($0) }
     }
 
     /// O valor de um ajuste de um exemplo, trazido para o preset escolhido.
@@ -729,6 +833,9 @@ public struct EditPlanner {
         if prediction.blacksShift < 0 {
             result.setNumber("Blacks2012", Stats.clamp((result.double("Blacks2012") ?? 0) + prediction.blacksShift, -100, 100))
         }
+        // Recursos que você passou a usar e o preset não tem.
+        for (key, value) in prediction.extras.values where result.values[key] == nil { result.values[key] = value }
+        for element in prediction.extras.elements where result.element(element.localName) == nil { result.elements.append(element) }
 
         // Preto e branco aprendido com as suas fotos.
         var notes = prediction.notes

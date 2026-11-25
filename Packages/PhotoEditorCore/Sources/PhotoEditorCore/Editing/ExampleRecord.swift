@@ -44,6 +44,16 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
     /// O que o app tinha gravado nesta foto antes de você corrigir no Lightroom.
     public var appSettings: DevelopSettings?
     public var appPresetID: String?
+    /// Quando a foto foi tirada e quando você a editou (para dar mais peso ao recente).
+    public var capturedAt: Date?
+    public var editedAt: Date?
+    /// De quem é a foto (para os estilos do perfil).
+    public var cameraSerial: String?
+    public var cameraOwner: String?
+    /// Evento do app de onde veio (as correções do mesmo evento valem mais).
+    public var sessionID: UUID?
+    /// Como a luz foi medida (2 = no RAW).
+    public var meteringVersion: Int?
 
     public init(id: String, fileName: String, featurePrint: [Float], iso: Double?, meanLuma: Double, asShotTemperature: Double?, asShotTint: Double?, cameraModel: String?, presetID: String?, settings: DevelopSettings, addedAt: Date = Date(), source: String? = nil, usedDenoise: Bool? = nil, subject: SubjectStats? = nil, color: ColorStats? = nil, sceneLabels: [SceneLabel]? = nil, faces: [FaceInfo]? = nil, peopleCount: Int? = nil, handsRaised: Int? = nil) {
         self.id = id
@@ -98,6 +108,10 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         sharpness = analysis.sharpness
         highlightClip = analysis.exposure.highlightClip
         shadowClip = analysis.exposure.shadowClip
+        capturedAt = analysis.captureDate
+        cameraSerial = analysis.cameraSerial
+        cameraOwner = analysis.cameraOwner
+        meteringVersion = analysis.meteringVersion
     }
 
     /// Você deixou esta foto em preto e branco.
@@ -108,12 +122,13 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
 
     /// Analisada pela versão atual (com as medidas de luz da 0.4, que vêm junto
     /// com lente e abertura).
-    public var hasCurrentAnalysis: Bool { hasDeepAnalysis && tone != nil }
+    public var hasCurrentAnalysis: Bool { hasDeepAnalysis && tone != nil && (meteringVersion ?? 0) >= 2 }
 
     /// A foto vista como uma análise (para prever os ajustes dela na avaliação).
     public var analysis: PhotoAnalysis {
-        PhotoAnalysis(
+        var result = PhotoAnalysis(
             id: fileName,
+            captureDate: capturedAt,
             cameraModel: cameraModel,
             lensModel: lensModel,
             iso: iso,
@@ -133,5 +148,9 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
             handsRaised: handsRaised,
             tone: tone
         )
+        result.cameraSerial = cameraSerial
+        result.cameraOwner = cameraOwner
+        result.meteringVersion = meteringVersion
+        return result
     }
 }

@@ -7,8 +7,11 @@ public struct LearningMetrics: Codable, Equatable, Sendable {
     public var presetCompared: Int
     /// Erro médio de exposição, em EV.
     public var exposureError: Double?
-    /// Erro médio de temperatura, em Kelvin.
+    /// Erro médio de temperatura, em Kelvin (só fotos coloridas).
     public var temperatureError: Double?
+    /// O mesmo erro em mired, a escala em que o olho percebe a cor
+    /// (10 mired ≈ 150 K a 3200 K, ≈ 300 K a 5500 K).
+    public var temperatureMiredError: Double?
     public var tintError: Double?
     /// Fração das fotos em que acertou se você usaria Denoise.
     public var denoiseAccuracy: Double?
@@ -77,6 +80,30 @@ public struct LearningReport: Codable, Equatable, Sendable {
     /// Quanto o treino levou, em segundos.
     public var duration: Double?
 
+    /// Acerto em cada estilo do perfil.
+    public var styles: [StyleResult]?
+    /// Pares de presets que o app troca (o que você usou → o que ele escolheu).
+    public var confusions: [PresetConfusion]?
+    /// Só os eventos mais recentes (o seu estilo de hoje).
+    public var recent: LearningMetrics?
+    public var recentEventCount: Int?
+
+    public struct StyleResult: Codable, Equatable, Sendable {
+        public var styleID: UUID
+        public var name: String
+        public var metrics: LearningMetrics
+    }
+
+    public struct PresetConfusion: Codable, Equatable, Sendable {
+        public var actualID: String
+        public var actualName: String
+        public var predictedID: String
+        public var predictedName: String
+        public var count: Int
+        /// Os dois presets são quase iguais (o erro quase não aparece na foto).
+        public var nearlyEqual: Bool
+    }
+
     public struct CorrectionResult: Codable, Equatable, Sendable {
         public var key: String
         public var kind: ResidualCorrector.Kind
@@ -115,6 +142,7 @@ public enum LearningTrainer {
         maxEvaluationExamples: Int = 1200,
         calibrate: Bool = true,
         now: Date = Date(),
+        context: PlanningContext = .neutral,
         progress: (String, Double) -> Void = { _, _ in }
     ) -> LearningOutcome? {
         let dimension = allExamples.first?.featurePrint.count ?? 0
@@ -144,6 +172,13 @@ public enum LearningTrainer {
         let deepShare = Double(sample.filter(\.hasDeepAnalysis).count) / Double(max(n, 1))
 
         let photos = sample.map(\.analysis)
+        var evaluationContext = context
+        evaluationContext.now = now
+        evaluationContext.eventID = nil
+        evaluationContext.styleOverride = nil
+        let typicality = ExampleWeighting.typicality(sample)
+        let styleOf: [UUID?] = sample.map { context.styleBook.isActive ? context.styleID(of: $0) : nil }
+        let recentFlags = recentEvents(sample)
         // Cenas calculadas uma vez (a calibração compara todas as fotos muitas vezes).
         let scenes = photos.map { $0.sceneLabels != nil ? SceneClassifier.assess($0) : nil }
 
@@ -152,7 +187,7 @@ public enum LearningTrainer {
             var plannerSettings = evaluationSettings
             plannerSettings.neighborWeights = weights
             plannerSettings.method = .neighbors
-            let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings)
+            let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings, context: evaluationContext, typicality: typicality)
             return (0..<n).map { i in
                 let nearby = neighbors(i, sample: sample, photos: photos, scenes: scenes, distances: distances, foldOf: foldOf, planner: planner)
                 return planner.planFromExamples(photos[i], method: .neighbors, neighbors: nearby)
@@ -161,7 +196,7 @@ public enum LearningTrainer {
         func evaluate(_ plans: [EditPlan?]) -> Evaluation {
             var evaluation = Evaluation(countMonochrome: hasBothColorKinds)
             for (i, plan) in plans.enumerated() {
-                if let plan { evaluation.add(plan: plan, actual: sample[i]) }
+                if let plan { evaluation.add(plan: plan, actual: sample[i], style: styleOf[i], recent: recentFlags.flags[i]) }
             }
             return evaluation
         }
@@ -245,16 +280,16 @@ public enum LearningTrainer {
         for fold in 0..<folds.count {
             progress("Treinando o modelo", 0.6 + 0.3 * Double(fold) / Double(max(folds.count, 1)))
             let trainExamples = (0..<n).filter { foldOf[$0] != fold }.map { sample[$0] }
-            let model = TrainedModel.train(examples: trainExamples, presets: presets, now: now)
+            let model = TrainedModel.train(examples: trainExamples, presets: presets, now: now, sampleWeight: { sampleWeight($0, context: evaluationContext, typicality: typicality) })
             if model != nil { anyModel = true }
-            let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings, model: model)
+            let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings, model: model, context: evaluationContext, typicality: typicality)
             for i in 0..<n where foldOf[i] == fold {
                 let nearby = neighbors(i, sample: sample, photos: photos, scenes: scenes, distances: distances, foldOf: foldOf, planner: planner)
                 if let plan = planner.planFromExamples(photos[i], method: .model, neighbors: nearby) {
-                    modelEvaluation.add(plan: plan, actual: sample[i])
+                    modelEvaluation.add(plan: plan, actual: sample[i], style: styleOf[i], recent: recentFlags.flags[i])
                 }
                 if let plan = planner.planFromExamples(photos[i], method: .combined, neighbors: nearby) {
-                    combinedEvaluation.add(plan: plan, actual: sample[i])
+                    combinedEvaluation.add(plan: plan, actual: sample[i], style: styleOf[i], recent: recentFlags.flags[i])
                 }
             }
         }
@@ -279,14 +314,35 @@ public enum LearningTrainer {
 
         // 4. Modelo final com todos os exemplos.
         progress("Treinando o modelo final", 0.92)
-        let finalModel = TrainedModel.train(examples: usable, presets: presets, now: now)
+        let finalTypicality = ExampleWeighting.typicality(usable)
+        let finalModel = TrainedModel.train(examples: usable, presets: presets, now: now, sampleWeight: { sampleWeight($0, context: evaluationContext, typicality: finalTypicality) })
 
         let names = Dictionary(presets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         let perPreset = (evaluations[best] ?? bestNeighbors).perPreset
             .map { LearningReport.PresetResult(presetID: $0.key, name: names[$0.key] ?? "Preset", count: $0.value.count, correct: $0.value.correct) }
             .sorted { $0.count > $1.count }
+        let bestEvaluation = evaluations[best] ?? bestNeighbors
+        let presetsByID = Dictionary(presets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let confusions = bestEvaluation.confusions
+            .compactMap { pair, count -> LearningReport.PresetConfusion? in
+                let parts = pair.split(separator: "|", maxSplits: 1).map(String.init)
+                guard parts.count == 2, count >= 2 else { return nil }
+                return LearningReport.PresetConfusion(
+                    actualID: parts[0], actualName: names[parts[0]] ?? "Preset",
+                    predictedID: parts[1], predictedName: names[parts[1]] ?? "Preset",
+                    count: count,
+                    nearlyEqual: PresetSimilarity.nearlyEqual(presetsByID[parts[0]], presetsByID[parts[1]])
+                )
+            }
+            .sorted { $0.count > $1.count }
+        let styleResults: [LearningReport.StyleResult] = context.styleBook.isActive
+            ? context.styleBook.styles.compactMap { style in
+                guard let tally = bestEvaluation.byStyle[style.id], tally.presetTotal + tally.exposureCount > 0 else { return nil }
+                return LearningReport.StyleResult(styleID: style.id, name: style.name, metrics: tally.metrics)
+            }
+            : []
 
-        let report = LearningReport(
+        var report = LearningReport(
             createdAt: now,
             exampleCount: usable.count,
             evaluatedCount: n,
@@ -306,6 +362,12 @@ public enum LearningTrainer {
             equipment: equipment.isEmpty ? nil : equipment,
             currentExampleCount: usable.filter(\.hasCurrentAnalysis).count
         )
+        report.styles = styleResults.isEmpty ? nil : styleResults
+        report.confusions = confusions.isEmpty ? nil : Array(confusions.prefix(8))
+        if recentFlags.eventCount > 0, let recent = bestEvaluation.recentTally, recent.exposureCount > 0 {
+            report.recent = recent.metrics
+            report.recentEventCount = recentFlags.eventCount
+        }
         progress("Pronto", 1)
         return LearningOutcome(report: report, model: finalModel, weights: weights, corrector: corrector)
     }
@@ -365,7 +427,25 @@ public enum LearningTrainer {
         for j in 0..<n where foldOf[j] != foldOf[i] {
             scored.append((sample[j], planner.distance(photos[i], sample[j], featureDistance: Double(distances[i * n + j]), photoScene: scenes[i], exampleScene: scenes[j])))
         }
-        return EditPlanner.nearest(scored, k: planner.settings.neighborWeights.neighbors)
+        return planner.weightedNearest(scored, photo: photos[i], k: planner.settings.neighborWeights.neighbors)
+    }
+
+    /// Peso de um exemplo no treino do modelo: recência × quão típico ele é.
+    static func sampleWeight(_ example: ExampleRecord, context: PlanningContext, typicality: [String: Double]) -> Double {
+        ExampleWeighting.recency(example, context: context) * (typicality[example.id] ?? 1)
+    }
+
+    /// Os eventos mais recentes (cerca de um quarto deles, pelo menos 1),
+    /// quando há eventos suficientes para separar.
+    static func recentEvents(_ examples: [ExampleRecord]) -> (flags: [Bool], eventCount: Int) {
+        let bySource = Dictionary(grouping: examples.indices, by: { examples[$0].source ?? "" })
+        let events = bySource.filter { !$0.key.isEmpty }
+        guard events.count >= 4 else { return ([Bool](repeating: false, count: examples.count), 0) }
+        let ordered = events.map { source, indices in (source, indices.map { examples[$0].editDate }.max() ?? .distantPast) }
+            .sorted { $0.1 > $1.1 }
+        let take = max(1, Int((Double(ordered.count) * 0.25).rounded()))
+        let recent = Set(ordered.prefix(take).map(\.0))
+        return (examples.map { recent.contains($0.source ?? "") }, take)
     }
 
     // MARK: - Acumulador de erros
@@ -383,22 +463,79 @@ public enum LearningTrainer {
         var parameterSums: [String: Double] = [:]
         var parameterCounts: [String: Int] = [:]
         var perPreset: [String: (count: Int, correct: Int)] = [:]
+        var miredSum = 0.0
+        /// "usado|escolhido" → vezes.
+        var confusions: [String: Int] = [:]
+        var byStyle: [UUID: Tally] = [:]
+        var recentTally: Tally?
 
-        mutating func add(plan: EditPlan, actual: ExampleRecord) {
+        /// Acerto resumido de um grupo de fotos (um estilo, os eventos recentes).
+        struct Tally {
+            var presetCorrect = 0, presetTotal = 0
+            var exposureSum = 0.0, exposureCount = 0
+            var temperatureSum = 0.0, miredSum = 0.0, temperatureCount = 0
+
+            mutating func add(presetCorrect correct: Bool?, exposure: Double, temperature: (kelvin: Double, mired: Double)?) {
+                if let correct {
+                    presetTotal += 1
+                    if correct { presetCorrect += 1 }
+                }
+                exposureSum += exposure
+                exposureCount += 1
+                if let temperature {
+                    temperatureSum += temperature.kelvin
+                    miredSum += temperature.mired
+                    temperatureCount += 1
+                }
+            }
+
+            var metrics: LearningMetrics {
+                var result = LearningMetrics()
+                result.presetCompared = presetTotal
+                if presetTotal > 0 { result.presetAccuracy = Double(presetCorrect) / Double(presetTotal) }
+                if exposureCount > 0 { result.exposureError = exposureSum / Double(exposureCount) }
+                if temperatureCount > 0 {
+                    result.temperatureError = temperatureSum / Double(temperatureCount)
+                    result.temperatureMiredError = miredSum / Double(temperatureCount)
+                }
+                return result
+            }
+        }
+
+        mutating func add(plan: EditPlan, actual: ExampleRecord, style: UUID? = nil, recent: Bool = false) {
+            var presetCorrect: Bool?
             if let actualPreset = actual.presetID {
                 presetTotal += 1
                 let correct = plan.presetID == actualPreset
-                if correct { presetCorrect += 1 }
+                presetCorrect = correct
+                if correct { presetCorrect = true; self.presetCorrect += 1 }
                 var entry = perPreset[actualPreset] ?? (0, 0)
                 entry.count += 1
                 if correct { entry.correct += 1 }
                 perPreset[actualPreset] = entry
+                if !correct, let predicted = plan.presetID { confusions["\(actualPreset)|\(predicted)", default: 0] += 1 }
             }
-            exposureSum += abs((plan.settings.double("Exposure2012") ?? 0) - (actual.settings.double("Exposure2012") ?? 0))
+            let exposureError = abs((plan.settings.double("Exposure2012") ?? 0) - (actual.settings.double("Exposure2012") ?? 0))
+            exposureSum += exposureError
             exposureCount += 1
-            if let target = actual.settings.double("Temperature"), let predicted = plan.settings.double("Temperature") ?? actual.asShotTemperature {
-                temperatureSum += abs(predicted - target)
+            // Temperatura só nas fotos coloridas (em P&B ela não aparece).
+            var temperatureError: (kelvin: Double, mired: Double)?
+            if !actual.isMonochrome, let target = actual.settings.double("Temperature"), let predicted = plan.settings.double("Temperature") ?? actual.asShotTemperature, target > 0, predicted > 0 {
+                let error = (abs(predicted - target), abs(Stats.mired(predicted) - Stats.mired(target)))
+                temperatureSum += error.0
+                miredSum += error.1
                 temperatureCount += 1
+                temperatureError = error
+            }
+            if let style {
+                var tally = byStyle[style] ?? Tally()
+                tally.add(presetCorrect: presetCorrect, exposure: exposureError, temperature: temperatureError)
+                byStyle[style] = tally
+            }
+            if recent {
+                var tally = recentTally ?? Tally()
+                tally.add(presetCorrect: presetCorrect, exposure: exposureError, temperature: temperatureError)
+                recentTally = tally
             }
             if let target = actual.settings.double("Tint"), let predicted = plan.settings.double("Tint") ?? actual.asShotTint {
                 tintSum += abs(predicted - target)
@@ -423,7 +560,10 @@ public enum LearningTrainer {
             result.presetCompared = presetTotal
             if presetTotal > 0 { result.presetAccuracy = Double(presetCorrect) / Double(presetTotal) }
             if exposureCount > 0 { result.exposureError = exposureSum / Double(exposureCount) }
-            if temperatureCount > 0 { result.temperatureError = temperatureSum / Double(temperatureCount) }
+            if temperatureCount > 0 {
+                result.temperatureError = temperatureSum / Double(temperatureCount)
+                result.temperatureMiredError = miredSum / Double(temperatureCount)
+            }
             if tintCount > 0 { result.tintError = tintSum / Double(tintCount) }
             if denoiseCount > 0 { result.denoiseAccuracy = Double(denoiseCorrect) / Double(denoiseCount) }
             if monochromeCount > 0 { result.monochromeAccuracy = Double(monochromeCorrect) / Double(monochromeCount) }
@@ -431,7 +571,7 @@ public enum LearningTrainer {
             var score = 0.0
             if let accuracy = result.presetAccuracy { score += (1 - accuracy) }
             if let error = result.exposureError { score += error / 0.25 * 0.6 }
-            if let error = result.temperatureError { score += error / 250 * 0.6 }
+            if let error = result.temperatureMiredError { score += error / 15 * 0.6 }
             if let error = result.tintError { score += error / 8 * 0.2 }
             if let accuracy = result.monochromeAccuracy { score += (1 - accuracy) * 0.6 }
             // Os outros ajustes também contam (textura, contraste, realces...): 10 pontos de erro ≈ 0,06.

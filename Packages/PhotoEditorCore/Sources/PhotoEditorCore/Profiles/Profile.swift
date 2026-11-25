@@ -17,6 +17,8 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
     public var culling: CullingSettings
     public var editing: EditingSettings
     public var output: OutputSettings
+    /// Estilos de edição dentro do perfil e qual câmera segue cada um.
+    public var styleBook: StyleBook
     public var createdAt: Date
     public var updatedAt: Date
 
@@ -29,6 +31,7 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
         culling: CullingSettings = CullingSettings(),
         editing: EditingSettings = EditingSettings(),
         output: OutputSettings = OutputSettings(),
+        styleBook: StyleBook = StyleBook(),
         createdAt: Date = Date(),
         updatedAt: Date = Date()
     ) {
@@ -40,6 +43,7 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
         self.culling = culling
         self.editing = editing
         self.output = output
+        self.styleBook = styleBook
         self.createdAt = createdAt
         self.updatedAt = updatedAt
     }
@@ -58,7 +62,7 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, symbol, eventNamePrefix, importing, culling, editing, output, createdAt, updatedAt
+        case id, name, symbol, eventNamePrefix, importing, culling, editing, output, styleBook, createdAt, updatedAt
     }
 
     public init(from decoder: Decoder) throws {
@@ -71,6 +75,7 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
         culling = try c.decodeIfPresent(CullingSettings.self, forKey: .culling) ?? CullingSettings()
         editing = try c.decodeIfPresent(EditingSettings.self, forKey: .editing) ?? EditingSettings()
         output = try c.decodeIfPresent(OutputSettings.self, forKey: .output) ?? OutputSettings()
+        styleBook = (try? c.decodeIfPresent(StyleBook.self, forKey: .styleBook)) ?? StyleBook()
         createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
     }
@@ -291,6 +296,8 @@ public struct EditingSettings: Equatable, Codable, Sendable {
     public var consistentScenes: Bool
     /// Como entregar as versões alternativas sugeridas.
     public var alternativeOutput: AlternativeOutput
+    /// Quanto as suas edições recentes pesam mais que as antigas.
+    public var recency: RecencyPreference
 
     public init(
         enabled: Bool = true,
@@ -313,7 +320,8 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         sceneRules: SceneRules = SceneRules(),
         doubleCheck: Bool = true,
         consistentScenes: Bool = true,
-        alternativeOutput: AlternativeOutput = .keyword
+        alternativeOutput: AlternativeOutput = .keyword,
+        recency: RecencyPreference = .medium
     ) {
         self.enabled = enabled
         self.defaultPresetID = defaultPresetID
@@ -336,9 +344,11 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         self.doubleCheck = doubleCheck
         self.consistentScenes = consistentScenes
         self.alternativeOutput = alternativeOutput
+        self.recency = recency
     }
 
     enum CodingKeys: String, CodingKey {
+        case recency
         case enabled, defaultPresetID, learnFromExamples, minimumExamples, neighbors, harmonizeExposure
         case exposureStrength, maxExposureShift, harmonizeWhiteBalance, whiteBalanceStrength, fallbackProcessVersion
         case method, neighborWeights, suggestDenoise
@@ -369,6 +379,7 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         doubleCheck = try c.decodeIfPresent(Bool.self, forKey: .doubleCheck) ?? d.doubleCheck
         consistentScenes = try c.decodeIfPresent(Bool.self, forKey: .consistentScenes) ?? d.consistentScenes
         alternativeOutput = (try? c.decodeIfPresent(AlternativeOutput.self, forKey: .alternativeOutput)) ?? d.alternativeOutput
+        recency = (try? c.decodeIfPresent(RecencyPreference.self, forKey: .recency)) ?? d.recency
     }
 }
 

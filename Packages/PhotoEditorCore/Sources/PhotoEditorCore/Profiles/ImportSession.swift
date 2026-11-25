@@ -97,6 +97,8 @@ public struct ImportSession: Identifiable, Equatable, Codable, Sendable {
     public var cullingOverride: CullingSettings?
     /// Quando o app aprendeu pela última vez com as suas correções no Lightroom.
     public var learnedAt: Date?
+    /// Estilo escolhido na importação (nil = o de cada câmera).
+    public var styleOverride: UUID?
 
     public init(id: UUID = UUID(), eventName: String, folderPath: String, profileID: UUID, createdAt: Date = Date(), eventDate: Date, status: Status = .copying, photos: [SessionPhoto] = [], exportFolderPath: String? = nil, timings: ImportTimings? = nil) {
         self.id = id

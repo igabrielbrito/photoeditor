@@ -17,6 +17,19 @@ public enum Stats {
         return sorted[lower] + (sorted[upper] - sorted[lower]) * fraction
     }
 
+    /// Mediana ponderada (valor, peso).
+    public static func weightedMedian(_ items: [(Double, Double)]) -> Double {
+        let sorted = items.filter { $0.0.isFinite && $0.1 > 0 }.sorted { $0.0 < $1.0 }
+        guard !sorted.isEmpty else { return 0 }
+        let total = sorted.reduce(0.0) { $0 + $1.1 }
+        var running = 0.0
+        for (value, weight) in sorted {
+            running += weight
+            if running >= total / 2 { return value }
+        }
+        return sorted[sorted.count - 1].0
+    }
+
     /// Desvio absoluto mediano, escalado para equivaler ao desvio padrão numa normal.
     public static func robustSpread(_ values: [Double]) -> Double {
         let center = median(values)

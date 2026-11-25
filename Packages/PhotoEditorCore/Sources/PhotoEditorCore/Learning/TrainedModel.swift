@@ -20,8 +20,11 @@ public struct EditPrediction: Equatable, Sendable {
     public var notes: [PlanNote]
     /// Somado aos Pretos pela proteção de fundo escuro.
     public var blacksShift: Double
+    /// Ajustes que o preset não tem e as fotos parecidas usam (recursos novos).
+    public var extras: DevelopSettings
 
-    public init(presetID: String? = nil, presetScores: [String: Double] = [:], values: [String: Double] = [:], temperature: Double? = nil, tint: Double? = nil, denoise: Double? = nil, fallbackSettings: DevelopSettings? = nil, references: [String] = [], monochrome: Double? = nil, notes: [PlanNote] = [], blacksShift: Double = 0) {
+    public init(presetID: String? = nil, presetScores: [String: Double] = [:], values: [String: Double] = [:], temperature: Double? = nil, tint: Double? = nil, denoise: Double? = nil, fallbackSettings: DevelopSettings? = nil, references: [String] = [], monochrome: Double? = nil, notes: [PlanNote] = [], blacksShift: Double = 0, extras: DevelopSettings = .empty) {
+        self.extras = extras
         self.presetID = presetID
         self.presetScores = presetScores
         self.values = values
@@ -71,7 +74,8 @@ public struct EditPrediction: Equatable, Sendable {
             references: a.references.isEmpty ? b.references : a.references,
             monochrome: average(a.monochrome, b.monochrome),
             notes: notes,
-            blacksShift: (a.blacksShift + b.blacksShift) / 2
+            blacksShift: (a.blacksShift + b.blacksShift) / 2,
+            extras: a.extras.isEmpty ? b.extras : a.extras
         )
     }
 }
@@ -191,7 +195,8 @@ public struct TrainedModel: Codable, Equatable, Sendable {
         .union(["Temperature", "Tint", "Version", "ProcessVersion"])
 
     /// Treina com os exemplos que têm preset reconhecido. Devolve nil se não houver dados suficientes.
-    public static func train(examples: [ExampleRecord], presets: [LightroomPreset], components: Int = 16, now: Date = Date()) -> TrainedModel? {
+    /// - Parameter sampleWeight: quanto cada exemplo conta (recência, quão típico é).
+    public static func train(examples: [ExampleRecord], presets: [LightroomPreset], components: Int = 16, now: Date = Date(), sampleWeight: (ExampleRecord) -> Double = { _ in 1 }) -> TrainedModel? {
         let presetIDs = Set(presets.map(\.id))
         let labeled = examples.filter { example in
             guard let id = example.presetID else { return false }
@@ -210,6 +215,7 @@ public struct TrainedModel: Codable, Equatable, Sendable {
             }
         }
         guard rows.count >= 12 else { return nil }
+        let weights = used.map { max(0.01, sampleWeight($0)) }
 
         // Classes (presets com pelo menos 2 exemplos)
         var counts: [String: Int] = [:]
@@ -218,7 +224,7 @@ public struct TrainedModel: Codable, Equatable, Sendable {
         guard !classes.isEmpty else { return nil }
         let classIndex = Dictionary(uniqueKeysWithValues: classes.enumerated().map { ($1, $0) })
 
-        let classifier = trainSoftmax(rows: rows, labels: used.map { classIndex[$0.presetID!] }, classes: classes.count)
+        let classifier = trainSoftmax(rows: rows, labels: used.map { classIndex[$0.presetID!] }, classes: classes.count, sampleWeights: weights)
         let presetsByID = Dictionary(presets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
         // Matriz com probabilidades (em vez de one-hot) e viés, igual à usada na previsão
@@ -237,27 +243,30 @@ public struct TrainedModel: Codable, Equatable, Sendable {
                 ys.append(value - base)
                 zs.append(design[index])
             }
-            if let weights = ridge(zs, ys, lambda: 2.0) {
+            if let weights = ridge(zs, ys, lambda: 2.0, sampleWeights: weights) {
                 targets.append(Target(key: key, kind: .presetDelta, weights: weights))
             }
         }
         // Temperatura e tint em relação à câmera
-        var miredRows: [[Double]] = [], miredYs: [Double] = []
-        var tintRows: [[Double]] = [], tintYs: [Double] = []
-        for (index, example) in used.enumerated() {
+        // (só fotos coloridas: em P&B a temperatura não diz nada)
+        var miredRows: [[Double]] = [], miredYs: [Double] = [], miredWeights: [Double] = []
+        var tintRows: [[Double]] = [], tintYs: [Double] = [], tintWeights: [Double] = []
+        for (index, example) in used.enumerated() where !example.isMonochrome {
             if let final = example.settings.double("Temperature"), let asShot = example.asShotTemperature {
                 miredRows.append(design[index])
                 miredYs.append(Stats.mired(final) - Stats.mired(asShot))
+                miredWeights.append(weights[index])
             }
             if let final = example.settings.double("Tint"), let asShot = example.asShotTint {
                 tintRows.append(design[index])
                 tintYs.append(final - asShot)
+                tintWeights.append(weights[index])
             }
         }
-        if miredRows.count >= 8, let weights = ridge(miredRows, miredYs, lambda: 2.0) {
+        if miredRows.count >= 8, let weights = ridge(miredRows, miredYs, lambda: 2.0, sampleWeights: miredWeights) {
             targets.append(Target(key: "Temperature", kind: .miredShift, weights: weights))
         }
-        if tintRows.count >= 8, let weights = ridge(tintRows, tintYs, lambda: 2.0) {
+        if tintRows.count >= 8, let weights = ridge(tintRows, tintYs, lambda: 2.0, sampleWeights: tintWeights) {
             targets.append(Target(key: "Tint", kind: .tintShift, weights: weights))
         }
 
@@ -327,13 +336,17 @@ public struct TrainedModel: Codable, Equatable, Sendable {
         return keys
     }
 
-    static func ridge(_ rows: [[Double]], _ ys: [Double], lambda: Double) -> [Double]? {
+    static func ridge(_ rows: [[Double]], _ ys: [Double], lambda: Double, sampleWeights: [Double]? = nil) -> [Double]? {
         guard let width = rows.first?.count, rows.count == ys.count, !rows.isEmpty else { return nil }
         var a = Matrix(rows: width, columns: width)
         var b = [Double](repeating: 0, count: width)
-        for (row, y) in zip(rows, ys) {
+        // Pesos normalizados para a média 1 (a regularização continua na mesma escala).
+        let raw = sampleWeights.flatMap { $0.count == rows.count ? $0 : nil } ?? [Double](repeating: 1, count: rows.count)
+        let mean = raw.reduce(0, +) / Double(max(raw.count, 1))
+        for (index, (row, y)) in zip(rows, ys).enumerated() {
+            let w = mean > 0 ? raw[index] / mean : 1
             for i in 0..<width {
-                let ri = row[i]
+                let ri = row[i] * w
                 if ri == 0 { continue }
                 b[i] += ri * y
                 for j in 0..<width { a[i, j] += ri * row[j] }
@@ -345,18 +358,19 @@ public struct TrainedModel: Codable, Equatable, Sendable {
         return LinearAlgebra.solveSymmetric(a, b)
     }
 
-    static func trainSoftmax(rows: [[Double]], labels: [Int?], classes: Int, iterations: Int = 400, learningRate: Double = 0.5, lambda: Double = 0.01) -> [[Double]] {
-        let data = zip(rows, labels).compactMap { row, label in label.map { (row + [1], $0) } }
+    static func trainSoftmax(rows: [[Double]], labels: [Int?], classes: Int, iterations: Int = 400, learningRate: Double = 0.5, lambda: Double = 0.01, sampleWeights: [Double]? = nil) -> [[Double]] {
+        let rawWeights = sampleWeights.flatMap { $0.count == rows.count ? $0 : nil } ?? [Double](repeating: 1, count: rows.count)
+        let data = zip(zip(rows, labels), rawWeights).compactMap { pair, w in pair.1.map { (pair.0 + [1], $0, w) } }
         guard let width = data.first?.0.count, classes > 0 else { return [] }
         var weights = [[Double]](repeating: [Double](repeating: 0, count: width), count: classes)
         guard classes > 1 else { return weights }
-        let n = Double(data.count)
+        let n = max(data.reduce(0.0) { $0 + $1.2 }, 1e-9)
         for _ in 0..<iterations {
             var gradient = [[Double]](repeating: [Double](repeating: 0, count: width), count: classes)
-            for (x, label) in data {
+            for (x, label, sampleWeight) in data {
                 let probabilities = LinearAlgebra.softmax(weights.map { LinearAlgebra.dot($0, x) })
                 for c in 0..<classes {
-                    let error = probabilities[c] - (c == label ? 1 : 0)
+                    let error = (probabilities[c] - (c == label ? 1 : 0)) * sampleWeight
                     if abs(error) < 1e-9 { continue }
                     for j in 0..<width { gradient[c][j] += error * x[j] }
                 }
