@@ -27,6 +27,9 @@ App macOS (SwiftUI) que importa fotos do cartão, pré-seleciona e pré-edita gr
 - `develop` recebe o trabalho; `main` é produção; releases por tag `vX.Y.Z` (ver `docs/FLUXO-DE-TRABALHO.md`).
 - Ao mudar algo visível, atualizar `CHANGELOG.md` (seção "Não lançado").
 - Commits em português, no imperativo, curtos.
+- Sempre que um build novo for publicado (pré-release `dev` ou release), mandar ao Gabriel os links
+  diretos de download dos arquivos `-sdk27` e `-sdk26` daquele build (conferir na release que o build
+  é o novo; se o `-sdk27` ainda não saiu, mandar o `-sdk26` e avisar).
 
 ## Build e testes
 - Núcleo: `swift test --package-path Packages/PhotoEditorCore` (CI Linux: `.github/workflows/ci.yml`).
