@@ -213,7 +213,9 @@ public struct EditPlanner {
         self.context = context
         self.typicality = typicality ?? ExampleWeighting.typicality(examples)
         self.presets = presets
-        self.examples = examples
+        // Exemplos lidos antes de os presets serem importados (ou com um
+        // preset que saiu do perfil) ganham o preset que combina com eles.
+        self.examples = PresetMatcher.rematch(examples, presets: presets)
         self.settings = settings
         self.model = model
         self.preferredMethod = preferredMethod
@@ -623,7 +625,16 @@ public struct EditPlanner {
         } else if let winner = scores.max(by: { $0.value < $1.value }), winner.value >= 0.4, presetsByID[winner.key] != nil {
             presetID = winner.key
         }
+        // Nenhum preset venceu a votação (exemplos sem preset reconhecido):
+        // o preset do perfil mais parecido com o que você fez nessas fotos.
+        if presetID == nil { presetID = closestPreset(to: pool, monochrome: wantMono)?.id }
         if presetID == nil { presetID = defaultPreset?.id }
+        // Foto colorida não fica com um preset P&B (o perfil P&B do preset
+        // deixaria a foto cinza mesmo desligando o P&B).
+        if forcedPreset == nil, !wantMono, let id = presetID, let chosen = presetsByID[id], Monochrome.isMonochrome(chosen),
+           let color = closestPreset(to: pool, monochrome: false) ?? presets.first(where: { !Monochrome.isMonochrome($0) }) {
+            presetID = color.id
+        }
         let preset = presetID.flatMap { presetsByID[$0] }
 
         // Vizinhos que usaram o mesmo preset descrevem melhor os retoques.
@@ -783,6 +794,24 @@ public struct EditPlanner {
         let lowered = key.lowercased()
         return ["mask", "crop", "retouch", "correction", "spot", "redeye", "upright", "perspective", "rawfilename", "lensprofile", "alreadyapplied", "hassettings", "version", "lensmanual", "autolateralca"]
             .contains { lowered.contains($0) }
+    }
+
+    /// O preset do perfil que mais se parece com o que você fez nas fotos
+    /// parecidas (pesando pela semelhança), entre os coloridos ou os P&B.
+    func closestPreset(to neighbors: [Neighbor], monochrome: Bool) -> LightroomPreset? {
+        let candidates = presets.filter { Monochrome.isMonochrome($0) == monochrome }
+        guard !candidates.isEmpty, !neighbors.isEmpty else { return nil }
+        var best: (LightroomPreset, Double)?
+        for preset in candidates {
+            var score = 0.0
+            for neighbor in neighbors {
+                let match = PresetMatcher.signatureMatch(of: preset, in: neighbor.example.settings)
+                guard match.compared > 0 else { continue }
+                score += neighbor.weight * match.score
+            }
+            if score > (best?.1 ?? 0) { best = (preset, score) }
+        }
+        return best?.0
     }
 
     /// O valor de um ajuste de um exemplo, trazido para o preset escolhido.

@@ -62,4 +62,17 @@ public enum PresetMatcher {
         }
         return best?.preset
     }
+
+    /// Dá a cada exemplo sem preset (ou com um preset que não está mais no
+    /// perfil) o preset que combina com os ajustes dele.
+    public static func rematch(_ examples: [ExampleRecord], presets: [LightroomPreset]) -> [ExampleRecord] {
+        guard !presets.isEmpty else { return examples }
+        let ids = Set(presets.map(\.id))
+        return examples.map { example in
+            if let id = example.presetID, ids.contains(id) { return example }
+            var updated = example
+            updated.presetID = bestMatch(for: example.settings, among: presets)?.id
+            return updated
+        }
+    }
 }

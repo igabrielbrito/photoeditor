@@ -145,6 +145,7 @@ public enum LearningTrainer {
         context: PlanningContext = .neutral,
         progress: (String, Double) -> Void = { _, _ in }
     ) -> LearningOutcome? {
+        let allExamples = PresetMatcher.rematch(allExamples, presets: presets)
         let dimension = allExamples.first?.featurePrint.count ?? 0
         let usable = allExamples.filter { !$0.featurePrint.isEmpty && $0.featurePrint.count == dimension }
         guard usable.count >= minimumExamples else { return nil }

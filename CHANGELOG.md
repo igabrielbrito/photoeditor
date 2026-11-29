@@ -5,6 +5,9 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Correção (0.6.1)
+- Perfil novo com os presets importados depois das fotos de exemplo: a pré-edição não reconhecia os presets e caía no preset padrão, às vezes um P&B, deixando o evento todo em preto e branco. Agora os exemplos são ligados aos presets que combinam com eles sempre que os presets mudam (e ao abrir o app); sem um preset vencedor, o app usa o preset do perfil mais parecido com as suas edições; foto colorida nunca recebe um preset P&B; o preset padrão automático é o primeiro colorido.
+
 ### Algoritmo da pré-edição (0.6)
 - **Estilos no perfil:** cada pessoa que fotografa pode ter o próprio estilo (ex.: o seu e o dos voluntários). A câmera é reconhecida pelo número de série, pelo dono gravado nela ou pelo modelo; câmeras novas aparecem marcadas para você escolher o estilo. Cada estilo imita só as edições das fotos dele (preset, cor, contraste, efeitos); a luz é aprendida com todas. Na importação dá para escolher outro estilo só daquela vez.
 - **Edições recentes pesam mais:** uma edição de 6 meses atrás vale metade de uma de hoje (ajustável: pouco, médio, muito); nenhuma deixa de contar. Vale para as fotos parecidas e para o modelo treinado.

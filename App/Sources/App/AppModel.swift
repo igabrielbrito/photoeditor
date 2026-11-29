@@ -133,6 +133,8 @@ final class AppModel {
         updater.prepareForQuit = { [weak self] in self?.flushPendingWrites() }
         Updater.removeLeftovers()
         updater.installFromArgumentIfRequested()
+        // Perfis com exemplos lidos antes dos presets passam a reconhecê-los.
+        for profile in profiles { rematchExamples(of: profile.id) }
         // Uma cópia só, em Aplicativos (depois que a janela abrir).
         Task {
             try? await Task.sleep(for: .seconds(1.5))
@@ -827,10 +829,13 @@ final class AppModel {
             let result = try profileStore.importPresets(from: urls, into: profileID)
             reloadPresetsAndExamples(for: profileID)
             flashWorkGlow()
-            if var profile = profile(profileID), profile.editing.defaultPresetID == nil, let first = result.imported.first {
+            // Preset padrão: o primeiro colorido (um P&B deixaria tudo cinza).
+            if var profile = profile(profileID), profile.editing.defaultPresetID == nil,
+               let first = result.imported.first(where: { !Monochrome.isMonochrome($0) }) ?? result.imported.first {
                 profile.editing.defaultPresetID = first.id
                 save(profile)
             }
+            rematchExamples(of: profileID)
             var message = "\(result.imported.count) preset(s) importado(s)."
             if !result.skipped.isEmpty {
                 message += " \(result.skipped.count) arquivo(s) ignorado(s) por não serem presets de revelação."
@@ -839,6 +844,18 @@ final class AppModel {
         } catch {
             alert = AppAlert(title: "Não foi possível importar", message: error.localizedDescription)
         }
+    }
+
+    /// Exemplos lidos antes dos presets (ou de um preset que saiu) ganham o
+    /// preset que combina com eles; o perfil é treinado de novo se mudou algo.
+    func rematchExamples(of profileID: UUID) {
+        let presets = profileStore.loadPresets(for: profileID)
+        let examples = profileStore.loadExamples(for: profileID)
+        let updated = PresetMatcher.rematch(examples, presets: presets)
+        guard updated != examples else { return }
+        try? profileStore.saveExamples(updated, for: profileID)
+        reloadPresetsAndExamples(for: profileID)
+        if updated.count >= LearningTrainer.minimumExamples { train(profileID: profileID, announce: false) }
     }
 
     /// Pasta onde o Lightroom e o Camera Raw guardam os presets do usuário.
@@ -851,6 +868,7 @@ final class AppModel {
         guard let fileName = preset.fileName else { return }
         try? profileStore.removePreset(fileName: fileName, from: profileID)
         reloadPresetsAndExamples(for: profileID)
+        rematchExamples(of: profileID)
     }
 
     func clearExamples(of profileID: UUID) {
