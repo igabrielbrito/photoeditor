@@ -260,13 +260,94 @@ public struct EditPlanner {
         let useExamples = canUseExamples && photo.featurePrint != nil
         let nearby = useExamples ? neighbors(of: photo) : []
         var plan: EditPlan
-        if useExamples, let learned = planFromExamples(photo, method: resolvedMethod, neighbors: nearby, forcedPresetID: forcedPresetID, forcedMonochrome: forcedMonochrome) {
+        let template = forcedPresetID == nil && forcedMonochrome == nil ? eventTemplate(for: photo) : nil
+        if let template {
+            plan = planFromTemplate(photo, template: template)
+        } else if useExamples, let learned = planFromExamples(photo, method: resolvedMethod, neighbors: nearby, forcedPresetID: forcedPresetID, forcedMonochrome: forcedMonochrome) {
             plan = learned
         } else {
             plan = planFromPreset(photo, batch: batch, forcedPresetID: forcedPresetID)
         }
-        applyScene(&plan, photo: photo, neighbors: nearby, forcedMonochrome: forcedMonochrome)
+        if template == nil {
+            applyScene(&plan, photo: photo, neighbors: nearby, forcedMonochrome: forcedMonochrome)
+        }
+        applyFraming(&plan, photo: photo, template: template, neighbors: nearby)
         return plan
+    }
+
+    // MARK: - Edições deste evento
+
+    /// Distância entre "impressões digitais" até a qual duas fotos são a mesma cena.
+    public static let sameSceneDistance = 0.75
+
+    /// A sua edição deste evento numa foto da mesma cena (a mais parecida).
+    func eventTemplate(for photo: PhotoAnalysis) -> ExampleRecord? {
+        guard settings.copyEventEdits, let event = context.eventID, let print = photo.featurePrint else { return nil }
+        let photoStyle = context.styleBook.isActive ? context.styleID(of: photo) : nil
+        var best: (ExampleRecord, Double)?
+        for example in examples where example.sessionID == event {
+            if let photoStyle, context.styleID(of: example) != photoStyle { continue }
+            let distance = Stats.euclideanDistance(print, example.featurePrint)
+            guard distance <= Self.sameSceneDistance else { continue }
+            if distance < (best?.1 ?? .infinity) { best = (example, distance) }
+        }
+        return best?.0
+    }
+
+    /// Copia a sua edição da mesma cena e ajusta só a exposição (pela luz do
+    /// rosto/assunto) e o balanço de branco (pela câmera).
+    func planFromTemplate(_ photo: PhotoAnalysis, template: ExampleRecord) -> EditPlan {
+        var result = template.settings.removingPresetMetadata()
+        for key in Array(result.values.keys) where key.hasPrefix("Crop") || key == "HasCrop" { result.values.removeValue(forKey: key) }
+        result.elements.removeAll { PresetMatcher.perPhotoElements.contains($0.localName) }
+
+        // Exposição: a mesma luz no rosto que você deixou na foto editada.
+        let baseEV = template.settings.double("Exposure2012") ?? 0
+        var shift = 0.0
+        let sameMetering = (photo.meteringVersion ?? 0) == (template.meteringVersion ?? 0)
+        if sameMetering, let a = template.subject?.keyLinear, let b = photo.subject?.keyLinear, a > 0, b > 0 {
+            shift = Stats.clamp(log2(a / b), -1.5, 1.5)
+        } else {
+            let a = ExposureStats.linear(template.meanLuma), b = photo.exposure.linearLuma
+            if a > 0, b > 0 { shift = Stats.clamp(log2(a / b), -1, 1) }
+        }
+        result.setNumber("Exposure2012", Stats.clamp(((baseEV + shift) * 20).rounded() / 20, -5, 5))
+
+        // Balanço de branco: o mesmo desvio em relação à câmera.
+        if let miredShift = template.miredShift, let asShot = photo.asShotTemperature, asShot > 0 {
+            result.values["WhiteBalance"] = "Custom"
+            result.setNumber("Temperature", Stats.clamp((Stats.kelvin(fromMired: Stats.mired(asShot) + miredShift) / 50).rounded() * 50, 2000, 50000))
+            if let tint = template.settings.double("Tint"), let templateTint = template.asShotTint, let photoTint = photo.asShotTint {
+                result.setNumber("Tint", Stats.clamp((photoTint + tint - templateTint).rounded(), -150, 150))
+            }
+        }
+        finalize(&result)
+        return EditPlan(
+            presetID: template.presetID,
+            settings: result,
+            source: .examples,
+            referenceFiles: [template.fileName],
+            method: .neighbors,
+            confidence: 1,
+            denoiseSuggested: settings.suggestDenoise ? template.usedDenoise : nil,
+            notes: [.eventTemplate],
+            monochromeLikelihood: template.isMonochrome ? 1 : 0
+        )
+    }
+
+    // MARK: - Recorte
+
+    func applyFraming(_ plan: inout EditPlan, photo: PhotoAnalysis, template: ExampleRecord?, neighbors nearby: [Neighbor]) {
+        guard settings.cropping != .off, !plan.settings.isEmpty else { return }
+        Framing.applyLevel(to: &plan.settings)
+        plan.add(.leveled)
+        guard settings.cropping == .levelAndFrame else { return }
+        // O recorte da sua edição da mesma cena; senão, da foto parecida de maior peso que você recortou.
+        let source = (template.flatMap { Framing.crop(of: $0) != nil ? $0 : nil })
+            ?? nearby.filter { $0.weight > 0 && Framing.crop(of: $0.example) != nil }.max(by: { $0.weight < $1.weight })?.example
+        guard let source, let box = Framing.frame(photo, like: source) else { return }
+        Framing.apply(box, orientation: photo.orientation, to: &plan.settings)
+        plan.add(.framed)
     }
 
     /// Planeja o evento inteiro e confere a consistência: fotos da mesma cena
@@ -290,8 +371,9 @@ public struct EditPlanner {
         guard settings.enabled, settings.consistentScenes else { return plans }
 
         for group in groups where group.count >= 2 {
+            // Fotos que copiam a sua edição deste evento já estão como você quer.
             let members = group.compactMap { id -> (PhotoAnalysis, EditPlan)? in
-                guard let photo = byID[id], let plan = plans[id], plan.source != .none else { return nil }
+                guard let photo = byID[id], let plan = plans[id], plan.source != .none, !plan.has(.eventTemplate) else { return nil }
                 return (photo, plan)
             }
             guard members.count >= 2 else { continue }

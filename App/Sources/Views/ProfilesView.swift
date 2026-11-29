@@ -604,6 +604,16 @@ struct ProfileEditor: View {
     private var editingSection: some View {
         Section("Pré-edição") {
             Toggle("Pré-editar fotos", isOn: profile.editing.enabled)
+            Picker(selection: profile.editing.cropping) {
+                ForEach(CroppingMode.allCases, id: \.self) { Text($0.label).tag($0) }
+            } label: {
+                Text("Recorte")
+                Text(profile.wrappedValue.editing.cropping.explanation)
+            }
+            Toggle(isOn: profile.editing.copyEventEdits) {
+                Text("Repetir as suas edições na mesma cena do evento")
+                Text("Depois de \"Aprender com as Correções\", as fotos da mesma cena ficam iguais às que você editou; só a exposição e o balanço de branco se ajustam a cada foto.")
+            }
             Picker(selection: profile.editing.recency) {
                 ForEach(RecencyPreference.allCases, id: \.self) { Text($0.label).tag($0) }
             } label: {

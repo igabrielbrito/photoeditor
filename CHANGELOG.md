@@ -5,6 +5,10 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Recorte e edições do evento (0.7)
+- **Recorte automático** (Perfis › Pré-edição › Recorte): "Alinhar o horizonte" (o Lightroom endireita cada foto com o Upright Nivelado e corta as bordas vazias) ou "Alinhar e enquadrar", que também repete o seu recorte das fotos parecidas, com a pessoa no mesmo lugar e do mesmo tamanho (ex.: dentro do painel, sem aparecer a borda do fundo).
+- **Repetir as suas edições na mesma cena do evento:** depois de "Aprender com as Correções", as fotos do evento que são a mesma cena das que você editou (ex.: a passarela) ficam iguais a elas, como copiar e colar; só a exposição (pela luz do rosto) e o balanço de branco (pela câmera) se ajustam a cada foto. Vale também para fotos novas adicionadas ao mesmo evento. As outras cenas seguem o modelo normal.
+
 ### Correção (0.6.1)
 - Perfil novo com os presets importados depois das fotos de exemplo: a pré-edição não reconhecia os presets e caía no preset padrão, às vezes um P&B, deixando o evento todo em preto e branco. Agora os exemplos são ligados aos presets que combinam com eles sempre que os presets mudam (e ao abrir o app); sem um preset vencedor, o app usa o preset do perfil mais parecido com as suas edições; foto colorida nunca recebe um preset P&B; o preset padrão automático é o primeiro colorido.
 

@@ -28,6 +28,12 @@ public enum PlanNote: String, Codable, CaseIterable, Sendable {
     case learnedCorrection
     /// Temperatura alinhada com as outras fotos da cena.
     case consistentWhiteBalance
+    /// Igual às suas edições deste evento na mesma cena (só exposição e balanço ajustados).
+    case eventTemplate
+    /// Horizonte alinhado pelo Lightroom.
+    case leveled
+    /// Recorte repetido das suas fotos parecidas.
+    case framed
 }
 
 /// Mede a luz que importa numa foto.

@@ -54,6 +54,10 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
     public var sessionID: UUID?
     /// Como a luz foi medida (2 = no RAW).
     public var meteringVersion: Int?
+    /// Tamanho e orientação (para repetir o seu recorte).
+    public var orientation: Int?
+    public var pixelWidth: Int?
+    public var pixelHeight: Int?
 
     public init(id: String, fileName: String, featurePrint: [Float], iso: Double?, meanLuma: Double, asShotTemperature: Double?, asShotTint: Double?, cameraModel: String?, presetID: String?, settings: DevelopSettings, addedAt: Date = Date(), source: String? = nil, usedDenoise: Bool? = nil, subject: SubjectStats? = nil, color: ColorStats? = nil, sceneLabels: [SceneLabel]? = nil, faces: [FaceInfo]? = nil, peopleCount: Int? = nil, handsRaised: Int? = nil) {
         self.id = id
@@ -112,6 +116,9 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         cameraSerial = analysis.cameraSerial
         cameraOwner = analysis.cameraOwner
         meteringVersion = analysis.meteringVersion
+        orientation = analysis.orientation
+        pixelWidth = analysis.pixelWidth
+        pixelHeight = analysis.pixelHeight
     }
 
     /// Você deixou esta foto em preto e branco.
@@ -151,6 +158,9 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         result.cameraSerial = cameraSerial
         result.cameraOwner = cameraOwner
         result.meteringVersion = meteringVersion
+        result.orientation = orientation
+        result.pixelWidth = pixelWidth
+        result.pixelHeight = pixelHeight
         return result
     }
 }

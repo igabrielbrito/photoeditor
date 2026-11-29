@@ -180,6 +180,7 @@ struct PhotoAnalyzer: Sendable {
         )
         analysis.cameraSerial = metadata.serial
         analysis.cameraOwner = metadata.owner
+        analysis.orientation = metadata.orientation
         analysis.meteringVersion = rawGray != nil ? 2 : nil
         return analysis
     }
@@ -405,6 +406,7 @@ struct PhotoAnalyzer: Sendable {
         /// Número de série do corpo e dono gravado na câmera.
         var serial: String?
         var owner: String?
+        var orientation: Int?
 
         init(source: CGImageSource) {
             let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
@@ -418,6 +420,7 @@ struct PhotoAnalyzer: Sendable {
             focalLength = (exif[kCGImagePropertyExifFocalLength] as? NSNumber)?.doubleValue
             width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue
             height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue
+            orientation = (properties[kCGImagePropertyOrientation] as? NSNumber)?.intValue
             let canon = properties[kCGImagePropertyMakerCanonDictionary] as? [CFString: Any] ?? [:]
             serial = Self.text(exif[kCGImagePropertyExifBodySerialNumber]) ?? Self.text(canon[kCGImagePropertyMakerCanonCameraSerialNumber])
             owner = Self.text(exif[kCGImagePropertyExifCameraOwnerName]) ?? Self.text(canon[kCGImagePropertyMakerCanonOwnerName]) ?? Self.text(tiff[kCGImagePropertyTIFFArtist])

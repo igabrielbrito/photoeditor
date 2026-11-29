@@ -1,0 +1,138 @@
+import Foundation
+
+/// Recorte automático.
+public enum CroppingMode: String, Codable, CaseIterable, Sendable {
+    /// Não mexe no recorte.
+    case off
+    /// Alinha o horizonte (o Lightroom endireita a foto e corta as bordas vazias).
+    case level
+    /// Alinha o horizonte e enquadra como você enquadrou as fotos parecidas
+    /// (ex.: a pessoa dentro do painel, sem aparecer a borda do fundo).
+    case levelAndFrame
+}
+
+/// Recorte e alinhamento escritos no XMP.
+public enum Framing {
+    /// "Upright: Nivelado" do Lightroom, com o recorte preso à imagem
+    /// endireitada. O Lightroom calcula o ângulo de cada foto ao abrir.
+    public static func applyLevel(to settings: inout DevelopSettings) {
+        settings.values["PerspectiveUpright"] = "2"
+        settings.values["UprightVersion"] = "151388160"
+        settings.values["CropConstrainToWarp"] = "1"
+    }
+
+    /// Recorte de uma foto, em coordenadas normalizadas da imagem como ela
+    /// aparece (já girada pela orientação da câmera).
+    public struct CropBox: Equatable, Sendable {
+        public var rect: NormalizedRect
+        public var angle: Double
+
+        public init(rect: NormalizedRect, angle: Double = 0) {
+            self.rect = rect
+            self.angle = angle
+        }
+    }
+
+    /// O recorte que você deixou num exemplo (nil se não recortou).
+    public static func crop(of example: ExampleRecord) -> CropBox? {
+        let settings = example.settings
+        guard settings.values["HasCrop"]?.lowercased() == "true",
+              let top = settings.double("CropTop"), let left = settings.double("CropLeft"),
+              let bottom = settings.double("CropBottom"), let right = settings.double("CropRight"),
+              right > left, bottom > top else { return nil }
+        let sensor = NormalizedRect(x: left, y: top, width: right - left, height: bottom - top)
+        // Recorte de quase a foto inteira não é enquadramento.
+        guard sensor.area < 0.97 else { return nil }
+        return CropBox(rect: toDisplay(sensor, orientation: example.orientation ?? 1), angle: settings.double("CropAngle") ?? 0)
+    }
+
+    /// Enquadra a foto como o exemplo foi enquadrado: mesma proporção, a
+    /// pessoa no mesmo lugar e do mesmo tamanho dentro do recorte. Sem pessoa
+    /// nas duas, repete o recorte do exemplo.
+    public static func frame(_ photo: PhotoAnalysis, like example: ExampleRecord) -> CropBox? {
+        guard let reference = crop(of: example) else { return nil }
+        let photoAspect = aspect(photo.pixelWidth, photo.pixelHeight, orientation: photo.orientation)
+        let exampleAspect = aspect(example.pixelWidth, example.pixelHeight, orientation: example.orientation)
+        // Proporções diferentes (foto em pé × deitada): não dá para repetir.
+        if let a = photoAspect, let b = exampleAspect, abs(a - b) / b > 0.05 { return nil }
+
+        guard let exampleSubject = example.subject?.bounds, let photoSubject = photo.subject?.bounds,
+              exampleSubject.height > 0.02, photoSubject.height > 0.02 else {
+            return CropBox(rect: clamp(reference.rect), angle: reference.angle)
+        }
+        let r = reference.rect
+        // Tamanho do recorte em relação à pessoa e onde ela fica dentro dele.
+        let scale = r.height / exampleSubject.height
+        let relativeX = (exampleSubject.midX - r.x) / r.width
+        let relativeTop = (exampleSubject.y - r.y) / r.height
+        var height = min(1, scale * photoSubject.height)
+        // Não deixa o recorte mudar demais de tamanho em relação ao seu.
+        height = min(max(height, r.height * 0.75), min(1, r.height * 1.25))
+        let width = min(1, height * r.width / r.height)
+        let x = photoSubject.midX - relativeX * width
+        let y = photoSubject.y - relativeTop * height
+        return CropBox(rect: clamp(NormalizedRect(x: x, y: y, width: width, height: height)), angle: reference.angle)
+    }
+
+    /// Grava o recorte no XMP (coordenadas do sensor, como o Lightroom usa).
+    public static func apply(_ box: CropBox, orientation: Int?, to settings: inout DevelopSettings) {
+        let sensor = toSensor(box.rect, orientation: orientation ?? 1)
+        settings.values["HasCrop"] = "True"
+        settings.values["CropTop"] = String(format: "%.6f", sensor.y)
+        settings.values["CropLeft"] = String(format: "%.6f", sensor.x)
+        settings.values["CropBottom"] = String(format: "%.6f", sensor.maxY)
+        settings.values["CropRight"] = String(format: "%.6f", sensor.maxX)
+        settings.values["CropAngle"] = String(format: "%.6f", box.angle)
+        settings.values["CropConstrainToWarp"] = "1"
+    }
+
+    // MARK: - Orientação
+
+    /// Ponto da imagem como aparece → ponto do sensor (orientação EXIF).
+    static func sensorPoint(_ u: Double, _ v: Double, orientation: Int) -> (Double, Double) {
+        switch orientation {
+        case 3: return (1 - u, 1 - v)
+        case 6: return (v, 1 - u)
+        case 8: return (1 - v, u)
+        default: return (u, v)
+        }
+    }
+
+    /// Ponto do sensor → ponto da imagem como aparece.
+    static func displayPoint(_ x: Double, _ y: Double, orientation: Int) -> (Double, Double) {
+        switch orientation {
+        case 3: return (1 - x, 1 - y)
+        case 6: return (1 - y, x)
+        case 8: return (y, 1 - x)
+        default: return (x, y)
+        }
+    }
+
+    static func toSensor(_ rect: NormalizedRect, orientation: Int) -> NormalizedRect {
+        convert(rect) { sensorPoint($0, $1, orientation: orientation) }
+    }
+
+    static func toDisplay(_ rect: NormalizedRect, orientation: Int) -> NormalizedRect {
+        convert(rect) { displayPoint($0, $1, orientation: orientation) }
+    }
+
+    static func convert(_ rect: NormalizedRect, _ map: (Double, Double) -> (Double, Double)) -> NormalizedRect {
+        let a = map(rect.x, rect.y), b = map(rect.maxX, rect.maxY)
+        let x = min(a.0, b.0), y = min(a.1, b.1)
+        return NormalizedRect(x: x, y: y, width: abs(a.0 - b.0), height: abs(a.1 - b.1))
+    }
+
+    /// Mantém o recorte dentro da foto (desloca antes de encolher).
+    static func clamp(_ rect: NormalizedRect) -> NormalizedRect {
+        let width = min(max(rect.width, 0.05), 1), height = min(max(rect.height, 0.05), 1)
+        let x = min(max(rect.x, 0), 1 - width), y = min(max(rect.y, 0), 1 - height)
+        return NormalizedRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// Largura / altura da imagem como aparece.
+    static func aspect(_ width: Int?, _ height: Int?, orientation: Int?) -> Double? {
+        guard let width, let height, width > 0, height > 0 else { return nil }
+        let rotated = orientation == 6 || orientation == 8
+        return rotated ? Double(height) / Double(width) : Double(width) / Double(height)
+    }
+}

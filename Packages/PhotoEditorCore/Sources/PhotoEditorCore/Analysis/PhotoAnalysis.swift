@@ -231,6 +231,8 @@ public struct PhotoAnalysis: Identifiable, Equatable, Codable, Sendable {
     public var cameraOwner: String? = nil
     /// Como a luz foi medida: 2 = no RAW (versões antigas mediam na prévia JPEG).
     public var meteringVersion: Int? = nil
+    /// Orientação EXIF (1 = normal, 6/8 = em pé), para recortar no lugar certo.
+    public var orientation: Int? = nil
 
     public init(
         id: String,

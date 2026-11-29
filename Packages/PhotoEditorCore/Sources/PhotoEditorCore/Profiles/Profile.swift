@@ -298,6 +298,10 @@ public struct EditingSettings: Equatable, Codable, Sendable {
     public var alternativeOutput: AlternativeOutput
     /// Quanto as suas edições recentes pesam mais que as antigas.
     public var recency: RecencyPreference
+    /// Alinhar o horizonte e enquadrar.
+    public var cropping: CroppingMode
+    /// Fotos da mesma cena do evento ficam iguais às que você editou nele.
+    public var copyEventEdits: Bool
 
     public init(
         enabled: Bool = true,
@@ -321,7 +325,9 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         doubleCheck: Bool = true,
         consistentScenes: Bool = true,
         alternativeOutput: AlternativeOutput = .keyword,
-        recency: RecencyPreference = .medium
+        recency: RecencyPreference = .medium,
+        cropping: CroppingMode = .off,
+        copyEventEdits: Bool = true
     ) {
         self.enabled = enabled
         self.defaultPresetID = defaultPresetID
@@ -345,10 +351,12 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         self.consistentScenes = consistentScenes
         self.alternativeOutput = alternativeOutput
         self.recency = recency
+        self.cropping = cropping
+        self.copyEventEdits = copyEventEdits
     }
 
     enum CodingKeys: String, CodingKey {
-        case recency
+        case recency, cropping, copyEventEdits
         case enabled, defaultPresetID, learnFromExamples, minimumExamples, neighbors, harmonizeExposure
         case exposureStrength, maxExposureShift, harmonizeWhiteBalance, whiteBalanceStrength, fallbackProcessVersion
         case method, neighborWeights, suggestDenoise
@@ -380,6 +388,8 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         consistentScenes = try c.decodeIfPresent(Bool.self, forKey: .consistentScenes) ?? d.consistentScenes
         alternativeOutput = (try? c.decodeIfPresent(AlternativeOutput.self, forKey: .alternativeOutput)) ?? d.alternativeOutput
         recency = (try? c.decodeIfPresent(RecencyPreference.self, forKey: .recency)) ?? d.recency
+        cropping = (try? c.decodeIfPresent(CroppingMode.self, forKey: .cropping)) ?? d.cropping
+        copyEventEdits = try c.decodeIfPresent(Bool.self, forKey: .copyEventEdits) ?? d.copyEventEdits
     }
 }
 

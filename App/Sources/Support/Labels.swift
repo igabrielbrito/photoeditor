@@ -203,6 +203,9 @@ extension PlanNote {
         case .historyOverrodeRule: return "Você deixa fotos assim coloridas: P&B só como sugestão"
         case .learnedCorrection: return "Ajuste aprendido para esta câmera, lente e luz"
         case .consistentWhiteBalance: return "Temperatura alinhada com as outras fotos da cena"
+        case .eventTemplate: return "Igual à sua edição desta cena no evento (exposição e balanço ajustados)"
+        case .leveled: return "Horizonte alinhado pelo Lightroom"
+        case .framed: return "Recorte igual ao das suas fotos parecidas"
         }
     }
 
@@ -218,6 +221,9 @@ extension PlanNote {
         case .historyOverrodeRule: return "clock.arrow.circlepath"
         case .learnedCorrection: return "camera.aperture"
         case .consistentWhiteBalance: return "thermometer.medium"
+        case .eventTemplate: return "doc.on.doc"
+        case .leveled: return "level"
+        case .framed: return "crop"
         }
     }
 }
@@ -565,6 +571,24 @@ extension RecencyPreference {
         case .light: return "Uma edição de 1 ano atrás vale metade de uma de hoje. Nenhuma deixa de contar."
         case .medium: return "Uma edição de 6 meses atrás vale metade de uma de hoje. Nenhuma deixa de contar."
         case .strong: return "Uma edição de 3 meses atrás vale metade de uma de hoje: o seu jeito de agora manda."
+        }
+    }
+}
+
+extension CroppingMode {
+    var label: String {
+        switch self {
+        case .off: return "Não mexer"
+        case .level: return "Alinhar o horizonte"
+        case .levelAndFrame: return "Alinhar e enquadrar"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .off: return "O recorte fica como saiu da câmera."
+        case .level: return "O Lightroom endireita cada foto e corta as bordas vazias."
+        case .levelAndFrame: return "Também repete o seu recorte das fotos parecidas: a pessoa no mesmo lugar e do mesmo tamanho (ex.: dentro do painel, sem a borda do fundo)."
         }
     }
 }
