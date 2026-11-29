@@ -5,6 +5,10 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Correção urgente (0.7.1)
+- O recorte da 0.7.0 ligava a correção de perspectiva (Upright) do Lightroom, que deformava as fotos. Removido: o app nunca mais mexe na perspectiva e grava "Upright desligado" ao refazer as fotos.
+- "Endireitar" agora só gira a foto pelas linhas retas da cena (como o Endireitar automático do Lightroom) e corta as bordas. O sentido do giro é aprendido com as fotos que você mesmo endireitou no Lightroom (pelo menos 3); antes disso, o app não gira nada.
+
 ### Recorte e edições do evento (0.7)
 - **Recorte automático** (Perfis › Pré-edição › Recorte): "Alinhar o horizonte" (o Lightroom endireita cada foto com o Upright Nivelado e corta as bordas vazias) ou "Alinhar e enquadrar", que também repete o seu recorte das fotos parecidas, com a pessoa no mesmo lugar e do mesmo tamanho (ex.: dentro do painel, sem aparecer a borda do fundo).
 - **Repetir as suas edições na mesma cena do evento:** depois de "Aprender com as Correções", as fotos do evento que são a mesma cena das que você editou (ex.: a passarela) ficam iguais a elas, como copiar e colar; só a exposição (pela luz do rosto) e o balanço de branco (pela câmera) se ajustam a cada foto. Vale também para fotos novas adicionadas ao mesmo evento. As outras cenas seguem o modelo normal.

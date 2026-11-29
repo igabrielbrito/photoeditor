@@ -208,6 +208,8 @@ public struct EditPlanner {
     public let context: PlanningContext
     /// Quão típico é cada exemplo (edições fora do padrão pesam menos).
     let typicality: [String: Double]
+    /// Sentido do ângulo de endireitar, aprendido com as suas fotos endireitadas.
+    let straightenSign: Double?
 
     public init(presets: [LightroomPreset], examples: [ExampleRecord], settings: EditingSettings, model: TrainedModel? = nil, preferredMethod: PredictionMethod? = nil, corrector: ResidualCorrector? = nil, context: PlanningContext = .neutral, typicality: [String: Double]? = nil) {
         self.context = context
@@ -216,6 +218,7 @@ public struct EditPlanner {
         // Exemplos lidos antes de os presets serem importados (ou com um
         // preset que saiu do perfil) ganham o preset que combina com eles.
         self.examples = PresetMatcher.rematch(examples, presets: presets)
+        straightenSign = Framing.straightenSign(examples)
         self.settings = settings
         self.model = model
         self.preferredMethod = preferredMethod
@@ -338,16 +341,27 @@ public struct EditPlanner {
     // MARK: - Recorte
 
     func applyFraming(_ plan: inout EditPlan, photo: PhotoAnalysis, template: ExampleRecord?, neighbors nearby: [Neighbor]) {
-        guard settings.cropping != .off, !plan.settings.isEmpty else { return }
-        Framing.applyLevel(to: &plan.settings)
-        plan.add(.leveled)
-        guard settings.cropping == .levelAndFrame else { return }
-        // O recorte da sua edição da mesma cena; senão, da foto parecida de maior peso que você recortou.
-        let source = (template.flatMap { Framing.crop(of: $0) != nil ? $0 : nil })
-            ?? nearby.filter { $0.weight > 0 && Framing.crop(of: $0.example) != nil }.max(by: { $0.weight < $1.weight })?.example
-        guard let source, let box = Framing.frame(photo, like: source) else { return }
-        Framing.apply(box, orientation: photo.orientation, to: &plan.settings)
-        plan.add(.framed)
+        guard !plan.settings.isEmpty else { return }
+        Framing.disableUpright(in: &plan.settings)
+        guard settings.cropping != .off else { return }
+        var box: Framing.CropBox?
+        if settings.cropping == .levelAndFrame {
+            // O recorte da sua edição da mesma cena; senão, da foto parecida de maior peso que você recortou.
+            let source = (template.flatMap { Framing.crop(of: $0) != nil ? $0 : nil })
+                ?? nearby.filter { $0.weight > 0 && Framing.crop(of: $0.example) != nil }.max(by: { $0.weight < $1.weight })?.example
+            if let source, let framed = Framing.frame(photo, like: source) {
+                box = Framing.CropBox(rect: framed.rect, angle: 0)
+                plan.add(.framed)
+            }
+        }
+        // Endireitar: só girar, pelo ângulo das linhas da cena.
+        if let sign = straightenSign, let angle = Framing.straightenAngle(photo, sign: sign) {
+            let aspect = Framing.aspect(photo.pixelWidth, photo.pixelHeight, orientation: photo.orientation) ?? 1.5
+            let rect = box?.rect ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+            box = Framing.CropBox(rect: Framing.fitRotated(rect, angle: angle, aspect: aspect), angle: angle)
+            plan.add(.leveled)
+        }
+        if let box { Framing.apply(box, orientation: photo.orientation, to: &plan.settings) }
     }
 
     /// Planeja o evento inteiro e confere a consistência: fotos da mesma cena

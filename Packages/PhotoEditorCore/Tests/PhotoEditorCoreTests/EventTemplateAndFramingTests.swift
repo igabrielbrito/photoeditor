@@ -58,7 +58,9 @@ final class EventTemplateAndFramingTests: XCTestCase {
     func testLevelAndFrame() {
         let template = edited("t", print: [0.2, 0.2], exposure: "+0.50", temperature: 4600, key: 0.4, crop: true)
         let plan = planner([template], cropping: .levelAndFrame).plan(for: photo("p", print: [0.21, 0.2], asShot: 4000, key: 0.4), batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil))
-        XCTAssertEqual(plan.settings.values["PerspectiveUpright"], "2")
+        // Nunca corrige a perspectiva; sem fotos endireitadas suas, não gira.
+        XCTAssertEqual(plan.settings.values["PerspectiveUpright"], "0")
+        XCTAssertEqual(plan.settings.double("CropAngle"), 0)
         XCTAssertEqual(plan.settings.values["HasCrop"], "True")
         // A pessoa estava no centro do recorte; na foto nova ela está mais à esquerda: o recorte vai junto.
         let left = plan.settings.double("CropLeft") ?? 0, right = plan.settings.double("CropRight") ?? 0
@@ -75,5 +77,36 @@ final class EventTemplateAndFramingTests: XCTestCase {
         }
         // Foto em pé (6): a largura na tela é a altura no sensor.
         XCTAssertEqual(Framing.toSensor(rect, orientation: 6).height, rect.width, accuracy: 1e-9)
+    }
+
+    func testStraightenOnlyRotatesWithTheSignLearnedFromYourEdits() {
+        // Você endireitou 4 fotos no Lightroom: o ângulo dele é o oposto do medido.
+        var examples: [ExampleRecord] = []
+        for index in 0..<4 {
+            var record = edited("s\(index)", print: [Float(index), 9], exposure: "+0.10", temperature: 4300, key: 0.4)
+            record.sessionID = nil
+            record.horizonAngle = 1.5 + Double(index) * 0.2
+            record.settings.values["CropAngle"] = String(-(1.5 + Double(index) * 0.2))
+            examples.append(record)
+        }
+        XCTAssertEqual(Framing.straightenSign(examples), -1)
+        var photo = photo("p", print: [5, 5], asShot: 4000, key: 0.4)
+        photo.horizonAngle = 2
+        let plan = planner(examples, cropping: .level).plan(for: photo, batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil))
+        XCTAssertEqual(plan.settings.double("CropAngle") ?? 0, -2, accuracy: 0.001)
+        XCTAssertEqual(plan.settings.values["PerspectiveUpright"], "0")
+        // O recorte encolhe para não sobrar borda vazia.
+        XCTAssertGreaterThan(plan.settings.double("CropLeft") ?? 0, 0)
+        // Foto reta não gira.
+        photo.horizonAngle = 0.1
+        XCTAssertNil(planner(examples, cropping: .level).plan(for: photo, batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil)).settings.values["CropAngle"])
+    }
+
+    func testFitRotatedKeepsProportionAndCenter() {
+        let fitted = Framing.fitRotated(NormalizedRect(x: 0, y: 0, width: 1, height: 1), angle: 3, aspect: 1.5)
+        XCTAssertEqual(fitted.midX, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(fitted.width, fitted.height, accuracy: 1e-9)
+        XCTAssertLessThan(fitted.width, 1)
+        XCTAssertGreaterThan(fitted.width, 0.85)
     }
 }

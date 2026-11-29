@@ -204,7 +204,7 @@ extension PlanNote {
         case .learnedCorrection: return "Ajuste aprendido para esta câmera, lente e luz"
         case .consistentWhiteBalance: return "Temperatura alinhada com as outras fotos da cena"
         case .eventTemplate: return "Igual à sua edição desta cena no evento (exposição e balanço ajustados)"
-        case .leveled: return "Horizonte alinhado pelo Lightroom"
+        case .leveled: return "Endireitada (só girada, sem mexer na perspectiva)"
         case .framed: return "Recorte igual ao das suas fotos parecidas"
         }
     }
@@ -579,16 +579,16 @@ extension CroppingMode {
     var label: String {
         switch self {
         case .off: return "Não mexer"
-        case .level: return "Alinhar o horizonte"
-        case .levelAndFrame: return "Alinhar e enquadrar"
+        case .level: return "Endireitar"
+        case .levelAndFrame: return "Endireitar e enquadrar"
         }
     }
 
     var explanation: String {
         switch self {
         case .off: return "O recorte fica como saiu da câmera."
-        case .level: return "O Lightroom endireita cada foto e corta as bordas vazias."
-        case .levelAndFrame: return "Também repete o seu recorte das fotos parecidas: a pessoa no mesmo lugar e do mesmo tamanho (ex.: dentro do painel, sem a borda do fundo)."
+        case .level: return "Gira a foto pelas linhas retas da cena para ela não ficar torta, e corta as bordas. Nunca mexe na perspectiva. Começa depois que o app vê pelo menos 3 fotos que você endireitou no Lightroom."
+        case .levelAndFrame: return "Endireita e repete o seu recorte das fotos parecidas: a pessoa no mesmo lugar e do mesmo tamanho (ex.: dentro do painel, sem a borda do fundo). Nunca mexe na perspectiva."
         }
     }
 }

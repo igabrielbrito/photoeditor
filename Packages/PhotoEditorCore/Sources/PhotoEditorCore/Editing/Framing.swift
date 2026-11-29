@@ -4,7 +4,8 @@ import Foundation
 public enum CroppingMode: String, Codable, CaseIterable, Sendable {
     /// Não mexe no recorte.
     case off
-    /// Alinha o horizonte (o Lightroom endireita a foto e corta as bordas vazias).
+    /// Endireita a foto (só gira, como o "Endireitar" do Lightroom; nunca
+    /// corrige a perspectiva) e corta as bordas.
     case level
     /// Alinha o horizonte e enquadra como você enquadrou as fotos parecidas
     /// (ex.: a pessoa dentro do painel, sem aparecer a borda do fundo).
@@ -13,12 +14,53 @@ public enum CroppingMode: String, Codable, CaseIterable, Sendable {
 
 /// Recorte e alinhamento escritos no XMP.
 public enum Framing {
-    /// "Upright: Nivelado" do Lightroom, com o recorte preso à imagem
-    /// endireitada. O Lightroom calcula o ângulo de cada foto ao abrir.
-    public static func applyLevel(to settings: inout DevelopSettings) {
-        settings.values["PerspectiveUpright"] = "2"
-        settings.values["UprightVersion"] = "151388160"
-        settings.values["CropConstrainToWarp"] = "1"
+    /// Nunca corrige perspectiva (Upright): em fotos de pessoas ela deforma
+    /// tudo. Grava "desligado" para desfazer o que a 0.7.0 tinha gravado.
+    public static func disableUpright(in settings: inout DevelopSettings) {
+        settings.values["PerspectiveUpright"] = "0"
+        settings.values.removeValue(forKey: "UprightVersion")
+        settings.values.removeValue(forKey: "CropConstrainToWarp")
+    }
+
+    /// Menor e maior inclinação que o app corrige (graus).
+    static let minimumTilt = 0.3
+    static let maximumTilt = 8.0
+
+    /// Como converter a inclinação medida no ângulo do Lightroom (+1 ou −1),
+    /// aprendido com as fotos que você endireitou no Lightroom. nil = ainda
+    /// não dá para saber (o app não endireita).
+    public static func straightenSign(_ examples: [ExampleRecord]) -> Double? {
+        var same = 0, opposite = 0
+        for example in examples {
+            guard let measured = example.horizonAngle, let applied = example.settings.double("CropAngle"),
+                  abs(measured) >= minimumTilt, abs(applied) >= minimumTilt, abs(measured) <= maximumTilt else { continue }
+            if (measured > 0) == (applied > 0) { same += 1 } else { opposite += 1 }
+        }
+        let total = same + opposite
+        guard total >= 3 else { return nil }
+        if Double(same) / Double(total) >= 0.75 { return 1 }
+        if Double(opposite) / Double(total) >= 0.75 { return -1 }
+        return nil
+    }
+
+    /// Ângulo do Lightroom para endireitar a foto (nil se já está reta ou a medida não é confiável).
+    public static func straightenAngle(_ photo: PhotoAnalysis, sign: Double) -> Double? {
+        guard let measured = photo.horizonAngle, abs(measured) >= minimumTilt, abs(measured) <= maximumTilt else { return nil }
+        return sign * measured
+    }
+
+    /// Encolhe o recorte em volta do centro dele até caber na foto girada
+    /// (sem bordas vazias).
+    public static func fitRotated(_ rect: NormalizedRect, angle: Double, aspect: Double) -> NormalizedRect {
+        let theta = abs(angle) * .pi / 180
+        guard theta > 0 else { return rect }
+        // Em pixels (largura = aspecto, altura = 1), o maior retângulo com a
+        // proporção do recorte dentro da imagem girada.
+        let w = rect.width * aspect, h = rect.height
+        let c = cos(theta), s = sin(theta)
+        let scale = min(aspect / (w * c + h * s), 1 / (w * s + h * c), 1)
+        let width = rect.width * scale, height = rect.height * scale
+        return NormalizedRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
     }
 
     /// Recorte de uma foto, em coordenadas normalizadas da imagem como ela
@@ -83,7 +125,6 @@ public enum Framing {
         settings.values["CropBottom"] = String(format: "%.6f", sensor.maxY)
         settings.values["CropRight"] = String(format: "%.6f", sensor.maxX)
         settings.values["CropAngle"] = String(format: "%.6f", box.angle)
-        settings.values["CropConstrainToWarp"] = "1"
     }
 
     // MARK: - Orientação

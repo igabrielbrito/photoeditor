@@ -78,7 +78,7 @@ struct LearningPipeline: Sendable {
         let missing = candidates.filter { candidate in
             guard let known = knownAnalyses[candidate.relative] else { return true }
             // ...e as que tiveram a luz medida na prévia JPEG (agora é no RAW).
-            return known.featurePrint == nil || known.tone == nil || (known.meteringVersion ?? 0) < 2
+            return known.featurePrint == nil || known.tone == nil || (known.meteringVersion ?? 0) < 3
         }.map(\.relative)
         let analyzer = PhotoAnalyzer(thumbnailsFolder: nil)
         let total = missing.count

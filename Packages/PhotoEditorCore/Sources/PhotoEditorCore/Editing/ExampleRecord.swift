@@ -56,6 +56,7 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
     public var meteringVersion: Int?
     /// Tamanho e orientação (para repetir o seu recorte).
     public var orientation: Int?
+    public var horizonAngle: Double?
     public var pixelWidth: Int?
     public var pixelHeight: Int?
 
@@ -117,6 +118,7 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         cameraOwner = analysis.cameraOwner
         meteringVersion = analysis.meteringVersion
         orientation = analysis.orientation
+        horizonAngle = analysis.horizonAngle
         pixelWidth = analysis.pixelWidth
         pixelHeight = analysis.pixelHeight
     }
@@ -159,6 +161,7 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         result.cameraOwner = cameraOwner
         result.meteringVersion = meteringVersion
         result.orientation = orientation
+        result.horizonAngle = horizonAngle
         result.pixelWidth = pixelWidth
         result.pixelHeight = pixelHeight
         return result

@@ -233,6 +233,9 @@ public struct PhotoAnalysis: Identifiable, Equatable, Codable, Sendable {
     public var meteringVersion: Int? = nil
     /// Orientação EXIF (1 = normal, 6/8 = em pé), para recortar no lugar certo.
     public var orientation: Int? = nil
+    /// Inclinação das linhas da cena (graus, convenção do Vision). Só gira a
+    /// foto (como o "Endireitar" do Lightroom); nunca mexe na perspectiva.
+    public var horizonAngle: Double? = nil
 
     public init(
         id: String,

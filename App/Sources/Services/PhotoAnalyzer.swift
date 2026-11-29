@@ -68,8 +68,10 @@ struct PhotoAnalyzer: Sendable {
         let handler = VNImageRequestHandler(cgImage: preview, orientation: .up, options: [:])
         let landmarksRequest = VNDetectFaceLandmarksRequest()
         let printRequest = VNGenerateImageFeaturePrintRequest()
+        // Inclinação das linhas da cena (para endireitar, só girando).
+        let horizonRequest = VNDetectHorizonRequest()
         do {
-            try handler.perform([landmarksRequest, printRequest])
+            try handler.perform([landmarksRequest, printRequest, horizonRequest])
             let observations = landmarksRequest.results ?? []
             var qualities: [Double?] = Array(repeating: nil, count: observations.count)
             if !observations.isEmpty {
@@ -181,7 +183,11 @@ struct PhotoAnalyzer: Sendable {
         analysis.cameraSerial = metadata.serial
         analysis.cameraOwner = metadata.owner
         analysis.orientation = metadata.orientation
-        analysis.meteringVersion = rawGray != nil ? 2 : nil
+        if let horizon = horizonRequest.results?.first {
+            analysis.horizonAngle = Double(horizon.angle) * 180 / .pi
+        }
+        // 3 = luz no RAW e inclinação medida.
+        analysis.meteringVersion = rawGray != nil ? 3 : nil
         return analysis
     }
 
