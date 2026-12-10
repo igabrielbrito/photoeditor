@@ -25,7 +25,7 @@ enum Lightroom {
 
     /// Abre o Lightroom, copia o caminho da pasta (para colar na aba Local) e
     /// mostra a pasta no Finder, pronta para arrastar.
-    static func open(folder: URL) {
+    static func open(folder: URL, revealInFinder: Bool = true) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(folder.path, forType: .string)
         if let url = applicationURL {
@@ -33,7 +33,35 @@ enum Lightroom {
             configuration.activates = true
             NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in }
         }
-        NSWorkspace.shared.activateFileViewerSelecting([folder])
+        if revealInFinder { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+    }
+
+    /// O Lightroom aberto agora, se estiver.
+    static var running: NSRunningApplication? {
+        for identifier in bundleIdentifiers {
+            if let app = NSRunningApplication.runningApplications(withBundleIdentifier: identifier).first(where: { !$0.isTerminated }) {
+                return app
+            }
+        }
+        return nil
+    }
+
+    static func isLightroom(bundleIdentifier: String?) -> Bool {
+        bundleIdentifier.map(bundleIdentifiers.contains) ?? false
+    }
+
+    /// Pede para o Lightroom fechar (como o ⌘Q) e espera até ~30 s.
+    /// Devolve false se ele não fechou (uma janela pedindo confirmação, ou o
+    /// macOS não deixou o app pedir).
+    @MainActor
+    static func quit() async -> Bool {
+        guard let app = running else { return true }
+        guard app.terminate() else { return false }
+        for _ in 0..<120 {
+            if app.isTerminated { return true }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return app.isTerminated
     }
 }
 

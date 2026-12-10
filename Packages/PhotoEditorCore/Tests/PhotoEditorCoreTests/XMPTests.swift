@@ -100,18 +100,23 @@ final class XMPTests: XCTestCase {
         let image = folder.appendingPathComponent("IMG_0001.CR2")
         try Data([1, 2, 3]).write(to: image)
 
-        let first = try SidecarWriter.write(Sidecar(rating: 0), for: image, previousHash: nil)
-        guard case let .written(hash) = first else { return XCTFail("deveria gravar") }
-        XCTAssertTrue(SidecarWriter.isUnchanged(for: image, hash: hash))
+        let first = try SidecarWriter.write(Sidecar(rating: 0), for: image, reference: .init())
+        guard case let .written(record) = first else { return XCTFail("deveria gravar") }
+        XCTAssertTrue(SidecarWriter.isUnchanged(for: image, hash: record.hash))
 
         // O app pode regravar o próprio arquivo.
-        let second = try SidecarWriter.write(Sidecar(rating: -1), for: image, previousHash: hash)
-        guard case let .written(secondHash) = second else { return XCTFail("deveria regravar") }
+        let second = try SidecarWriter.write(Sidecar(rating: -1), for: image, reference: .init(written: record))
+        guard case let .written(secondRecord) = second else { return XCTFail("deveria regravar") }
 
-        // O Lightroom edita o arquivo → o app não toca mais nele.
+        // Um arquivo que o app não reconhece → o app não toca mais nele.
         try "<x:xmpmeta/>".write(to: Sidecar.sidecarURL(for: image), atomically: true, encoding: .utf8)
-        XCTAssertEqual(try SidecarWriter.write(Sidecar(rating: 3), for: image, previousHash: secondHash), .keptExisting)
-        XCTAssertFalse(SidecarWriter.isUnchanged(for: image, hash: secondHash))
+        XCTAssertEqual(try SidecarWriter.write(Sidecar(rating: 3), for: image, reference: .init(written: secondRecord)), .keptExisting)
+        XCTAssertFalse(SidecarWriter.isUnchanged(for: image, hash: secondRecord.hash))
+
+        // XMP que já existia antes do app (sem referência): nunca é sobrescrito.
+        let other = folder.appendingPathComponent("IMG_0002.CR2")
+        try Sidecar(settings: DevelopSettings(values: ["Exposure2012": "+1.00"]), rating: 2).xmlString().write(to: Sidecar.sidecarURL(for: other), atomically: true, encoding: .utf8)
+        XCTAssertEqual(try SidecarWriter.write(Sidecar(rating: 3), for: other, reference: .init()), .keptExisting)
     }
 
     func testSidecarURL() {

@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import PhotoEditorCore
 
 /// Preferências do app (guardadas no UserDefaults deste canal).
 final class Preferences: ObservableObject {
@@ -68,9 +69,7 @@ final class Preferences: ObservableObject {
         analysisSpeed = defaults.string(forKey: "analysisSpeed").flatMap(AnalysisSpeed.init(rawValue:)) ?? .automatic
         keepDisplayAwake = defaults.object(forKey: "keepDisplayAwake") as? Bool ?? true
         checkForUpdates = defaults.object(forKey: "checkForUpdates") as? Bool ?? false
-        let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first?.path
-            ?? NSHomeDirectory() + "/Desktop"
-        destinationRootPath = defaults.string(forKey: "destinationRootPath") ?? desktop
+        destinationRootPath = defaults.string(forKey: "destinationRootPath") ?? Self.defaultDestination
         exportRootPath = defaults.string(forKey: "exportRootPath")
         createExportFolder = defaults.object(forKey: "createExportFolder") as? Bool ?? false
         showWindowOnCard = defaults.object(forKey: "showWindowOnCard") as? Bool ?? true
@@ -78,6 +77,26 @@ final class Preferences: ObservableObject {
         lastProfileID = defaults.string(forKey: "lastProfileID")
         lastCull = defaults.object(forKey: "lastCull") as? Bool ?? true
         lastEdit = defaults.object(forKey: "lastEdit") as? Bool ?? true
+        lastIntensity = defaults.string(forKey: "lastIntensity").flatMap(StyleIntensity.init(rawValue:)) ?? .full
+        keepDownloaded = defaults.object(forKey: "keepDownloaded") as? Bool ?? true
+    }
+
+    /// Imagens/PhotoEditor: fora do iCloud (a Mesa e os Documentos podem
+    /// estar sincronizados, e aí o macOS tira as fotos do Mac).
+    static var defaultDestination: String {
+        let pictures = FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first?.path
+            ?? NSHomeDirectory() + "/Pictures"
+        return pictures + "/PhotoEditor"
+    }
+
+    /// Intensidade da edição na última importação.
+    @Published var lastIntensity: StyleIntensity {
+        didSet { defaults.set(lastIntensity.rawValue, forKey: "lastIntensity") }
+    }
+
+    /// Manter as fotos baixadas quando a pasta está no iCloud.
+    @Published var keepDownloaded: Bool {
+        didSet { defaults.set(keepDownloaded, forKey: "keepDownloaded") }
     }
 
     var destinationRoot: URL { URL(fileURLWithPath: destinationRootPath, isDirectory: true) }

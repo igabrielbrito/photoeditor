@@ -57,6 +57,8 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
     /// Tamanho e orientação (para repetir o seu recorte).
     public var orientation: Int?
     public var horizonAngle: Double?
+    /// Intensidade escolhida no evento de onde veio a edição (nil = inteira).
+    public var intensity: StyleIntensity?
     public var pixelWidth: Int?
     public var pixelHeight: Int?
 

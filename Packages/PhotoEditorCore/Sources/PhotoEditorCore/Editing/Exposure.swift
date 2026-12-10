@@ -30,10 +30,12 @@ public enum PlanNote: String, Codable, CaseIterable, Sendable {
     case consistentWhiteBalance
     /// Igual às suas edições deste evento na mesma cena (só exposição e balanço ajustados).
     case eventTemplate
-    /// Horizonte alinhado pelo Lightroom.
+    /// Endireitada (0.7; o app não endireita mais, fica só para ler eventos antigos).
     case leveled
     /// Recorte repetido das suas fotos parecidas.
     case framed
+    /// Visual mais natural que o do perfil (intensidade do evento).
+    case softened
 }
 
 /// Mede a luz que importa numa foto.

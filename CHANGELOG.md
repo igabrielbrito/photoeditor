@@ -5,6 +5,19 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Revisão geral (0.8)
+- **O Lightroom vê as mudanças:** o app não regrava XMP que não mudaram e avisa quando o Lightroom aberto ainda mostra os ajustes anteriores (ele só lê o que mudou quando é aberto de novo). "Reabrir o Lightroom" fecha o Lightroom (como o ⌘Q) e abre de novo no evento; ao clicar em "Abrir no Lightroom" nessa situação, o app pergunta.
+- **A nota do Lightroom volta para o app:** 1 estrela lá vira rejeitada aqui; 2 ou mais, mantida (e ensina a seleção). Mudar a nota no Lightroom não trava mais a foto: o app compara os ajustes, não o arquivo, e só para de mexer quando você muda os ajustes lá. As palavras-chave que você põe no Lightroom continuam.
+- **Estrelas como padrão:** rejeitada = 1 estrela, mantida = 2, destaque = 3. No Lightroom, filtre por 2 estrelas ou mais. Perfis com as marcações de fábrica antigas passam para as estrelas; quem escolheu outra marcação continua com ela.
+- **Sem endireitar:** o app nunca gira as fotos nem mexe na perspectiva. Recorte: "Não mexer" (padrão) ou "Enquadrar como nas suas fotos"; recortes girados não são copiados. Fotos endireitadas pela 0.7 voltam ao normal quando o evento é refeito.
+- **Na importação, "Neste evento":** intensidade da edição (Natural, Equilibrada, Do perfil), nível de foco e olhos fechados, só para aquele evento. O perfil não muda.
+- **Ajustar Edição** na revisão do evento: troca o perfil, o estilo, a intensidade ou o recorte depois da análise, com o resultado em segundos (a análise é a mesma). Para um visual só do evento, crie um perfil e escolha aqui.
+- **Intensidade sem confundir o perfil:** a intensidade não mexe em exposição, balanço de branco, nitidez nem ruído; o que o app aprende de eventos mais naturais pesa menos nos eventos "do perfil" (e vice-versa).
+- **Mais rápido:** com o foco desligado (ou "na foto"), a análise pula a medida nos olhos e a segunda passada das rajadas; o RAW é aberto uma vez só; aprender com uma pasta não mede o foco.
+- **iCloud:** a pasta padrão dos eventos passa a ser Imagens › PhotoEditor, fora do iCloud. Numa pasta no iCloud, "Manter as fotos neste Mac" na importação (como o "Manter Baixado" do Finder); a revisão avisa quando há fotos só na nuvem e baixa com um clique; no menu Mais, "Deixar o macOS Tirar do Mac" para quando terminar.
+- Refazer a pré-edição (Refazer com o Perfil Atual, Ajustar Edição, depois de aprender) roda em segundo plano, sem travar a janela.
+- Atualizações sem token: o repositório do app é público.
+
 ### Correção urgente (0.7.1)
 - O recorte da 0.7.0 ligava a correção de perspectiva (Upright) do Lightroom, que deformava as fotos. Removido: o app nunca mais mexe na perspectiva e grava "Upright desligado" ao refazer as fotos.
 - "Endireitar" agora só gira a foto pelas linhas retas da cena (como o Endireitar automático do Lightroom) e corta as bordas. O sentido do giro é aprendido com as fotos que você mesmo endireitou no Lightroom (pelo menos 3); antes disso, o app não gira nada.

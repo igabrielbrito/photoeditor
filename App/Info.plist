@@ -40,6 +40,8 @@
 	<string>O PhotoEditor lê fotos e presets que estão em Transferências.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
 	<string>O PhotoEditor lê e grava fotos em discos de rede quando você escolhe uma pasta lá.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>O PhotoEditor fecha e abre o Lightroom de novo quando você pede, para ele ler os ajustes novos das fotos.</string>
 	<key>NSFileProviderDomainUsageDescription</key>
 	<string>O PhotoEditor cria a pasta de exportação no Google Drive ou no iCloud Drive.</string>
 </dict>

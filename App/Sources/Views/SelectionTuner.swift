@@ -18,6 +18,16 @@ struct SelectionTuner: View {
     private var session: ImportSession? { model.session(sessionID) }
     private var profileSettings: CullingSettings? { session.flatMap { model.profile($0.profileID) }?.culling }
 
+    /// O evento foi analisado com o foco desligado (sem a medida nos olhos).
+    private var focusNotMeasured: Bool {
+        guard settings.focusLevel != .off, settings.focusTarget != .photo, let session else { return false }
+        let withFaces = session.photos.compactMap(\.analysis).filter { analysis in
+            analysis.faces.contains { $0.bounds.width >= PhotoAnalyzer.minimumFocusFaceWidth }
+        }
+        guard !withFaces.isEmpty else { return false }
+        return !withFaces.contains { analysis in analysis.faces.contains { $0.eyeFocus != nil || $0.faceFocus != nil } }
+    }
+
     var body: some View {
         Form {
             Section {
@@ -38,6 +48,11 @@ struct SelectionTuner: View {
                     Text("Fotos de voluntários com outra câmera e foco manual não são julgadas pelas suas.")
                 }
                 .disabled(settings.focusLevel == .off)
+                if focusNotMeasured {
+                    Label("Este evento foi analisado sem medir o foco nos olhos: por enquanto vale a nitidez geral. Para conferir no olho, use Analisar Tudo de Novo.", systemImage: "info.circle")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             } header: {
                 Label("Foco", systemImage: "scope")
             }
@@ -110,48 +125,12 @@ struct LearnFromLightroomBanner: View {
     var action: () -> Void
 
     var body: some View {
-        // Lado a lado quando cabe; numa janela estreita, o botão vai para baixo do texto.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) {
-                icon
-                message
-                    .frame(maxWidth: 440, alignment: .leading)
-                Spacer(minLength: 12)
-                button
-            }
-            HStack(alignment: .top, spacing: 14) {
-                icon
-                VStack(alignment: .leading, spacing: 10) {
-                    message
-                    button
-                }
-                Spacer(minLength: 0)
-            }
+        NoticeBanner(
+            symbol: "sparkles",
+            title: "Você editou \(Format.photos(count)) deste evento no Lightroom",
+            message: "Ensine o app com as suas correções: nas próximas fotos parecidas ele já chega mais perto do seu resultado."
+        ) {
+            Button("Aprender com as Correções", action: action)
         }
-        .padding(16)
-        .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private var icon: some View {
-        Image(systemName: "sparkles")
-            .font(.title2)
-            .foregroundStyle(.tint)
-            .accessibilityHidden(true)
-    }
-
-    private var message: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Você editou \(Format.photos(count)) deste evento no Lightroom")
-                .font(.headline)
-            Text("Ensine o app com as suas correções: nas próximas fotos parecidas ele já chega mais perto do seu resultado.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var button: some View {
-        Button("Aprender com as Correções", action: action)
-            .controlSize(.large)
-            .fixedSize()
     }
 }

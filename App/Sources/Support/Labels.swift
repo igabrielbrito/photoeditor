@@ -204,8 +204,9 @@ extension PlanNote {
         case .learnedCorrection: return "Ajuste aprendido para esta câmera, lente e luz"
         case .consistentWhiteBalance: return "Temperatura alinhada com as outras fotos da cena"
         case .eventTemplate: return "Igual à sua edição desta cena no evento (exposição e balanço ajustados)"
-        case .leveled: return "Endireitada (só girada, sem mexer na perspectiva)"
+        case .leveled: return "Endireitada por uma versão anterior do app"
         case .framed: return "Recorte igual ao das suas fotos parecidas"
+        case .softened: return "Mais natural que o perfil (intensidade do evento)"
         }
     }
 
@@ -224,6 +225,7 @@ extension PlanNote {
         case .eventTemplate: return "doc.on.doc"
         case .leveled: return "level"
         case .framed: return "crop"
+        case .softened: return "dial.low"
         }
     }
 }
@@ -301,9 +303,19 @@ extension Rigor {
 extension OutputSettings.RejectMarking {
     var label: String {
         switch self {
+        case .oneStar: return "1 estrela"
         case .rejectRating: return "Marcar como rejeitada"
         case .redLabel: return "Rótulo vermelho"
         case .keywordOnly: return "Só palavra-chave"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .oneStar: return "Rejeitadas ficam com 1 estrela e as mantidas com pelo menos 2. No Lightroom, filtre por 2 estrelas ou mais para ver só as boas."
+        case .rejectRating: return "Usa a marcação de rejeitada do Lightroom (a bandeira com X)."
+        case .redLabel: return "Rejeitadas ficam com o rótulo vermelho."
+        case .keywordOnly: return "Não muda a nota nem o rótulo: só põe a palavra-chave \"rejeitada\"."
         }
     }
 }
@@ -579,16 +591,32 @@ extension CroppingMode {
     var label: String {
         switch self {
         case .off: return "Não mexer"
-        case .level: return "Endireitar"
-        case .levelAndFrame: return "Endireitar e enquadrar"
+        case .frame: return "Enquadrar como nas suas fotos"
         }
     }
 
     var explanation: String {
         switch self {
-        case .off: return "O recorte fica como saiu da câmera."
-        case .level: return "Gira a foto pelas linhas retas da cena para ela não ficar torta, e corta as bordas. Nunca mexe na perspectiva. Começa depois que o app vê pelo menos 3 fotos que você endireitou no Lightroom."
-        case .levelAndFrame: return "Endireita e repete o seu recorte das fotos parecidas: a pessoa no mesmo lugar e do mesmo tamanho (ex.: dentro do painel, sem a borda do fundo). Nunca mexe na perspectiva."
+        case .off: return "O recorte fica como saiu da câmera. O app nunca gira nem endireita as fotos."
+        case .frame: return "Repete o recorte que você fez nas fotos parecidas: a pessoa no mesmo lugar e do mesmo tamanho (ex.: dentro do painel, sem a borda do fundo). Nunca gira nem mexe na perspectiva."
+        }
+    }
+}
+
+extension StyleIntensity {
+    var label: String {
+        switch self {
+        case .natural: return "Natural"
+        case .balanced: return "Equilibrada"
+        case .full: return "Do perfil"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .natural: return "Metade do visual do perfil (contraste, cor, curva, textura). Exposição e balanço de branco continuam certos."
+        case .balanced: return "Três quartos do visual do perfil. Exposição e balanço de branco continuam certos."
+        case .full: return "O visual do perfil inteiro, como nas suas edições."
         }
     }
 }

@@ -106,13 +106,16 @@ public struct PlanningContext: Sendable {
     public var eventID: UUID?
     public var recency: RecencyPreference
     public var now: Date
+    /// Quanto do estilo do perfil vai para as fotos do evento.
+    public var intensity: StyleIntensity
 
-    public init(styleBook: StyleBook = StyleBook(), styleOverride: UUID? = nil, eventID: UUID? = nil, recency: RecencyPreference = .medium, now: Date = Date()) {
+    public init(styleBook: StyleBook = StyleBook(), styleOverride: UUID? = nil, eventID: UUID? = nil, recency: RecencyPreference = .medium, now: Date = Date(), intensity: StyleIntensity = .full) {
         self.styleBook = styleBook
         self.styleOverride = styleOverride
         self.eventID = eventID
         self.recency = recency
         self.now = now
+        self.intensity = intensity
     }
 
     public static let neutral = PlanningContext(recency: .off)
@@ -137,6 +140,9 @@ public enum ExampleWeighting {
     public static let otherStyleForLight = 0.7
     /// Correções suas no mesmo evento.
     public static let sameEventBoost = 3.0
+    /// Edição de um evento com outra intensidade (natural × carregado): vale
+    /// menos no visual, para um jeito não confundir o outro.
+    public static let otherIntensity = 0.5
 
     public static func recency(_ example: ExampleRecord, context: PlanningContext) -> Double {
         guard let halfLife = context.recency.halfLifeDays else { return 1 }

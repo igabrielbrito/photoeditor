@@ -718,8 +718,11 @@ struct ProfileEditor: View {
 
     private var outputSection: some View {
         Section {
-            Picker("Fotos rejeitadas", selection: profile.output.rejectMarking) {
+            Picker(selection: profile.output.rejectMarking) {
                 ForEach(OutputSettings.RejectMarking.allCases, id: \.self) { Text($0.label).tag($0) }
+            } label: {
+                Text("Fotos rejeitadas")
+                Text(profile.wrappedValue.output.rejectMarking.explanation)
             }
             Toggle(isOn: profile.output.writeKeywords) {
                 Text("Palavras-chave com o motivo")
@@ -736,7 +739,7 @@ struct ProfileEditor: View {
         } header: {
             Text("Marcações no Lightroom")
         } footer: {
-            Text("Destaques são as 10% melhores fotos mantidas do evento.")
+            Text("Destaques são as 10% melhores fotos mantidas do evento. Quando você muda a nota de uma foto no Lightroom, o app passa a usar a sua decisão.")
         }
     }
 

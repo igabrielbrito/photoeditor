@@ -7,7 +7,7 @@ import PhotoEditorCore
 /// analisadas e um perfil com presets. Usado para capturas de tela e para
 /// testar a interface sem cartão nem fotos de verdade.
 ///
-/// `--screen home|session|selection|progress|import|profiles|precision|scenes|preview|update|training|training-hud|review`
+/// `--screen home|session|selection|edit|lightroom|progress|import|import-options|profiles|precision|scenes|preview|update|training|training-hud|review`
 /// escolhe a tela inicial.
 @MainActor
 enum DemoData {
@@ -97,6 +97,25 @@ enum DemoData {
         case "selection":
             model.selection = .session(main.id)
             model.demoOpensSelection = true
+        case "edit":
+            // "Ajustar Edição": perfil, intensidade e recorte do evento.
+            model.selection = .session(main.id)
+            model.demoOpensEditTuner = true
+        case "lightroom":
+            // O Lightroom aberto ainda não leu o que mudou, e fotos só no iCloud.
+            if let index = model.sessions.firstIndex(where: { $0.id == main.id }) {
+                model.sessions[index].openedInLightroomAt = Date().addingTimeInterval(-1800)
+                model.sessions[index].sidecarsUpdatedAt = Date().addingTimeInterval(-60)
+            }
+            model.lightroomRunning = true
+            model.lightroomLaunchedAt = Date().addingTimeInterval(-3600)
+            model.cloudOnly[main.id] = 18
+            model.selection = .session(main.id)
+        case "import-options":
+            // Assistente de importação no passo "O que fazer com as fotos".
+            model.selection = .home
+            model.demoImportStep = 1
+            if let card = model.cards.first { model.requestImport(card: card) }
         case "update":
             model.selection = .home
             model.updater.showDemo()

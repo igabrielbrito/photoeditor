@@ -26,6 +26,10 @@ enum AnalyzerError: LocalizedError {
 struct PhotoAnalyzer: Sendable {
     /// Onde gravar as miniaturas da grade (nil = não grava).
     var thumbnailsFolder: URL?
+    /// Mede o foco nos olhos e no rosto numa imagem maior. Com o foco
+    /// desligado (ou "na foto inteira") a análise pula essa etapa e fica
+    /// bem mais rápida; a nitidez geral continua sendo medida.
+    var measureFocus = true
 
     static let analysisSize = 1536
     static let graySize = 1024
@@ -59,7 +63,9 @@ struct PhotoAnalyzer: Sendable {
         // estilo de imagem e a correção automática de luz da Canon, que mudam
         // de foto para foto). A prévia continua para nitidez, rostos e cena.
         let isRAW = ImportSettings.rawExtensions.contains(url.pathExtension.lowercased())
-        let rawGray = isRAW ? Self.rawGray(url, maxSize: Self.graySize, matching: gray) : nil
+        // O RAW é aberto uma vez só (luz e balanço de branco da câmera).
+        let rawFilter = isRAW ? CIRAWFilter(imageURL: url) : nil
+        let rawGray = rawFilter.flatMap { Self.rawGray($0, maxSize: Self.graySize, matching: gray) }
         let lumaGray = rawGray ?? gray
         let exposure = lumaGray?.exposureStats() ?? ExposureStats(meanLuma: 0.5, highlightClip: 0, shadowClip: 0)
 
@@ -68,10 +74,8 @@ struct PhotoAnalyzer: Sendable {
         let handler = VNImageRequestHandler(cgImage: preview, orientation: .up, options: [:])
         let landmarksRequest = VNDetectFaceLandmarksRequest()
         let printRequest = VNGenerateImageFeaturePrintRequest()
-        // Inclinação das linhas da cena (para endireitar, só girando).
-        let horizonRequest = VNDetectHorizonRequest()
         do {
-            try handler.perform([landmarksRequest, printRequest, horizonRequest])
+            try handler.perform([landmarksRequest, printRequest])
             let observations = landmarksRequest.results ?? []
             var qualities: [Double?] = Array(repeating: nil, count: observations.count)
             if !observations.isEmpty {
@@ -87,7 +91,7 @@ struct PhotoAnalyzer: Sendable {
                 faces.append(Self.face(observation, quality: qualities[index], gray: gray))
             }
             // Foco nos olhos e no rosto, numa imagem de detalhe.
-            if faces.contains(where: { $0.bounds.width >= Self.minimumFocusFaceWidth }),
+            if measureFocus, faces.contains(where: { $0.bounds.width >= Self.minimumFocusFaceWidth }),
                let detail = Self.preview(from: source, maxSize: Self.detailSize) {
                 for index in faces.indices where faces[index].bounds.width >= Self.minimumFocusFaceWidth {
                     Self.measureFocus(&faces[index], in: detail)
@@ -146,7 +150,7 @@ struct PhotoAnalyzer: Sendable {
 
         var temperature: Double?
         var tint: Double?
-        if ImportSettings.rawExtensions.contains(url.pathExtension.lowercased()), let raw = CIRAWFilter(imageURL: url) {
+        if let raw = rawFilter {
             let t = Double(raw.neutralTemperature)
             if t > 1000, t < 50000 {
                 temperature = t
@@ -183,18 +187,14 @@ struct PhotoAnalyzer: Sendable {
         analysis.cameraSerial = metadata.serial
         analysis.cameraOwner = metadata.owner
         analysis.orientation = metadata.orientation
-        if let horizon = horizonRequest.results?.first {
-            analysis.horizonAngle = Double(horizon.angle) * 180 / .pi
-        }
-        // 3 = luz no RAW e inclinação medida.
-        analysis.meteringVersion = rawGray != nil ? 3 : nil
+        // 2 = luz medida no RAW (versões antigas mediam na prévia JPEG).
+        analysis.meteringVersion = rawGray != nil ? 2 : nil
         return analysis
     }
 
     /// O RAW revelado em tamanho pequeno, em cinza, para medir a luz.
     /// nil se não der para revelar ou se a orientação não bater com a prévia.
-    static func rawGray(_ url: URL, maxSize: Int, matching preview: GrayImage?) -> GrayImage? {
-        guard let filter = CIRAWFilter(imageURL: url) else { return nil }
+    static func rawGray(_ filter: CIRAWFilter, maxSize: Int, matching preview: GrayImage?) -> GrayImage? {
         let native = filter.nativeSize
         let longest = max(native.width, native.height)
         guard longest > 0 else { return nil }

@@ -46,6 +46,37 @@ public enum SidecarComposer {
         return keywords
     }
 
+    /// Com "1 estrela = rejeitada", uma foto mantida nunca fica com 1 estrela.
+    static func keptStars(_ stars: Int, output: OutputSettings) -> Int {
+        output.rejectMarking == .oneStar && stars == 1 ? 2 : stars
+    }
+
+    /// Manter ou rejeitar, pela nota e pelo rótulo que você deu no Lightroom.
+    /// nil = a nota não diz nada (sem estrelas, por exemplo).
+    public static func verdict(rating: Int?, label: String?, output: OutputSettings) -> Verdict? {
+        if rating == -1 { return .reject }
+        if output.rejectMarking == .redLabel, label?.lowercased() == "red" { return .reject }
+        guard let rating, rating > 0 else { return nil }
+        if output.rejectMarking == .oneStar { return rating == 1 ? .reject : .keep }
+        return .keep
+    }
+
+    /// O que mudou no Lightroom (nota ou rótulo) diz algo sobre manter ou rejeitar?
+    public static func verdictChange(from base: (rating: Int?, label: String?), to file: Sidecar, output: OutputSettings) -> Verdict? {
+        let ratingChanged = (base.rating ?? 0) != (file.rating ?? 0)
+        let labelChanged = (base.label ?? "").lowercased() != (file.label ?? "").lowercased()
+        guard ratingChanged || labelChanged else { return nil }
+        if labelChanged, output.rejectMarking == .redLabel {
+            if file.label?.lowercased() == "red" { return .reject }
+            if base.label?.lowercased() == "red" { return .keep }
+        }
+        guard ratingChanged else { return nil }
+        if let verdict = verdict(rating: file.rating, label: nil, output: output) { return verdict }
+        // Você tirou a marca de rejeitada (a foto ficou sem nota): mantida.
+        if verdict(rating: base.rating, label: nil, output: output) == .reject { return .keep }
+        return nil
+    }
+
     public static func compose(
         decision: CullDecision?,
         plan: EditPlan?,
@@ -59,16 +90,17 @@ public enum SidecarComposer {
         if let decision {
             if decision.verdict == .reject {
                 switch output.rejectMarking {
+                case .oneStar: sidecar.rating = 1
                 case .rejectRating: sidecar.rating = -1
                 case .redLabel: sidecar.label = "Red"
                 case .keywordOnly: break
                 }
                 keywords.append(rejectedKeyword)
             } else if decision.isHighlight, output.highlightRating > 0 {
-                sidecar.rating = min(5, output.highlightRating)
+                sidecar.rating = min(5, keptStars(output.highlightRating, output: output))
                 keywords.append(highlightKeyword)
             } else if output.keptRating > 0 {
-                sidecar.rating = min(5, output.keptRating)
+                sidecar.rating = min(5, keptStars(output.keptRating, output: output))
             }
             keywords += decision.allReasons.map(keyword(for:))
         }

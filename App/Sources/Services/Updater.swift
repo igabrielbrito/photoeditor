@@ -37,7 +37,7 @@ final class Updater {
         var errorDescription: String? {
             switch self {
             case .server: return "Não foi possível falar com o GitHub agora."
-            case .needsToken: return "O repositório do app é privado, então o GitHub só entrega a versão nova com um token. Cole um token de leitura em Ajustes › Geral › Atualizações (é uma vez só) ou baixe pela página de downloads."
+            case .needsToken: return "O GitHub não entregou a versão nova (o repositório do app pode ter voltado a ser privado). Baixe pela página de downloads ou cole um token de leitura em Ajustes › Geral › Atualizações."
             case .badToken: return "O GitHub não aceitou o token salvo: ele está errado ou venceu. Crie outro e cole em Ajustes › Geral › Atualizações."
             case .tokenNoAccess: return "O token funciona, mas não enxerga o repositório do app. Ao criar o token, em \"Repository access\" escolha \"Only select repositories\" › photoeditor, e em \"Repository permissions\" deixe \"Contents\" como \"Read-only\"."
             case .noFile: return "A versão publicada não tem o arquivo do app."
@@ -55,7 +55,8 @@ final class Updater {
     var isPresented = false
     /// Por que a última tentativa falhou (decide os botões da janela).
     var failure: UpdateError?
-    /// Token do GitHub (só leitura) para baixar de um repositório privado.
+    /// Token do GitHub (só leitura). O repositório é público, então não
+    /// precisa; fica para o caso de ele voltar a ser privado.
     private(set) var token: String? = Updater.loadToken()
     /// Grava o que estiver pendente antes de o app fechar para a troca.
     @ObservationIgnored var prepareForQuit: (() -> Void)?
@@ -91,6 +92,16 @@ final class Updater {
         }
     }
 
+    private func fetchFeed(token: String?) async throws -> (Data, Int) {
+        var request = URLRequest(url: feedURL)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("PhotoEditor-Updater", forHTTPHeaderField: "User-Agent")
+        if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        request.timeoutInterval = 20
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
     /// Procura em segundo plano, no máximo uma vez a cada ~20 horas.
     func checkIfDue() {
         guard !AppInfo.isDemo else { return }
@@ -108,13 +119,9 @@ final class Updater {
         state = .checking
         if userInitiated { isPresented = true }
         do {
-            var request = URLRequest(url: feedURL)
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            request.setValue("PhotoEditor-Updater", forHTTPHeaderField: "User-Agent")
-            if let token { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
-            request.timeoutInterval = 20
-            let (data, response) = try await URLSession.shared.data(for: request)
-            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            var (data, status) = try await fetchFeed(token: token)
+            // O repositório é público: um token vencido não pode impedir a atualização.
+            if status == 401, token != nil { (data, status) = try await fetchFeed(token: nil) }
             // Repositório privado responde 404 a quem não tem acesso.
             if status == 401 || status == 403 || status == 404 {
                 if token == nil { throw UpdateError.needsToken }
@@ -159,11 +166,19 @@ final class Updater {
                 zip = localFile
             } else {
                 zip = folder.appendingPathComponent(release.assetName)
-                try await Self.download(downloadRequest(for: release), to: zip, expectedSize: release.size) { fraction in
+                let onProgress: @Sendable (Double) -> Void = { fraction in
                     Task { @MainActor in
                         guard case .downloading = self.state else { return }
                         self.state = .downloading(release, fraction)
                     }
+                }
+                do {
+                    // Repositório público: o link direto basta.
+                    try await Self.download(publicRequest(for: release), to: zip, expectedSize: release.size, progress: onProgress)
+                } catch UpdateError.needsToken {
+                    // Se o repositório voltar a ser privado, baixa pela API com o token.
+                    guard let request = tokenRequest(for: release) else { throw UpdateError.needsToken }
+                    try await Self.download(request, to: zip, expectedSize: release.size, progress: onProgress)
                 }
             }
             state = .installing(release)
@@ -275,16 +290,19 @@ final class Updater {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Com token, baixa pela API (funciona em repositório privado); sem, pelo link público.
-    private func downloadRequest(for release: AppRelease) -> URLRequest {
-        if let token, let apiURL = release.apiURL {
-            var request = URLRequest(url: apiURL)
-            request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            request.setValue("PhotoEditor-Updater", forHTTPHeaderField: "User-Agent")
-            return request
-        }
+    /// Pelo link público da versão.
+    private func publicRequest(for release: AppRelease) -> URLRequest {
         var request = URLRequest(url: release.downloadURL)
+        request.setValue("PhotoEditor-Updater", forHTTPHeaderField: "User-Agent")
+        return request
+    }
+
+    /// Pela API, com o token (funciona em repositório privado).
+    private func tokenRequest(for release: AppRelease) -> URLRequest? {
+        guard let token, let apiURL = release.apiURL else { return nil }
+        var request = URLRequest(url: apiURL)
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("PhotoEditor-Updater", forHTTPHeaderField: "User-Agent")
         return request
     }

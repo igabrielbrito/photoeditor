@@ -27,6 +27,14 @@ struct ImportConfiguration: Sendable {
     var animationLabel: String? = nil
     /// Estilo escolhido para esta importação (nil = o de cada câmera).
     var styleOverride: UUID? = nil
+    /// Seleção só deste evento, escolhida na importação (nil = a do perfil).
+    var culling: CullingSettings? = nil
+    /// Quanto do estilo do perfil vai para as fotos.
+    var intensity: StyleIntensity = .full
+    /// Recorte neste evento (nil = o do perfil).
+    var cropping: CroppingMode? = nil
+    /// Manter as fotos baixadas neste Mac (pasta no iCloud Drive).
+    var keepDownloaded = false
 }
 
 struct JobProgress: Equatable, Sendable {
@@ -148,6 +156,10 @@ struct ImportPipeline: Sendable {
                     )
                 }
                 try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+                // Pasta no iCloud: as fotos ficam neste Mac enquanto você trabalha.
+                if configuration.keepDownloaded, ICloud.contains(folder) {
+                    ICloud.setPinned(folder, true)
+                }
                 let plan = ImportPlanner.plan(files: files, destinationFolder: folder, cameraTag: { file in
                     guard profile.importing.resolveNameCollisionsWithCamera, let model = PhotoAnalyzer.cameraModel(of: file.url) else { return nil }
                     return CameraNames.shortName(model)
@@ -194,6 +206,9 @@ struct ImportPipeline: Sendable {
                     photos: fileNames.map { SessionPhoto(id: $0) }
                 )
                 session.styleOverride = configuration.styleOverride
+                if let culling = configuration.culling, culling != profile.culling { session.cullingOverride = culling }
+                session.intensity = configuration.intensity == .full ? nil : configuration.intensity
+                session.cropping = configuration.cropping
                 if let exportRoot = configuration.exportRoot {
                     let exportFolder = exportRoot.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
                     if (try? fileManager.createDirectory(at: exportFolder, withIntermediateDirectories: true)) != nil {
@@ -202,12 +217,15 @@ struct ImportPipeline: Sendable {
                 }
             }
         }
+        if configuration.keepDownloaded, ICloud.contains(folder) { session.keepDownloaded = true }
         session.status = .analyzing
         await checkpoint(session)
 
         // 3. Analisar (só as fotos que ainda não foram analisadas)
         var editing = profile.editing
         editing.enabled = configuration.edit && profile.editing.enabled
+        editing.cropping = session.cropping ?? profile.editing.cropping
+        let culling = session.cullingOverride ?? profile.culling
         let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod, corrector: corrector, context: Self.planningContext(profile: profile, session: session))
         let pending = session.photos.filter { $0.analysis == nil }.map(\.id)
         let analysisStart = Date()
@@ -222,7 +240,9 @@ struct ImportPipeline: Sendable {
         await progress(JobProgress(phase: .analyzing, total: total))
 
         let thumbnails = AppInfo.thumbnailsDirectory(for: session.id)
-        let analyzer = PhotoAnalyzer(thumbnailsFolder: thumbnails)
+        var analyzer = PhotoAnalyzer(thumbnailsFolder: thumbnails)
+        // Foco desligado (ou na foto inteira): pula a medida nos olhos, bem mais rápido.
+        analyzer.measureFocus = configuration.cull && Self.measuresFocus(culling)
         let progress = self.progress
         let event = self.event
         let presetNames = Dictionary(presets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -264,8 +284,7 @@ struct ImportPipeline: Sendable {
         }
         // 3b. Segunda passada: nas rajadas com rostos, o foco dos olhos em
         // resolução máxima decide qual foto fica.
-        let culling = session.cullingOverride ?? profile.culling
-        let bursts = Self.burstPhotos(session.photos.compactMap(\.analysis), settings: culling)
+        let bursts = analyzer.measureFocus ? Self.burstPhotos(session.photos.compactMap(\.analysis), settings: culling) : []
         if !bursts.isEmpty {
             await event(.refining(total: bursts.count))
             let refineStart = Date()
@@ -292,9 +311,12 @@ struct ImportPipeline: Sendable {
         await event(.writing)
         var state = JobProgress(phase: .writing, total: session.photos.count)
         await progress(state)
-        Self.writeSidecars(&session, profile: profile, presetNames: presetNames) { done in
+        let report = Self.writeSidecars(&session, profile: profile, presetNames: presetNames) { done in
             state.completed = done
         }
+        // Mais fotos num evento que já estava no Lightroom: ele precisa ler de novo.
+        if configuration.appendTo != nil, report.written > 0 { session.sidecarsUpdatedAt = Date() }
+        if session.keepDownloaded == true { ICloud.setPinned(folder, true) }
         await progress(state)
         timings.writeSeconds = Date().timeIntervalSince(writeStart)
         timings.finishedAt = Date()
@@ -353,6 +375,11 @@ struct ImportPipeline: Sendable {
         return results
     }
 
+    /// A seleção vai conferir o foco nos olhos ou no rosto (precisa da medida de detalhe)?
+    static func measuresFocus(_ settings: CullingSettings) -> Bool {
+        settings.enabled && settings.focusLevel != .off && settings.focusTarget != .photo
+    }
+
     /// Fotos de rajadas (sequências com rosto) que valem a segunda passada.
     static func burstPhotos(_ analyses: [PhotoAnalysis], settings: CullingSettings) -> [PhotoAnalysis] {
         guard settings.focusLevel != .off, settings.focusTarget != .photo else { return [] }
@@ -395,10 +422,11 @@ struct ImportPipeline: Sendable {
     /// Estilos do perfil, preferência pelo recente e o evento (as suas
     /// correções neste evento pesam mais nele).
     static func planningContext(profile: Profile, session: ImportSession) -> PlanningContext {
-        PlanningContext(styleBook: profile.styleBook, styleOverride: session.styleOverride, eventID: session.id, recency: profile.editing.recency, now: Date())
+        PlanningContext(styleBook: profile.styleBook, styleOverride: session.styleOverride, eventID: session.id, recency: profile.editing.recency, now: Date(), intensity: session.intensity ?? .full)
     }
 
     static func decide(_ session: inout ImportSession, profile: Profile, cull: Bool, edit: Bool, presets: [LightroomPreset], examples: [ExampleRecord], model: TrainedModel?, preferredMethod: PredictionMethod?, corrector: ResidualCorrector? = nil) {
+        adoptLegacySidecars(&session)
         let analyses = session.photos.compactMap(\.analysis)
         // A seleção ajustada só para este evento tem prioridade sobre a do perfil.
         var culling = session.cullingOverride ?? profile.culling
@@ -407,6 +435,7 @@ struct ImportPipeline: Sendable {
 
         var editing = profile.editing
         editing.enabled = edit && profile.editing.enabled
+        editing.cropping = session.cropping ?? profile.editing.cropping
         let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod, corrector: corrector, context: planningContext(profile: profile, session: session))
         // Pré-edição do evento inteiro, com a conferência de consistência por cena.
         let plans = planner.planAll(analyses, batch: BatchStats(photos: analyses))
@@ -415,6 +444,34 @@ struct ImportPipeline: Sendable {
             guard let analysis = session.photos[index].analysis else { continue }
             session.photos[index].decision = decisions[analysis.id]
             session.photos[index].setPlan(plans[analysis.id])
+        }
+    }
+
+    /// Eventos das versões antigas (até a 0.7) só guardavam o hash do XMP.
+    /// Antes de trocar a pré-edição, o app lê o arquivo e guarda o que ele
+    /// tem (com o plano que foi gravado nele), para reconhecer o arquivo
+    /// depois, mesmo que o Lightroom tenha mudado a nota.
+    static func adoptLegacySidecars(_ session: inout ImportSession) {
+        for index in session.photos.indices {
+            let photo = session.photos[index]
+            guard photo.written == nil, let legacyHash = photo.writtenSidecarHash else { continue }
+            let image = session.folderURL.appendingPathComponent(photo.id)
+            let reference = photo.sidecarReference
+            var found: (file: Sidecar, hash: String)?
+            switch SidecarWriter.status(for: image, reference: reference) {
+            case .unchanged:
+                if let data = try? Data(contentsOf: Sidecar.sidecarURL(for: image)),
+                   let xml = String(data: data, encoding: .utf8), let file = try? Sidecar.parse(xml) {
+                    found = (file, legacyHash)
+                }
+            case let .appSettings(file, hash):
+                found = (file, hash)
+            default:
+                break
+            }
+            if let found, let adopted = reference.adopting(found.file, hash: found.hash) {
+                session.photos[index].recordWritten(adopted)
+            }
         }
     }
 
@@ -447,11 +504,23 @@ struct ImportPipeline: Sendable {
         )
     }
 
-    /// Grava (ou regrava) os sidecars. Fotos que já foram editadas no
-    /// Lightroom nunca são tocadas.
-    @discardableResult
-    static func writeSidecars(_ session: inout ImportSession, profile: Profile, presetNames: [String: String] = [:], only ids: Set<String>? = nil, onProgress: (Int) -> Void = { _ in }) -> Int {
+    /// Resultado de uma gravação dos XMP.
+    struct WriteReport {
+        /// XMP gravados de verdade (os que não mudaram não são regravados).
         var written = 0
+        /// Fotos com edições suas no Lightroom (o app não mexeu).
+        var protected = 0
+        /// Decisões que vieram da nota (ou do rótulo) que você deu no Lightroom.
+        var fromLightroom: [(photoID: String, verdict: Verdict)] = []
+    }
+
+    /// Grava (ou regrava) os sidecars. Fotos que você editou no Lightroom
+    /// nunca são tocadas; nas que você só classificou lá, a nota que você deu
+    /// vira a decisão da foto aqui (menos nas que você acabou de decidir no
+    /// app, em `decided`) e os ajustes ainda são atualizados.
+    @discardableResult
+    static func writeSidecars(_ session: inout ImportSession, profile: Profile, presetNames: [String: String] = [:], only ids: Set<String>? = nil, decided: Set<String> = [], onProgress: (Int) -> Void = { _ in }) -> WriteReport {
+        var report = WriteReport()
         var done = 0
         let duplicates = profile.editing.alternativeOutput == .duplicate && !isOnRemovableVolume(session.folderURL)
         for index in session.photos.indices {
@@ -460,23 +529,45 @@ struct ImportPipeline: Sendable {
             done += 1
             onProgress(done)
             guard photo.analysis != nil else { continue }
+            let imageURL = session.folderURL.appendingPathComponent(photo.id)
+            let status = SidecarWriter.status(for: imageURL, reference: photo.sidecarReference)
+
+            // A nota que você deu no Lightroom desde a última gravação.
+            if let written = photo.written, let file = status.file {
+                if !decided.contains(photo.id),
+                   let verdict = SidecarComposer.verdictChange(from: (written.rating, written.label), to: file, output: profile.output),
+                   verdict != photo.verdict {
+                    let automatic = photo.decision?.verdict ?? .keep
+                    session.photos[index].override = verdict == automatic ? nil : verdict
+                    report.fromLightroom.append((photo.id, verdict))
+                }
+                // Foto editada lá: a nota de agora vira a referência (não volta a valer depois).
+                if !status.isAppOwned {
+                    session.photos[index].written?.rating = file.rating
+                    session.photos[index].written?.label = file.label
+                }
+            }
+            guard status.isAppOwned else {
+                report.protected += 1
+                continue
+            }
+            let current = session.photos[index]
             let sidecar = SidecarComposer.compose(
-                decision: photo.effectiveDecision,
-                plan: photo.plan,
+                decision: current.effectiveDecision,
+                plan: current.plan,
                 output: profile.output,
                 creatorTool: AppInfo.creatorTool,
                 presetNames: presetNames
             )
-            let imageURL = session.folderURL.appendingPathComponent(photo.id)
-            if case let .written(hash)? = try? SidecarWriter.write(sidecar, for: imageURL, previousHash: photo.writtenSidecarHash) {
-                session.photos[index].writtenSidecarHash = hash
-                written += 1
+            if let outcome = try? SidecarWriter.write(sidecar, for: imageURL, reference: current.sidecarReference, knownStatus: status, decidedHere: decided.contains(photo.id)) {
+                if let record = outcome.record { session.photos[index].recordWritten(record) }
+                if case .written = outcome { report.written += 1 }
             }
             if duplicates {
                 writeAlternativeCopy(&session.photos[index], folder: session.folderURL, profile: profile, presetNames: presetNames)
             }
         }
-        return written
+        return report
     }
 
     static let alternativeKeyword = "\(SidecarComposer.keywordPrefix): versão alternativa"
@@ -504,9 +595,18 @@ struct ImportPipeline: Sendable {
         decision?.isHighlight = false
         var sidecar = SidecarComposer.compose(decision: decision, plan: version, output: profile.output, creatorTool: AppInfo.creatorTool, presetNames: presetNames)
         if profile.output.writeKeywords { sidecar.keywords.append(alternativeKeyword) }
-        if case let .written(hash)? = try? SidecarWriter.write(sidecar, for: copy, previousHash: photo.alternativeSidecarHash) {
-            photo.alternativeSidecarHash = hash
+        let reference = SidecarWriter.Reference(written: photo.alternativeWritten, legacyHash: photo.alternativeSidecarHash, legacySettings: alternative.settings)
+        if let record = (try? SidecarWriter.write(sidecar, for: copy, reference: reference))?.record {
+            photo.alternativeWritten = record
+            photo.alternativeSidecarHash = record.hash
         }
+    }
+
+    /// O que o app sabe sobre o XMP da cópia com a versão alternativa.
+    static func alternativeReference(_ photo: SessionPhoto) -> SidecarWriter.Reference? {
+        guard photo.alternativeFile != nil else { return nil }
+        let settings = photo.plan.flatMap { AlternativeFiles.candidate(in: $0)?.settings }
+        return SidecarWriter.Reference(written: photo.alternativeWritten, legacyHash: photo.alternativeSidecarHash, legacySettings: settings)
     }
 
     static func isOnRemovableVolume(_ url: URL) -> Bool {

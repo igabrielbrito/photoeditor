@@ -18,6 +18,10 @@ public struct SessionPhoto: Identifiable, Equatable, Codable, Sendable {
     public var alternativeFile: String?
     /// Hash do sidecar gravado na cópia.
     public var alternativeSidecarHash: String?
+    /// O que o app gravou no XMP (para reconhecer depois o que você mudou no Lightroom).
+    public var written: WrittenSidecar?
+    /// O mesmo, para a cópia com a versão alternativa.
+    public var alternativeWritten: WrittenSidecar?
 
     public init(id: String, analysis: PhotoAnalysis? = nil, decision: CullDecision? = nil, plan: EditPlan? = nil, override: Verdict? = nil, writtenSidecarHash: String? = nil, error: String? = nil, preferredVersion: EditAlternative.Reason? = nil, alternativeFile: String? = nil, alternativeSidecarHash: String? = nil) {
         self.id = id
@@ -54,6 +58,17 @@ public struct SessionPhoto: Identifiable, Equatable, Codable, Sendable {
     }
 
     public var verdict: Verdict { override ?? decision?.verdict ?? .keep }
+
+    /// O que o app sabe sobre o XMP da foto.
+    public var sidecarReference: SidecarWriter.Reference {
+        SidecarWriter.Reference(written: written, legacyHash: writtenSidecarHash, legacySettings: plan?.settings ?? .empty)
+    }
+
+    /// Guarda o que foi gravado no XMP da foto.
+    public mutating func recordWritten(_ record: WrittenSidecar) {
+        written = record
+        writtenSidecarHash = record.hash
+    }
 
     /// Decisão efetiva, já considerando a escolha manual.
     public var effectiveDecision: CullDecision? {
@@ -99,6 +114,16 @@ public struct ImportSession: Identifiable, Equatable, Codable, Sendable {
     public var learnedAt: Date?
     /// Estilo escolhido na importação (nil = o de cada câmera).
     public var styleOverride: UUID?
+    /// Quanto do estilo do perfil vai para as fotos (nil = todo).
+    public var intensity: StyleIntensity?
+    /// Recorte neste evento (nil = o do perfil).
+    public var cropping: CroppingMode?
+    /// Quando o app abriu o evento no Lightroom.
+    public var openedInLightroomAt: Date?
+    /// Última vez que o app atualizou XMP do evento depois da importação.
+    public var sidecarsUpdatedAt: Date?
+    /// Manter as fotos baixadas neste Mac (pasta no iCloud Drive).
+    public var keepDownloaded: Bool?
 
     public init(id: UUID = UUID(), eventName: String, folderPath: String, profileID: UUID, createdAt: Date = Date(), eventDate: Date, status: Status = .copying, photos: [SessionPhoto] = [], exportFolderPath: String? = nil, timings: ImportTimings? = nil) {
         self.id = id

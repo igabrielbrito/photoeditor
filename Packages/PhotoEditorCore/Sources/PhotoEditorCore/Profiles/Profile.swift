@@ -501,6 +501,8 @@ public struct NeighborWeights: Equatable, Codable, Sendable {
 
 public struct OutputSettings: Equatable, Codable, Sendable {
     public enum RejectMarking: String, Codable, CaseIterable, Sendable {
+        /// 1 estrela (as mantidas ficam com 2): fácil de filtrar no Lightroom.
+        case oneStar
         /// Nota −1 (convenção Adobe para "rejeitada").
         case rejectRating
         /// Rótulo vermelho.
@@ -520,10 +522,10 @@ public struct OutputSettings: Equatable, Codable, Sendable {
     public var highlightFraction: Double
 
     public init(
-        rejectMarking: RejectMarking = .rejectRating,
+        rejectMarking: RejectMarking = .oneStar,
         writeKeywords: Bool = true,
-        keptRating: Int = 0,
-        highlightRating: Int = 0,
+        keptRating: Int = 2,
+        highlightRating: Int = 3,
         highlightFraction: Double = 0.1
     ) {
         self.rejectMarking = rejectMarking
@@ -533,7 +535,10 @@ public struct OutputSettings: Equatable, Codable, Sendable {
         self.highlightFraction = highlightFraction
     }
 
-    enum CodingKeys: String, CodingKey { case rejectMarking, writeKeywords, keptRating, highlightRating, highlightFraction }
+    /// Versão das notas: 2 = estrelas por padrão (1 rejeitada, 2 mantida, 3 destaque).
+    static let ratingsVersion = 2
+
+    enum CodingKeys: String, CodingKey { case rejectMarking, writeKeywords, keptRating, highlightRating, highlightFraction, ratingsVersion }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -543,5 +548,23 @@ public struct OutputSettings: Equatable, Codable, Sendable {
         keptRating = try c.decodeIfPresent(Int.self, forKey: .keptRating) ?? d.keptRating
         highlightRating = try c.decodeIfPresent(Int.self, forKey: .highlightRating) ?? d.highlightRating
         highlightFraction = try c.decodeIfPresent(Double.self, forKey: .highlightFraction) ?? d.highlightFraction
+        // Perfis de antes das estrelas, ainda com as notas antigas de fábrica
+        // (rejeitada −1, sem estrelas): passam a usar as estrelas.
+        let version = (try? c.decodeIfPresent(Int.self, forKey: .ratingsVersion)) ?? 1
+        if version < Self.ratingsVersion, rejectMarking == .rejectRating, keptRating == 0, highlightRating == 0 {
+            rejectMarking = d.rejectMarking
+            keptRating = d.keptRating
+            highlightRating = d.highlightRating
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(rejectMarking, forKey: .rejectMarking)
+        try c.encode(writeKeywords, forKey: .writeKeywords)
+        try c.encode(keptRating, forKey: .keptRating)
+        try c.encode(highlightRating, forKey: .highlightRating)
+        try c.encode(highlightFraction, forKey: .highlightFraction)
+        try c.encode(Self.ratingsVersion, forKey: .ratingsVersion)
     }
 }

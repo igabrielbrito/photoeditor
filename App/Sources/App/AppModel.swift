@@ -69,6 +69,10 @@ final class AppModel {
     var demoOpensSelection = false
     /// Modo demonstração: abre a revisão rápida das rejeitadas.
     var demoOpensReview = false
+    /// Modo demonstração: abre o painel "Ajustar Edição".
+    var demoOpensEditTuner = false
+    /// Modo demonstração: passo em que o assistente de importação abre.
+    var demoImportStep = 0
     /// O que as suas revisões ensinaram, por perfil.
     var reviewResults: [UUID: CullingCalibration.Result] = [:]
     @ObservationIgnored private var feedbackCache: [UUID: [CullFeedback]] = [:]
@@ -84,6 +88,24 @@ final class AppModel {
     @ObservationIgnored var correctors: [UUID: ResidualCorrector] = [:]
     /// Fotos de cada evento editadas no Lightroom depois do último aprendizado.
     var lightroomEdits: [UUID: Int] = [:]
+    /// O Lightroom está aberto agora.
+    var lightroomRunning = false
+    /// Quando o Lightroom aberto agora começou (o que o app gravou depois
+    /// disso, ele ainda não leu).
+    var lightroomLaunchedAt: Date?
+    /// "Reabrir o Lightroom" em andamento: o evento que vai abrir de novo.
+    var reopeningLightroom: UUID?
+    /// O Lightroom não fechou sozinho: o app espera você fechar para abrir de novo.
+    var waitingLightroomQuit = false
+    /// Fotos de cada evento que estão só no iCloud (fora deste Mac). Sem
+    /// valor: a pasta do evento não está no iCloud.
+    var cloudOnly: [UUID: Int] = [:]
+    /// Eventos baixando fotos do iCloud.
+    var cloudDownloads: Set<UUID> = []
+    /// Eventos refazendo a seleção e a pré-edição em segundo plano.
+    var replanning: Set<UUID> = []
+    @ObservationIgnored private var replanTokens: [UUID: Int] = [:]
+    @ObservationIgnored private var cloudWatch: [UUID: Task<Void, Never>] = [:]
     /// Atualizações do app.
     let updater = Updater()
     /// Brilho da borda depois de um trabalho: assenta colorido e apaga.
@@ -125,6 +147,11 @@ final class AppModel {
         volumeMonitor.onChange = { [weak self] in self?.refreshCards(announce: true) }
         volumeMonitor.start()
         refreshCards(announce: false)
+        observeLightroom()
+        // Voltando ao app (do Lightroom): traz as notas que você deu lá.
+        _ = NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshSelectedSession() }
+        }
         Notifications.requestAuthorization()
         // Fechar o app (ou atualizar) com ajustes da seleção ainda por gravar.
         _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { _ in
@@ -325,6 +352,10 @@ final class AppModel {
             preferences.lastProfileID = profileID.uuidString
             preferences.lastCull = configuration.cull
             preferences.lastEdit = configuration.edit
+            if configuration.appendTo == nil {
+                preferences.lastIntensity = configuration.intensity
+                if ICloud.contains(configuration.destinationRoot) { preferences.keepDownloaded = configuration.keepDownloaded }
+            }
         }
         configuration.analysis = analysisPlan
         configuration.animationLabel = glowPolicy.label
@@ -348,6 +379,8 @@ final class AppModel {
             )
             var withStyle = placeholder
             withStyle.styleOverride = configuration.styleOverride
+            withStyle.intensity = configuration.intensity == .full ? nil : configuration.intensity
+            withStyle.cropping = configuration.cropping
             sessions.insert(withStyle, at: 0)
         }
         jobs[sessionID] = JobProgress(phase: .scanning)
@@ -515,7 +548,7 @@ final class AppModel {
         }
         recordFeedback(feedback, profileID: session.profileID)
         if let profile = profile(session.profileID), session.status == .ready {
-            ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id), only: Set(photoIDs))
+            writeSidecars(&session, profile: profile, only: Set(photoIDs), decided: Set(photoIDs))
         }
         sessions[index] = session
         try? sessionStore.save(session)
@@ -617,8 +650,8 @@ final class AppModel {
         var session = sessions[index]
         guard session.photos[photoIndex].useAlternative(alternativeID) else { return }
         if let profile = profile(session.profileID), session.status == .ready {
-            let written = ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id), only: [photoID])
-            if written == 0 {
+            let report = writeSidecars(&session, profile: profile, only: [photoID])
+            if report.protected > 0 {
                 alert = AppAlert(
                     title: "XMP não atualizado",
                     message: "\(photoID) já tem edições suas no Lightroom, então o arquivo não foi alterado. A versão escolhida fica guardada aqui."
@@ -637,36 +670,102 @@ final class AppModel {
     /// Refaz seleção e pré-edição com as configurações atuais do perfil,
     /// mantendo as escolhas manuais. Fotos já editadas no Lightroom não mudam.
     func reprocess(_ sessionID: UUID) {
-        guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
-              let profile = profile(sessions[index].profileID) else { return }
-        var session = sessions[index]
-        ImportPipeline.decide(&session, profile: profile, cull: true, edit: true, presets: presets[profile.id] ?? [], examples: profileStore.loadExamples(for: profile.id), model: models[profile.id], preferredMethod: reports[profile.id]?.bestMethod, corrector: correctors[profile.id])
-        let written = ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id))
-        sessions[index] = session
-        try? sessionStore.save(session)
-        flashWorkGlow()
-        let untouched = session.photos.count - written
-        if untouched > 0 {
-            alert = AppAlert(
+        replan(sessionID) { [weak self] report in
+            guard report.protected > 0 else { return }
+            self?.alert = AppAlert(
                 title: "Ajustes atualizados",
-                message: "\(Format.photos(written)) atualizadas. \(Format.photos(untouched)) já tinham edições suas no Lightroom e não foram alteradas."
+                message: "\(Format.photos(report.protected)) já tinham edições suas no Lightroom e ficaram como estavam. As outras foram atualizadas."
             )
         }
     }
 
-    /// Refaz a pré-edição de um evento com os exemplos atuais, sem avisos.
-    /// Fotos editadas no Lightroom não mudam. Devolve quantas foram atualizadas.
+    /// Refaz a seleção e a pré-edição do evento em segundo plano (a análise
+    /// é a mesma, então é rápido) e grava os XMP que mudaram. Escolhas
+    /// manuais e fotos editadas no Lightroom não mudam.
     @discardableResult
-    func reapplyEdits(_ sessionID: UUID) -> Int {
-        guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
-              let profile = profile(sessions[index].profileID), sessions[index].status == .ready else { return 0 }
+    func replan(_ sessionID: UUID, completion: (@MainActor (ImportPipeline.WriteReport) -> Void)? = nil) -> Bool {
+        guard let session = session(sessionID), session.status == .ready, tasks[sessionID] == nil,
+              let profile = profile(session.profileID) else { return false }
+        let token = (replanTokens[sessionID] ?? 0) + 1
+        replanTokens[sessionID] = token
+        replanning.insert(sessionID)
+        let store = profileStore
+        let presets = presets[profile.id] ?? []
+        let model = models[profile.id]
+        let method = reports[profile.id]?.bestMethod
+        let corrector = correctors[profile.id]
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var decided = session
+            let examples = store.loadExamples(for: profile.id)
+            ImportPipeline.decide(&decided, profile: profile, cull: true, edit: true, presets: presets, examples: examples, model: model, preferredMethod: method, corrector: corrector)
+            let result = decided
+            await MainActor.run {
+                // Uma escolha mais nova já está sendo calculada: esta não vale mais.
+                guard let self, self.replanTokens[sessionID] == token else { return }
+                self.replanning.remove(sessionID)
+                self.finishReplan(result, profileID: profile.id, completion: completion)
+            }
+        }
+        return true
+    }
+
+    private func finishReplan(_ decided: ImportSession, profileID: UUID, completion: (@MainActor (ImportPipeline.WriteReport) -> Void)?) {
+        guard let index = sessions.firstIndex(where: { $0.id == decided.id }), let profile = profile(profileID),
+              sessions[index].profileID == profileID, sessions[index].status == .ready, tasks[decided.id] == nil else { return }
         var session = sessions[index]
-        ImportPipeline.decide(&session, profile: profile, cull: true, edit: true, presets: presets[profile.id] ?? [], examples: profileStore.loadExamples(for: profile.id), model: models[profile.id], preferredMethod: reports[profile.id]?.bestMethod, corrector: correctors[profile.id])
-        let written = ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id))
+        // Do cálculo vêm só a decisão automática e o plano; o que você mudou
+        // enquanto calculava fica como está.
+        let fresh = Dictionary(decided.photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for photoIndex in session.photos.indices {
+            guard let photo = fresh[session.photos[photoIndex].id] else { continue }
+            session.photos[photoIndex].decision = photo.decision
+            session.photos[photoIndex].setPlan(photo.plan)
+            // XMP de versão antiga reconhecido antes de trocar o plano.
+            if session.photos[photoIndex].written == nil, let written = photo.written {
+                session.photos[photoIndex].recordWritten(written)
+            }
+        }
+        let report = writeSidecars(&session, profile: profile)
         sessions[index] = session
         try? sessionStore.save(session)
         flashWorkGlow()
-        return written
+        completion?(report)
+    }
+
+    // MARK: - Ajustar a edição de um evento
+
+    /// O que dá para trocar na pré-edição de um evento depois da análise.
+    struct EditChoice: Equatable {
+        var profileID: UUID
+        var styleOverride: UUID?
+        var intensity: StyleIntensity
+        var cropping: CroppingMode
+    }
+
+    func editChoice(for session: ImportSession) -> EditChoice {
+        let profileCropping = profile(session.profileID)?.editing.cropping ?? .off
+        return EditChoice(profileID: session.profileID, styleOverride: session.styleOverride, intensity: session.intensity ?? .full, cropping: session.cropping ?? profileCropping)
+    }
+
+    /// Troca o perfil, o estilo, a intensidade ou o recorte do evento e refaz
+    /// a pré-edição. Nada disso muda o perfil (nem o que ele aprende).
+    func applyEditing(_ choice: EditChoice, to sessionID: UUID) {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }), sessions[index].status == .ready,
+              let newProfile = profile(choice.profileID) else { return }
+        var session = sessions[index]
+        if session.profileID != choice.profileID {
+            // Trocar o perfil muda a edição; a seleção do evento continua a mesma.
+            if session.cullingOverride == nil, let old = profile(session.profileID)?.culling, old != newProfile.culling {
+                session.cullingOverride = old
+            }
+            session.profileID = choice.profileID
+        }
+        session.styleOverride = choice.styleOverride.flatMap { id in newProfile.styleBook.styles.contains { $0.id == id } ? id : nil }
+        session.intensity = choice.intensity == .full ? nil : choice.intensity
+        session.cropping = choice.cropping == newProfile.editing.cropping ? nil : choice.cropping
+        sessions[index] = session
+        try? sessionStore.save(session)
+        replan(sessionID)
     }
 
     // MARK: - Ajustar a seleção de um evento
@@ -685,6 +784,8 @@ final class AppModel {
         }
         sessions[index] = session
         flashWorkGlow()
+        // Uma pré-edição sendo refeita usava a seleção anterior: refaz com esta.
+        if replanning.contains(sessionID) { replan(sessionID) }
         scheduleSidecarWrite(sessionID)
     }
 
@@ -726,7 +827,7 @@ final class AppModel {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }), let profile = profile(sessions[index].profileID) else { return }
         var session = sessions[index]
         if session.status == .ready {
-            ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id))
+            writeSidecars(&session, profile: profile)
         }
         sessions[index] = session
         try? sessionStore.save(session)
@@ -734,29 +835,266 @@ final class AppModel {
         workPulses += 1
     }
 
+    /// Grava os XMP do evento (os que mudaram) e traz as notas que você deu
+    /// no Lightroom. `decided`: fotos que você acabou de decidir aqui (a sua
+    /// escolha vale mais que a nota antiga do Lightroom).
+    @discardableResult
+    private func writeSidecars(_ session: inout ImportSession, profile: Profile, only ids: Set<String>? = nil, decided: Set<String> = []) -> ImportPipeline.WriteReport {
+        let report = ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id), only: ids, decided: decided)
+        if report.written > 0 { session.sidecarsUpdatedAt = Date() }
+        recordLightroomVerdicts(report.fromLightroom, in: session)
+        return report
+    }
+
+    /// As notas que você deu no Lightroom também ensinam a seleção.
+    private func recordLightroomVerdicts(_ changes: [(photoID: String, verdict: Verdict)], in session: ImportSession) {
+        guard session.status == .ready, !changes.isEmpty else { return }
+        let items = changes.compactMap { change -> CullFeedback? in
+            guard let photo = session.photos.first(where: { $0.id == change.photoID }) else { return nil }
+            return CullFeedback(photo: photo, sessionID: session.id, chosen: change.verdict)
+        }
+        recordFeedback(items, profileID: session.profileID)
+    }
+
     // MARK: - Correções no Lightroom
 
-    /// Conta as fotos do evento que você editou no Lightroom (o XMP mudou
-    /// depois que o app gravou) desde o último aprendizado.
+    /// Confere os XMP do evento: as notas que você deu no Lightroom viram a
+    /// decisão aqui, e as fotos que você editou lá desde o último aprendizado
+    /// são contadas (para o aviso de aprender).
     func checkLightroomEdits(_ sessionID: UUID) {
         guard !AppInfo.isDemo, let session = session(sessionID), session.status == .ready, jobs[sessionID]?.isRunning != true else { return }
-        let photos = session.photos.compactMap { photo -> (String, String)? in photo.writtenSidecarHash.map { (photo.id, $0) } }
+        let photos = session.photos.filter { $0.analysis != nil }.map { (id: $0.id, reference: $0.sidecarReference) }
         let folder = session.folderURL
         let since = session.learnedAt
         Task.detached(priority: .utility) { [weak self] in
-            var count = 0
-            for (id, hash) in photos {
-                let url = Sidecar.sidecarURL(for: folder.appendingPathComponent(id))
-                guard let data = try? Data(contentsOf: url), ContentHash.hex(ContentHash.fnv1a64(data)) != hash else { continue }
-                if let since, let modified = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, modified <= since { continue }
-                count += 1
+            var found: [String: (status: SidecarStatus, knownHash: String?)] = [:]
+            var edited = 0
+            for photo in photos {
+                let image = folder.appendingPathComponent(photo.id)
+                let status = SidecarWriter.status(for: image, reference: photo.reference)
+                switch status {
+                case .missing, .unchanged:
+                    continue
+                case .appSettings:
+                    break
+                case .edited:
+                    // Editada antes do último aprendizado: já virou exemplo.
+                    let modified = try? Sidecar.sidecarURL(for: image).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                    let learned = since.flatMap { since in modified.map { $0 <= since } } ?? false
+                    if !learned { edited += 1 }
+                }
+                found[photo.id] = (status, photo.reference.written?.hash ?? photo.reference.legacyHash)
             }
-            await self?.setLightroomEdits(count, for: sessionID)
+            let result = found
+            let count = edited
+            await MainActor.run { self?.applyLightroomChanges(result, edited: count, to: sessionID) }
         }
     }
 
-    private func setLightroomEdits(_ count: Int, for sessionID: UUID) {
-        lightroomEdits[sessionID] = count
+    private func applyLightroomChanges(_ found: [String: (status: SidecarStatus, knownHash: String?)], edited: Int, to sessionID: UUID) {
+        lightroomEdits[sessionID] = edited
+        // Uma gravação está para acontecer: ela mesma traz as notas.
+        guard !found.isEmpty, pendingWrites[sessionID] == nil, jobs[sessionID]?.isRunning != true,
+              let index = sessions.firstIndex(where: { $0.id == sessionID }), let profile = profile(sessions[index].profileID) else { return }
+        var session = sessions[index]
+        var changes: [(photoID: String, verdict: Verdict)] = []
+        var changed = false
+        for photoIndex in session.photos.indices {
+            let photo = session.photos[photoIndex]
+            // O app gravou esta foto depois da conferência: a leitura ficou velha.
+            guard let entry = found[photo.id], let file = entry.status.file,
+                  (photo.written?.hash ?? photo.writtenSidecarHash) == entry.knownHash else { continue }
+            let status = entry.status
+            if let written = photo.written,
+               let verdict = SidecarComposer.verdictChange(from: (written.rating, written.label), to: file, output: profile.output),
+               verdict != photo.verdict {
+                let automatic = photo.decision?.verdict ?? .keep
+                session.photos[photoIndex].override = verdict == automatic ? nil : verdict
+                changes.append((photo.id, verdict))
+            }
+            // O que foi conferido vira a referência (a mesma mudança não volta a valer).
+            if case let .appSettings(_, hash) = status {
+                if let adopted = photo.sidecarReference.adopting(file, hash: hash) {
+                    session.photos[photoIndex].recordWritten(adopted)
+                    changed = true
+                }
+            } else if let written = photo.written, written.rating != file.rating || written.label != file.label {
+                session.photos[photoIndex].written?.rating = file.rating
+                session.photos[photoIndex].written?.label = file.label
+                changed = true
+            }
+            if !changes.isEmpty { changed = true }
+        }
+        guard changed else { return }
+        sessions[index] = session
+        try? sessionStore.save(session)
+        recordLightroomVerdicts(changes, in: session)
+    }
+
+    /// Ao voltar para o app: confere o evento aberto (notas do Lightroom e iCloud).
+    func refreshSelectedSession() {
+        guard case let .session(id)? = selection else { return }
+        refreshSession(id)
+    }
+
+    /// Ao abrir um evento: traz as notas do Lightroom e confere o iCloud.
+    func refreshSession(_ sessionID: UUID) {
+        checkLightroomEdits(sessionID)
+        refreshCloudStatus(sessionID)
+    }
+
+    // MARK: - Lightroom aberto
+
+    private func observeLightroom() {
+        refreshLightroomState()
+        let center = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+            _ = center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard Lightroom.isLightroom(bundleIdentifier: app?.bundleIdentifier) else { return }
+                let terminated = note.name == NSWorkspace.didTerminateApplicationNotification
+                MainActor.assumeIsolated { self?.lightroomChanged(terminated: terminated) }
+            }
+        }
+    }
+
+    private func refreshLightroomState() {
+        let app = Lightroom.running
+        lightroomRunning = app != nil
+        lightroomLaunchedAt = app.map { $0.launchDate ?? lightroomLaunchedAt ?? Date() }
+    }
+
+    private func lightroomChanged(terminated: Bool) {
+        refreshLightroomState()
+        // Você fechou o Lightroom (o app estava esperando): abre de novo.
+        if terminated, waitingLightroomQuit, !lightroomRunning { finishLightroomReopen() }
+    }
+
+    /// O Lightroom aberto ainda não leu os XMP que o app gravou depois que
+    /// você abriu o evento lá (ele só lê de novo quando é aberto de novo).
+    func lightroomNeedsReopen(_ session: ImportSession) -> Bool {
+        guard lightroomRunning, let opened = session.openedInLightroomAt, let updated = session.sidecarsUpdatedAt else { return false }
+        return updated > max(opened, lightroomLaunchedAt ?? .distantPast)
+    }
+
+    func openInLightroom(_ session: ImportSession) {
+        flushPendingWrites()
+        let wasRunning = lightroomRunning
+        Lightroom.open(folder: session.folderURL)
+        // Com o Lightroom já aberto e o evento já visto, ele continua com o
+        // que tinha lido (por isso não conta como aberto agora).
+        if !wasRunning || session.openedInLightroomAt == nil { markOpenedInLightroom(session.id) }
+    }
+
+    /// Fecha e abre de novo o Lightroom, para ele ler os ajustes novos.
+    func reopenLightroom(_ sessionID: UUID) {
+        guard reopeningLightroom == nil, session(sessionID) != nil else { return }
+        flushPendingWrites()
+        reopeningLightroom = sessionID
+        waitingLightroomQuit = false
+        Task { [weak self] in
+            let closed = await Lightroom.quit()
+            guard let self, self.reopeningLightroom == sessionID else { return }
+            self.refreshLightroomState()
+            if closed || !self.lightroomRunning {
+                self.finishLightroomReopen()
+            } else {
+                // Não fechou sozinho (uma janela pedindo confirmação, ou o
+                // macOS não deixou): abre de novo quando você fechar.
+                self.waitingLightroomQuit = true
+            }
+        }
+    }
+
+    func cancelLightroomReopen() {
+        reopeningLightroom = nil
+        waitingLightroomQuit = false
+    }
+
+    private func finishLightroomReopen() {
+        guard let sessionID = reopeningLightroom else { return }
+        waitingLightroomQuit = false
+        Task { [weak self] in
+            // Um instante para o Lightroom terminar de fechar.
+            try? await Task.sleep(for: .seconds(2))
+            guard let self, self.reopeningLightroom == sessionID else { return }
+            self.reopeningLightroom = nil
+            guard let session = self.session(sessionID) else { return }
+            Lightroom.open(folder: session.folderURL, revealInFinder: false)
+            self.markOpenedInLightroom(sessionID)
+        }
+    }
+
+    private func markOpenedInLightroom(_ sessionID: UUID) {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+        sessions[index].openedInLightroomAt = Date()
+        try? sessionStore.save(sessions[index])
+    }
+
+    // MARK: - iCloud
+
+    /// Confere se há fotos do evento só no iCloud (fora do Mac). Se o evento
+    /// está para ficar no Mac, já pede o download.
+    func refreshCloudStatus(_ sessionID: UUID) {
+        guard !AppInfo.isDemo, let session = session(sessionID) else { return }
+        let folder = session.folderURL
+        let files = session.photos.map(\.id)
+        let keep = session.keepDownloaded == true
+        Task.detached(priority: .utility) { [weak self] in
+            guard ICloud.contains(folder) else {
+                await MainActor.run { self?.cloudOnly[sessionID] = nil }
+                return
+            }
+            let missing = ICloud.cloudOnly(in: folder, files: files)
+            if keep, !missing.isEmpty { ICloud.download(folder, files: missing) }
+            let count = missing.count
+            await MainActor.run { self?.cloudOnly[sessionID] = count }
+        }
+    }
+
+    /// Mantém as fotos do evento neste Mac (e baixa as que estão só na nuvem).
+    func keepDownloaded(_ sessionID: UUID) {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+        sessions[index].keepDownloaded = true
+        try? sessionStore.save(sessions[index])
+        let folder = sessions[index].folderURL
+        let files = sessions[index].photos.map(\.id)
+        Task.detached(priority: .utility) { ICloud.keepDownloaded(folder, files: files) }
+        watchDownloads(sessionID)
+    }
+
+    /// Deixa o macOS tirar as fotos do Mac quando faltar espaço (ficam no iCloud).
+    func allowRemoval(_ sessionID: UUID) {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+        sessions[index].keepDownloaded = false
+        try? sessionStore.save(sessions[index])
+        ICloud.allowRemoval(sessions[index].folderURL)
+    }
+
+    /// Baixa as fotos que estão só no iCloud, sem mudar o "Manter no Mac".
+    func downloadFromICloud(_ sessionID: UUID) {
+        guard let session = session(sessionID) else { return }
+        let folder = session.folderURL
+        let files = session.photos.map(\.id)
+        Task.detached(priority: .utility) { ICloud.download(folder, files: ICloud.cloudOnly(in: folder, files: files)) }
+        watchDownloads(sessionID)
+    }
+
+    /// Acompanha o download por alguns minutos (o aviso some quando terminar).
+    private func watchDownloads(_ sessionID: UUID) {
+        cloudWatch[sessionID]?.cancel()
+        cloudDownloads.insert(sessionID)
+        cloudWatch[sessionID] = Task { [weak self] in
+            for _ in 0..<60 {
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled, let self else { return }
+                self.refreshCloudStatus(sessionID)
+                if (self.cloudOnly[sessionID] ?? 0) == 0 { break }
+            }
+            guard !Task.isCancelled else { return }
+            self?.cloudDownloads.remove(sessionID)
+            self?.cloudWatch[sessionID] = nil
+        }
     }
 
     // MARK: - Capa dos perfis
@@ -778,10 +1116,6 @@ final class AppModel {
         sessionStore.delete(id)
         try? FileManager.default.removeItem(at: AppInfo.thumbnailsDirectory(for: id))
         if selection == .session(id) { selection = .home }
-    }
-
-    func openInLightroom(_ session: ImportSession) {
-        Lightroom.open(folder: session.folderURL)
     }
 
     // MARK: - Perfis
@@ -879,26 +1213,30 @@ final class AppModel {
     // MARK: - Aprendizado
 
     func learn(fromFolder folder: URL, profileID: UUID) {
-        runLearning(profileID: profileID, folder: folder, source: folder.lastPathComponent, knownAnalyses: [:], untouched: [:])
+        runLearning(profileID: profileID, folder: folder, source: folder.lastPathComponent, knownAnalyses: [:], written: [:])
     }
 
     /// Aprende com as edições que você fez no Lightroom nas fotos deste evento.
     func learn(fromSession sessionID: UUID) {
         guard let session = session(sessionID) else { return }
+        flushPendingWrites()
         var analyses: [String: PhotoAnalysis] = [:]
-        var untouched: [String: String] = [:]
+        var written: [String: SidecarWriter.Reference] = [:]
         for photo in session.photos {
             if let analysis = photo.analysis { analyses[photo.id] = analysis }
-            if let hash = photo.writtenSidecarHash { untouched[photo.id] = hash }
+            written[photo.id] = photo.sidecarReference
             // Cópias com a versão alternativa que você não mexeu também não são edições suas.
-            if let file = photo.alternativeFile, let hash = photo.alternativeSidecarHash { untouched[file] = hash }
+            if let file = photo.alternativeFile, let reference = ImportPipeline.alternativeReference(photo) { written[file] = reference }
         }
         var plans: [String: EditPlan] = [:]
         for photo in session.photos { if let plan = photo.plan { plans[photo.id] = plan } }
-        runLearning(profileID: session.profileID, folder: session.folderURL, source: session.eventName, knownAnalyses: analyses, untouched: untouched, appPlans: plans, sessionID: sessionID)
+        // Fotos que você rejeitou (no app ou no Lightroom) não viram exemplo.
+        var rejected: Set<Int> = [-1]
+        if profile(session.profileID)?.output.rejectMarking == .oneStar { rejected.insert(1) }
+        runLearning(profileID: session.profileID, folder: session.folderURL, source: session.eventName, knownAnalyses: analyses, written: written, rejectedRatings: rejected, intensity: session.intensity ?? .full, appPlans: plans, sessionID: sessionID)
     }
 
-    private func runLearning(profileID: UUID, folder: URL, source: String, knownAnalyses: [String: PhotoAnalysis], untouched: [String: String], appPlans: [String: EditPlan] = [:], sessionID: UUID? = nil) {
+    private func runLearning(profileID: UUID, folder: URL, source: String, knownAnalyses: [String: PhotoAnalysis], written: [String: SidecarWriter.Reference], rejectedRatings: Set<Int> = [-1], intensity: StyleIntensity? = nil, appPlans: [String: EditPlan] = [:], sessionID: UUID? = nil) {
         guard learning == nil else { return }
         learning = LearningState(profileID: profileID, completed: 0, total: 0)
         let pipeline = LearningPipeline(presets: presets[profileID] ?? [], analysis: analysisPlan) { @MainActor [weak self] done, total in
@@ -907,7 +1245,7 @@ final class AppModel {
         }
         let store = profileStore
         Task { [weak self] in
-            var result = await pipeline.learn(from: folder, source: source, knownAnalyses: knownAnalyses, untouchedHashes: untouched, sessionID: sessionID)
+            var result = await pipeline.learn(from: folder, source: source, knownAnalyses: knownAnalyses, written: written, rejectedRatings: rejectedRatings, intensity: intensity, sessionID: sessionID)
             // O que o app tinha feito em cada foto (para aprender com a diferença).
             var pairs: [(app: DevelopSettings, appPresetID: String?, final: DevelopSettings, finalPresetID: String?)] = []
             for index in result.examples.indices {
@@ -926,12 +1264,6 @@ final class AppModel {
                 try? self.sessionStore.save(self.sessions[index])
                 self.lightroomEdits[sessionID] = 0
             }
-            // As suas correções valem para o resto do mesmo evento: refaz a
-            // pré-edição das fotos que você ainda não editou.
-            var refreshed = 0
-            if let sessionID, !result.examples.isEmpty {
-                refreshed = self.reapplyEdits(sessionID)
-            }
             let recognized = result.examples.filter { $0.presetID != nil }.count
             var message = "\(Format.photos(result.examples.count)) adicionadas como exemplo (o perfil agora tem \(total))."
             if !pairs.isEmpty {
@@ -940,9 +1272,6 @@ final class AppModel {
             if !result.examples.isEmpty {
                 message += " Preset reconhecido em \(recognized) delas."
             }
-            if refreshed > 0 {
-                message += " \(Format.photos(refreshed)) deste evento que você ainda não editou foram atualizadas com as suas correções."
-            }
             if result.withDenoise > 0 { message += " Denoise usado em \(result.withDenoise)." }
             if result.skippedUnedited > 0 { message += " \(Format.photos(result.skippedUnedited)) sem edição foram ignoradas." }
             if result.skippedRejected > 0 { message += " \(Format.photos(result.skippedRejected)) rejeitadas foram ignoradas." }
@@ -950,7 +1279,22 @@ final class AppModel {
                 message += " O perfil está sendo treinado e avaliado em segundo plano."
                 self.train(profileID: profileID, announce: false)
             }
-            self.alert = AppAlert(title: "Aprendizado concluído", message: message)
+            // As suas correções valem para o resto do mesmo evento: refaz a
+            // pré-edição das fotos que você ainda não editou.
+            let summary = message
+            var replanned = false
+            if let sessionID, !result.examples.isEmpty {
+                replanned = self.replan(sessionID) { [weak self] report in
+                    var text = summary
+                    if report.written > 0 {
+                        text += " \(Format.photos(report.written)) deste evento que você ainda não editou foram atualizadas com as suas correções."
+                    }
+                    self?.alert = AppAlert(title: "Aprendizado concluído", message: text)
+                }
+            }
+            if !replanned {
+                self.alert = AppAlert(title: "Aprendizado concluído", message: summary)
+            }
         }
     }
 

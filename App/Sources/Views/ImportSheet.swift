@@ -46,6 +46,14 @@ struct ImportSheet: View {
     @State private var scan: ScanSummary?
     /// Evento existente que vai receber as fotos (importação em partes).
     @State private var appendSessionID: UUID?
+    /// Quanto do visual do perfil vai para as fotos (só neste evento).
+    @State private var intensity: StyleIntensity = .full
+    /// Foco e olhos fechados só neste evento (começam com os do perfil).
+    @State private var focusLevel: FocusLevel = .normal
+    @State private var eyesClosed: RuleAction = .reject
+    /// A pasta do evento fica no iCloud Drive?
+    @State private var targetInICloud = false
+    @State private var keepDownloaded = true
 
     struct ScanSummary {
         var count: Int
@@ -62,6 +70,12 @@ struct ImportSheet: View {
 
     private var profile: Profile? {
         profileID.flatMap { model.profile($0) } ?? model.currentProfile
+    }
+
+    /// Pasta onde as fotos vão ficar.
+    private var targetFolder: URL {
+        guard copyToEventFolder else { return request.source }
+        return appendTarget?.folderURL ?? preferences.destinationRoot
     }
 
     private var newPhotoCount: Int? {
@@ -214,6 +228,12 @@ struct ImportSheet: View {
                         }
                     }
                 }
+                if targetInICloud {
+                    Toggle(isOn: $keepDownloaded) {
+                        Text("Manter as fotos neste Mac")
+                        Text("A pasta está no iCloud Drive. Sem isso, o macOS pode deixar as fotos só na nuvem e o Lightroom fica esperando o download.")
+                    }
+                }
             }
 
             if let scan, scan.previousCount > 0, copyToEventFolder {
@@ -229,9 +249,16 @@ struct ImportSheet: View {
         }
         .onChange(of: appendSessionID) {
             if let target = appendTarget { profileID = target.profileID }
+            checkICloud()
         }
+        .onChange(of: preferences.destinationRootPath) { checkICloud() }
+        .onChange(of: copyToEventFolder) { checkICloud() }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+    }
+
+    private func checkICloud() {
+        targetInICloud = !AppInfo.isDemo && ICloud.contains(targetFolder)
     }
 
     // MARK: - Passo 2: ações
@@ -279,6 +306,36 @@ struct ImportSheet: View {
                 }
             }
 
+            if appendTarget == nil && (cull || edit) {
+                Section {
+                    if edit {
+                        Picker(selection: $intensity) {
+                            ForEach(StyleIntensity.allCases, id: \.self) { Text($0.label).tag($0) }
+                        } label: {
+                            Text("Intensidade")
+                            Text(intensity.explanation)
+                        }
+                    }
+                    if cull {
+                        Picker(selection: $focusLevel) {
+                            ForEach(FocusLevel.allCases, id: \.self) { Text($0.label).tag($0) }
+                        } label: {
+                            Text("Conferir o foco")
+                            Text(focusLevel == .off ? "Não mede o foco nos olhos: a análise fica bem mais rápida." : focusLevel.explanation)
+                        }
+                        Picker("Olhos fechados", selection: $eyesClosed) {
+                            ForEach(RuleAction.allCases, id: \.self) { Text($0.label).tag($0) }
+                        }
+                    }
+                } header: {
+                    Text("Neste evento")
+                } footer: {
+                    Text("Vale só para este evento: o perfil não muda. Dá para mudar depois em Ajustar Seleção e Ajustar Edição.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section {
                 Toggle(isOn: $createExportFolder) {
                     Label {
@@ -309,6 +366,14 @@ struct ImportSheet: View {
         .onChange(of: createExportFolder) {
             if createExportFolder, preferences.exportRootPath == nil { chooseExportRoot() }
         }
+        .onChange(of: profile?.id) { useProfileCulling() }
+    }
+
+    /// Foco e olhos fechados começam como estão no perfil escolhido.
+    private func useProfileCulling() {
+        guard let profile else { return }
+        focusLevel = profile.culling.focusLevel
+        eyesClosed = profile.culling.eyesClosed
     }
 
     private var editDescription: String {
@@ -370,13 +435,20 @@ struct ImportSheet: View {
                 SummaryRow(
                     symbol: cull ? "checkmark.circle" : "circle",
                     title: cull ? "Pré-seleção ligada" : "Sem pré-seleção",
-                    detail: cull ? "As rejeitadas ficam marcadas no Lightroom. Você revisa antes." : "Todas as fotos ficam como mantidas."
+                    detail: cull ? cullSummary : "Todas as fotos ficam como mantidas."
                 )
                 SummaryRow(
                     symbol: edit ? "wand.and.stars" : "circle",
                     title: edit ? "Pré-edição ligada" : "Sem pré-edição",
-                    detail: edit ? editDescription : "As fotos chegam ao Lightroom sem ajustes."
+                    detail: edit ? editSummary : "As fotos chegam ao Lightroom sem ajustes."
                 )
+                if targetInICloud {
+                    SummaryRow(
+                        symbol: keepDownloaded ? "icloud.and.arrow.down" : "icloud",
+                        title: keepDownloaded ? "Fotos mantidas neste Mac" : "Fotos podem ficar só no iCloud",
+                        detail: keepDownloaded ? "A pasta está no iCloud Drive, mas as fotos não saem deste Mac." : "Com pouco espaço, o macOS tira as fotos do Mac e o Lightroom espera o download."
+                    )
+                }
                 if createExportFolder, let root = preferences.exportRootPath {
                     SummaryRow(symbol: "square.and.arrow.up", title: "Pasta de exportação", detail: "\(URL(fileURLWithPath: root).lastPathComponent)/\(EventNaming.folderName(eventName: eventName, date: eventDate))")
                 }
@@ -390,12 +462,29 @@ struct ImportSheet: View {
         .scrollContentBackground(.hidden)
     }
 
+    /// Resumo da pré-seleção com o que foi escolhido para este evento.
+    private var cullSummary: String {
+        var text = "As rejeitadas ficam marcadas no Lightroom (\(profile?.output.rejectMarking.label.lowercased() ?? "rejeitada")). Você revisa antes."
+        if appendTarget == nil {
+            text += focusLevel == .off ? " Foco: não confere (análise mais rápida)." : " Foco: \(focusLevel.label.lowercased())."
+        }
+        return text
+    }
+
+    private var editSummary: String {
+        guard appendTarget == nil, intensity != .full else { return editDescription }
+        return editDescription + " Intensidade: \(intensity.label.lowercased())."
+    }
+
     // MARK: - Ações
 
     private func prepare() async {
         profileID = model.currentProfile?.id
         cull = preferences.lastCull
         edit = preferences.lastEdit
+        intensity = preferences.lastIntensity
+        keepDownloaded = preferences.keepDownloaded
+        useProfileCulling()
         createExportFolder = preferences.createExportFolder && preferences.exportRootPath != nil
         ejectWhenDone = preferences.ejectAfterImport
         copyToEventFolder = request.isCard
@@ -431,6 +520,9 @@ struct ImportSheet: View {
             profileID = session.profileID
         }
 
+        checkICloud()
+        if AppInfo.isDemo, let demoStep = Step(rawValue: model.demoImportStep) { step = demoStep }
+
         // Data e nome sugeridos pelas fotos.
         if let date = result.date { eventDate = date }
         if eventName.isEmpty {
@@ -447,6 +539,14 @@ struct ImportSheet: View {
         preferences.ejectAfterImport = ejectWhenDone
         let trimmed = eventName.trimmingCharacters(in: .whitespaces)
         let target = appendTarget
+        // Foco e olhos fechados só deste evento (o perfil não muda).
+        var culling: CullingSettings?
+        if target == nil {
+            var settings = profile.culling
+            settings.focusLevel = focusLevel
+            settings.eyesClosed = eyesClosed
+            if settings != profile.culling { culling = settings }
+        }
         let configuration = ImportConfiguration(
             source: request.source,
             volume: request.volume,
@@ -461,7 +561,10 @@ struct ImportSheet: View {
             ejectWhenDone: ejectWhenDone && request.isCard,
             skipPreviouslyImported: skipPreviouslyImported || target != nil,
             appendTo: target,
-            styleOverride: target == nil ? styleOverride : nil
+            styleOverride: target == nil ? styleOverride : nil,
+            culling: culling,
+            intensity: target == nil ? intensity : .full,
+            keepDownloaded: targetInICloud && keepDownloaded
         )
         dismiss()
         model.startImport(configuration)

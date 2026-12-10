@@ -12,7 +12,13 @@ Tudo roda **no próprio Mac, sem internet** (funciona no meio de um retiro).
    cartão ainda tem fotos de um evento já importado.
 2. **Assistente em 3 passos:** nome do evento (sugerido pela data: "Culto
    Domingo Noite"), perfil e o que fazer, resumo. Ele lembra as últimas escolhas.
-3. **Cópia verificada** para `<pasta>/<AAAA-MM-DD> <Evento>/`. O cartão nunca é alterado.
+   Em "Neste evento" dá para escolher a intensidade da edição (Natural,
+   Equilibrada, Do perfil) e o foco (desligado = análise bem mais rápida), sem
+   mudar o perfil.
+3. **Cópia verificada** para `<pasta>/<AAAA-MM-DD> <Evento>/` (padrão: Imagens ›
+   PhotoEditor, fora do iCloud). O cartão nunca é alterado. Numa pasta no
+   iCloud, "Manter as fotos neste Mac" evita que o Lightroom fique esperando
+   download.
 4. **Análise local** de cada foto: nitidez do rosto e do fundo, luz do assunto
    e do fundo, rostos (olhos, sorriso, boca, posição da cabeça), pessoas e mãos
    levantadas, o que aparece na cena (câmera, tripé, computador, mesa de som,
@@ -25,8 +31,15 @@ Tudo roda **no próprio Mac, sem internet** (funciona no meio de um retiro).
    com fotos de exemplo, escolhe preset, P&B e ajustes com base no que você fez
    em fotos parecidas. Quando vale testar outra versão, a foto ganha a
    palavra-chave "PhotoEditor: testar …" e dá para trocar no app.
-7. **XMP ao lado de cada RAW** com preset, ajustes, marcação e palavras-chave.
-   No Lightroom, abra a pasta na aba **Local**.
+7. **XMP ao lado de cada RAW** com preset, ajustes, estrelas e palavras-chave
+   (rejeitada = 1 estrela, mantida = 2, destaque = 3: no Lightroom, filtre por
+   2 estrelas ou mais). No Lightroom, abra a pasta na aba **Local**. O app
+   nunca gira as fotos nem mexe na perspectiva.
+
+**Lightroom e o app juntos:** a nota que você muda no Lightroom volta para o
+app (1 estrela = rejeitada). O app só para de mexer numa foto quando você muda
+os ajustes dela no Lightroom. O Lightroom só lê o que mudou no app quando é
+aberto de novo: o app avisa e tem **Reabrir o Lightroom**.
 
 Depois de editar no Lightroom, use **Aprender com as Correções** na tela do
 evento (o app avisa quantas fotos você editou): ele aprende o que você mudou,
@@ -39,13 +52,11 @@ escolhas (o limite de foco de cada câmera se ajusta).
 
 Na revisão, **Ajustar Seleção** muda o nível de foco (como no Lightroom), onde
 ele precisa estar (olho, rosto, foto) e o rigor das outras regras, com o
-resultado na hora.
+resultado na hora. **Ajustar Edição** troca o perfil, o estilo, a intensidade
+e o recorte do evento depois da análise.
 
 Para atualizar: menu do app → **Verificar Atualizações…**. O app baixa a versão
-nova, troca e abre de novo; perfis, eventos e exemplos continuam. Enquanto o
-repositório for privado, o download precisa de um token do GitHub só de
-leitura (uma vez, em **Ajustes → Geral → Atualizações**: token "fine-grained"
-só para este repositório, permissão *Contents: Read-only*).
+nova, troca e abre de novo; perfis, eventos e exemplos continuam.
 
 ### Aprendizado
 - Cada perfil aprende com as suas fotos editadas (RAW + XMP, e o `.acr` do

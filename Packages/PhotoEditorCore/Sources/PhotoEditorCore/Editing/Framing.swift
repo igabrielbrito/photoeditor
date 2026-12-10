@@ -4,15 +4,22 @@ import Foundation
 public enum CroppingMode: String, Codable, CaseIterable, Sendable {
     /// Não mexe no recorte.
     case off
-    /// Endireita a foto (só gira, como o "Endireitar" do Lightroom; nunca
-    /// corrige a perspectiva) e corta as bordas.
-    case level
-    /// Alinha o horizonte e enquadra como você enquadrou as fotos parecidas
-    /// (ex.: a pessoa dentro do painel, sem aparecer a borda do fundo).
-    case levelAndFrame
+    /// Enquadra como você enquadrou as fotos parecidas (ex.: a pessoa dentro
+    /// do painel, sem aparecer a borda do fundo). Nunca gira nem corrige a
+    /// perspectiva.
+    case frame
+
+    public init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        switch raw {
+        // "Endireitar e enquadrar" (0.7) vira só enquadrar; "Endireitar" sai.
+        case "frame", "levelAndFrame": self = .frame
+        default: self = .off
+        }
+    }
 }
 
-/// Recorte e alinhamento escritos no XMP.
+/// Recorte escrito no XMP.
 public enum Framing {
     /// Nunca corrige perspectiva (Upright): em fotos de pessoas ela deforma
     /// tudo. Grava "desligado" para desfazer o que a 0.7.0 tinha gravado.
@@ -22,46 +29,8 @@ public enum Framing {
         settings.values.removeValue(forKey: "CropConstrainToWarp")
     }
 
-    /// Menor e maior inclinação que o app corrige (graus).
-    static let minimumTilt = 0.3
-    static let maximumTilt = 8.0
-
-    /// Como converter a inclinação medida no ângulo do Lightroom (+1 ou −1),
-    /// aprendido com as fotos que você endireitou no Lightroom. nil = ainda
-    /// não dá para saber (o app não endireita).
-    public static func straightenSign(_ examples: [ExampleRecord]) -> Double? {
-        var same = 0, opposite = 0
-        for example in examples {
-            guard let measured = example.horizonAngle, let applied = example.settings.double("CropAngle"),
-                  abs(measured) >= minimumTilt, abs(applied) >= minimumTilt, abs(measured) <= maximumTilt else { continue }
-            if (measured > 0) == (applied > 0) { same += 1 } else { opposite += 1 }
-        }
-        let total = same + opposite
-        guard total >= 3 else { return nil }
-        if Double(same) / Double(total) >= 0.75 { return 1 }
-        if Double(opposite) / Double(total) >= 0.75 { return -1 }
-        return nil
-    }
-
-    /// Ângulo do Lightroom para endireitar a foto (nil se já está reta ou a medida não é confiável).
-    public static func straightenAngle(_ photo: PhotoAnalysis, sign: Double) -> Double? {
-        guard let measured = photo.horizonAngle, abs(measured) >= minimumTilt, abs(measured) <= maximumTilt else { return nil }
-        return sign * measured
-    }
-
-    /// Encolhe o recorte em volta do centro dele até caber na foto girada
-    /// (sem bordas vazias).
-    public static func fitRotated(_ rect: NormalizedRect, angle: Double, aspect: Double) -> NormalizedRect {
-        let theta = abs(angle) * .pi / 180
-        guard theta > 0 else { return rect }
-        // Em pixels (largura = aspecto, altura = 1), o maior retângulo com a
-        // proporção do recorte dentro da imagem girada.
-        let w = rect.width * aspect, h = rect.height
-        let c = cos(theta), s = sin(theta)
-        let scale = min(aspect / (w * c + h * s), 1 / (w * s + h * c), 1)
-        let width = rect.width * scale, height = rect.height * scale
-        return NormalizedRect(x: rect.midX - width / 2, y: rect.midY - height / 2, width: width, height: height)
-    }
+    /// Recortes girados mais que isso (graus) não são repetidos: o app nunca gira a foto.
+    static let maximumCopiedAngle = 0.5
 
     /// Recorte de uma foto, em coordenadas normalizadas da imagem como ela
     /// aparece (já girada pela orientação da câmera).
@@ -85,7 +54,9 @@ public enum Framing {
         let sensor = NormalizedRect(x: left, y: top, width: right - left, height: bottom - top)
         // Recorte de quase a foto inteira não é enquadramento.
         guard sensor.area < 0.97 else { return nil }
-        return CropBox(rect: toDisplay(sensor, orientation: example.orientation ?? 1), angle: settings.double("CropAngle") ?? 0)
+        // Recorte girado (foto endireitada): não dá para repetir sem girar.
+        guard abs(settings.double("CropAngle") ?? 0) <= maximumCopiedAngle else { return nil }
+        return CropBox(rect: toDisplay(sensor, orientation: example.orientation ?? 1), angle: 0)
     }
 
     /// Enquadra a foto como o exemplo foi enquadrado: mesma proporção, a
@@ -100,7 +71,7 @@ public enum Framing {
 
         guard let exampleSubject = example.subject?.bounds, let photoSubject = photo.subject?.bounds,
               exampleSubject.height > 0.02, photoSubject.height > 0.02 else {
-            return CropBox(rect: clamp(reference.rect), angle: reference.angle)
+            return CropBox(rect: clamp(reference.rect))
         }
         let r = reference.rect
         // Tamanho do recorte em relação à pessoa e onde ela fica dentro dele.
@@ -113,7 +84,7 @@ public enum Framing {
         let width = min(1, height * r.width / r.height)
         let x = photoSubject.midX - relativeX * width
         let y = photoSubject.y - relativeTop * height
-        return CropBox(rect: clamp(NormalizedRect(x: x, y: y, width: width, height: height)), angle: reference.angle)
+        return CropBox(rect: clamp(NormalizedRect(x: x, y: y, width: width, height: height)))
     }
 
     /// Grava o recorte no XMP (coordenadas do sensor, como o Lightroom usa).

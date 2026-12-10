@@ -60,6 +60,8 @@ struct SessionView: View {
     @State private var previewing = false
     @State private var showingSummary = false
     @State private var showingTuner = false
+    @State private var showingEditTuner = false
+    @State private var confirmingReopen = false
     @State private var columns = 4
     @FocusState private var gridFocused: Bool
 
@@ -136,8 +138,15 @@ struct SessionView: View {
                         filter: filter
                     )
                 }
+                .task(id: sessionID) {
+                    // Notas que você deu no Lightroom e fotos que estão só no iCloud.
+                    model.refreshSession(sessionID)
+                }
                 .onAppear {
-                    model.checkLightroomEdits(sessionID)
+                    if model.demoOpensEditTuner {
+                        model.demoOpensEditTuner = false
+                        showingEditTuner = true
+                    }
                     if model.demoOpensSelection {
                         model.demoOpensSelection = false
                         showingTuner = true
@@ -216,6 +225,12 @@ struct SessionView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
+                        if model.reopeningLightroom == sessionID || model.lightroomNeedsReopen(session) {
+                            LightroomReopenBanner(sessionID: sessionID)
+                        }
+                        if let missing = model.cloudOnly[sessionID], missing > 0 {
+                            CloudOnlyBanner(session: session, count: missing)
+                        }
                         if let edits = model.lightroomEdits[sessionID], edits > 0 {
                             LearnFromLightroomBanner(count: edits) { model.learn(fromSession: sessionID) }
                                 .disabled(model.learning != nil)
@@ -408,20 +423,43 @@ struct SessionView: View {
             }
         }
 
+        ToolbarItem {
+            Button {
+                showingEditTuner = true
+            } label: {
+                Label("Ajustar Edição", systemImage: session.intensity == nil && session.cropping == nil ? "wand.and.stars" : "wand.and.stars.inverse")
+            }
+            .disabled(showsStage || session.status != .ready)
+            .help("Trocar o perfil, a intensidade ou o recorte deste evento e ver o resultado")
+            .popover(isPresented: $showingEditTuner, arrowEdge: .bottom) {
+                EditTuner(sessionID: sessionID, initial: model.editChoice(for: session))
+            }
+        }
+
         ToolbarSpacer(.fixed)
 
         ToolbarItem {
             Button {
                 lightroomTip.invalidate(reason: .actionPerformed)
-                model.openInLightroom(session)
+                if model.lightroomNeedsReopen(session) {
+                    confirmingReopen = true
+                } else {
+                    model.openInLightroom(session)
+                }
             } label: {
                 Label("Abrir no Lightroom", systemImage: "arrow.up.forward.app")
                     .labelStyle(.titleAndIcon)
             }
             .buttonStyle(.glassProminent)
-            .disabled(session.status != .ready)
+            .disabled(session.status != .ready || model.reopeningLightroom != nil)
             .popoverTip(lightroomTip)
             .help("Abre o Lightroom e mostra a pasta do evento (o caminho fica copiado)")
+            .confirmationDialog("Reabrir o Lightroom?", isPresented: $confirmingReopen) {
+                Button("Reabrir o Lightroom") { model.reopenLightroom(sessionID) }
+                Button("Só Mostrar o Lightroom") { model.openInLightroom(session) }
+            } message: {
+                Text("O Lightroom ainda mostra os ajustes anteriores: ele só lê o que mudou aqui quando é aberto de novo. Reabrir fecha o Lightroom (como o ⌘Q) e abre de novo neste evento.")
+            }
         }
 
         ToolbarSpacer(.fixed)
@@ -448,7 +486,21 @@ struct SessionView: View {
                 Button("Aprender com as Correções no Lightroom", systemImage: "sparkles") { model.learn(fromSession: session.id) }
                     .disabled(session.status != .ready || model.learning != nil)
                 Button("Refazer com o Perfil Atual", systemImage: "arrow.clockwise") { model.reprocess(session.id) }
-                    .disabled(session.status != .ready)
+                    .disabled(session.status != .ready || model.replanning.contains(session.id))
+                if model.lightroomRunning, session.openedInLightroomAt != nil {
+                    Button("Reabrir o Lightroom", systemImage: "arrow.triangle.2.circlepath") { model.reopenLightroom(session.id) }
+                        .disabled(model.reopeningLightroom != nil)
+                }
+                if model.cloudOnly[session.id] != nil {
+                    Divider()
+                    if session.keepDownloaded == true {
+                        Button("Deixar o macOS Tirar do Mac", systemImage: "icloud") { model.allowRemoval(session.id) }
+                            .help("As fotos podem ficar só no iCloud quando faltar espaço (use quando terminar de editar)")
+                    } else {
+                        Button("Manter Fotos neste Mac", systemImage: "icloud.and.arrow.down") { model.keepDownloaded(session.id) }
+                            .help("Baixa as fotos que estão só no iCloud e não deixa o macOS tirá-las do Mac")
+                    }
+                }
                 Divider()
                 Button("Remover da Lista", systemImage: "minus.circle", role: .destructive) { model.forgetSession(session.id) }
                     .disabled(progress?.isRunning == true)

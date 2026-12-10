@@ -208,8 +208,6 @@ public struct EditPlanner {
     public let context: PlanningContext
     /// Quão típico é cada exemplo (edições fora do padrão pesam menos).
     let typicality: [String: Double]
-    /// Sentido do ângulo de endireitar, aprendido com as suas fotos endireitadas.
-    let straightenSign: Double?
 
     public init(presets: [LightroomPreset], examples: [ExampleRecord], settings: EditingSettings, model: TrainedModel? = nil, preferredMethod: PredictionMethod? = nil, corrector: ResidualCorrector? = nil, context: PlanningContext = .neutral, typicality: [String: Double]? = nil) {
         self.context = context
@@ -218,7 +216,6 @@ public struct EditPlanner {
         // Exemplos lidos antes de os presets serem importados (ou com um
         // preset que saiu do perfil) ganham o preset que combina com eles.
         self.examples = PresetMatcher.rematch(examples, presets: presets)
-        straightenSign = Framing.straightenSign(examples)
         self.settings = settings
         self.model = model
         self.preferredMethod = preferredMethod
@@ -273,9 +270,34 @@ public struct EditPlanner {
         }
         if template == nil {
             applyScene(&plan, photo: photo, neighbors: nearby, forcedMonochrome: forcedMonochrome)
+            applyIntensity(&plan, neighbors: nearby)
         }
         applyFraming(&plan, photo: photo, template: template, neighbors: nearby)
         return plan
+    }
+
+    // MARK: - Intensidade
+
+    /// Mais natural: leva o visual em direção ao neutro. As edições que já
+    /// vieram de eventos naturais não são suavizadas de novo (o que importa é
+    /// a intensidade final, não a do perfil vezes a do evento).
+    func applyIntensity(_ plan: inout EditPlan, neighbors nearby: [Neighbor]) {
+        let target = context.intensity.factor
+        guard target < 1, !plan.settings.isEmpty else { return }
+        let look = nearby.filter { $0.weight > 0 }
+        let total = look.reduce(0.0) { $0 + $1.weight }
+        var learned = 1.0
+        if plan.source == .examples, total > 0 {
+            learned = look.reduce(0.0) { $0 + StyleIntensity.factor(of: $1.example) * $1.weight } / total
+        }
+        let effective = min(1, target / max(learned, 0.01))
+        guard effective < 0.99 else { return }
+        StyleIntensity.scale(&plan.settings, by: effective)
+        if var alternatives = plan.alternatives {
+            for index in alternatives.indices { StyleIntensity.scale(&alternatives[index].settings, by: effective) }
+            plan.alternatives = alternatives
+        }
+        plan.add(.softened)
     }
 
     // MARK: - Edições deste evento
@@ -307,7 +329,8 @@ public struct EditPlanner {
         // Exposição: a mesma luz no rosto que você deixou na foto editada.
         let baseEV = template.settings.double("Exposure2012") ?? 0
         var shift = 0.0
-        let sameMetering = (photo.meteringVersion ?? 0) == (template.meteringVersion ?? 0)
+        // As duas com a luz medida do mesmo jeito (no RAW, ou as duas na prévia JPEG).
+        let sameMetering = ((photo.meteringVersion ?? 0) >= 2) == ((template.meteringVersion ?? 0) >= 2)
         if sameMetering, let a = template.subject?.keyLinear, let b = photo.subject?.keyLinear, a > 0, b > 0 {
             shift = Stats.clamp(log2(a / b), -1.5, 1.5)
         } else {
@@ -343,25 +366,18 @@ public struct EditPlanner {
     func applyFraming(_ plan: inout EditPlan, photo: PhotoAnalysis, template: ExampleRecord?, neighbors nearby: [Neighbor]) {
         guard !plan.settings.isEmpty else { return }
         Framing.disableUpright(in: &plan.settings)
-        guard settings.cropping != .off else { return }
-        var box: Framing.CropBox?
-        if settings.cropping == .levelAndFrame {
-            // O recorte da sua edição da mesma cena; senão, da foto parecida de maior peso que você recortou.
-            let source = (template.flatMap { Framing.crop(of: $0) != nil ? $0 : nil })
-                ?? nearby.filter { $0.weight > 0 && Framing.crop(of: $0.example) != nil }.max(by: { $0.weight < $1.weight })?.example
-            if let source, let framed = Framing.frame(photo, like: source) {
-                box = Framing.CropBox(rect: framed.rect, angle: 0)
-                plan.add(.framed)
-            }
+        // O app nunca gira a foto (o "endireitar" da 0.7 saiu).
+        if plan.settings.double("CropAngle").map({ abs($0) > 0.001 }) ?? false {
+            plan.settings.values["CropAngle"] = "0"
         }
-        // Endireitar: só girar, pelo ângulo das linhas da cena.
-        if let sign = straightenSign, let angle = Framing.straightenAngle(photo, sign: sign) {
-            let aspect = Framing.aspect(photo.pixelWidth, photo.pixelHeight, orientation: photo.orientation) ?? 1.5
-            let rect = box?.rect ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
-            box = Framing.CropBox(rect: Framing.fitRotated(rect, angle: angle, aspect: aspect), angle: angle)
-            plan.add(.leveled)
+        guard settings.cropping == .frame else { return }
+        // O recorte da sua edição da mesma cena; senão, da foto parecida de maior peso que você recortou.
+        let source = (template.flatMap { Framing.crop(of: $0) != nil ? $0 : nil })
+            ?? nearby.filter { $0.weight > 0 && Framing.crop(of: $0.example) != nil }.max(by: { $0.weight < $1.weight })?.example
+        if let source, let framed = Framing.frame(photo, like: source) {
+            Framing.apply(Framing.CropBox(rect: framed.rect), orientation: photo.orientation, to: &plan.settings)
+            plan.add(.framed)
         }
-        if let box { Framing.apply(box, orientation: photo.orientation, to: &plan.settings) }
     }
 
     /// Planeja o evento inteiro e confere a consistência: fotos da mesma cena
@@ -679,12 +695,15 @@ public struct EditPlanner {
             var common = ExampleWeighting.recency(example, context: context) * (typicality[example.id] ?? 1)
             if let event = context.eventID, example.sessionID == event { common *= ExampleWeighting.sameEventBoost }
             var look = common
-            var light = common
+            let light = common
+            var lightWeight = light
             if let photoStyle, context.styleID(of: example) != photoStyle {
                 look *= ExampleWeighting.otherStyleForLook
-                light *= ExampleWeighting.otherStyleForLight
+                lightWeight *= ExampleWeighting.otherStyleForLight
             }
-            weighted.append(Neighbor(example: example, weight: similarity * look, lightWeight: similarity * light))
+            // Natural × carregado: as edições da mesma intensidade mandam no visual.
+            if (example.intensity ?? .full) != context.intensity { look *= ExampleWeighting.otherIntensity }
+            weighted.append(Neighbor(example: example, weight: similarity * look, lightWeight: similarity * lightWeight))
         }
         // k vizinhos para o estilo; quem só entra pela luz vem junto, com peso de estilo baixo.
         let byLook = weighted.sorted { $0.weight > $1.weight }.prefix(count)

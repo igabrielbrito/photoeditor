@@ -99,46 +99,48 @@ struct SettingsView: View {
             } footer: {
                 Text("A versão nova é instalada no lugar da atual e o app abre de novo. Perfis, eventos e exemplos continuam como estão.")
             }
-            Section {
-                if model.updater.token != nil {
-                    LabeledContent("Token do GitHub") {
-                        HStack(spacing: 10) {
-                            Label("Salvo neste Mac", systemImage: "checkmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                            Button("Testar") {
-                                testingToken = true
-                                Task {
-                                    tokenTest = await model.updater.testToken()
-                                    testingToken = false
+            if showsTokenSection {
+                Section {
+                    if model.updater.token != nil {
+                        LabeledContent("Token do GitHub") {
+                            HStack(spacing: 10) {
+                                Label("Salvo neste Mac", systemImage: "checkmark.circle.fill")
+                                    .foregroundStyle(.secondary)
+                                Button("Testar") {
+                                    testingToken = true
+                                    Task {
+                                        tokenTest = await model.updater.testToken()
+                                        testingToken = false
+                                    }
+                                }
+                                .disabled(testingToken)
+                                Button("Remover") {
+                                    model.updater.removeToken()
+                                    tokenTest = nil
                                 }
                             }
-                            .disabled(testingToken)
-                            Button("Remover") {
-                                model.updater.removeToken()
-                                tokenTest = nil
-                            }
+                        }
+                        if testingToken {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else if let tokenTest {
+                            Label(tokenTest.message, systemImage: tokenTest.ok ? "checkmark.circle" : "exclamationmark.triangle")
+                                .foregroundStyle(tokenTest.ok ? Color.secondary : Color.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        SecureField("Token do GitHub", text: $tokenDraft, prompt: Text("github_pat_…"))
+                            .onSubmit(saveToken)
+                        HStack {
+                            Button("Criar Token no GitHub…") { NSWorkspace.shared.open(Updater.newTokenPage) }
+                            Spacer()
+                            Button("Salvar", action: saveToken)
+                                .disabled(tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
-                    if testingToken {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else if let tokenTest {
-                        Label(tokenTest.message, systemImage: tokenTest.ok ? "checkmark.circle" : "exclamationmark.triangle")
-                            .foregroundStyle(tokenTest.ok ? Color.secondary : Color.orange)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                } else {
-                    SecureField("Token do GitHub", text: $tokenDraft, prompt: Text("github_pat_…"))
-                        .onSubmit(saveToken)
-                    HStack {
-                        Button("Criar Token no GitHub…") { NSWorkspace.shared.open(Updater.newTokenPage) }
-                        Spacer()
-                        Button("Salvar", action: saveToken)
-                            .disabled(tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
+                } footer: {
+                    Text("O repositório do app é público e as atualizações não precisam de token. Use um só se o GitHub recusar o download: crie um token \"fine-grained\" com acesso de leitura (\"Contents\" › \"Read-only\") ao repositório photoeditor. Ele fica guardado só neste Mac e serve apenas para baixar o app.")
                 }
-            } footer: {
-                Text("O repositório do app é privado, então o GitHub só entrega a versão nova com um token. Ao criar o token \"fine-grained\": em \"Repository access\" escolha \"Only select repositories\" › photoeditor (o padrão, \"Public repositories\", não enxerga o app) e em \"Repository permissions\" deixe \"Contents\" como \"Read-only\". Ele fica guardado só neste Mac e serve apenas para baixar o app.")
             }
             Section("Lightroom") {
                 LabeledContent("Aplicativo") {
@@ -195,6 +197,12 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
+    /// O token só aparece se já existe um, ou se o GitHub recusou a atualização.
+    private var showsTokenSection: Bool {
+        let failure = model.updater.failure
+        return model.updater.token != nil || failure == .needsToken || failure == .badToken || failure == .tokenNoAccess
+    }
+
     private var policyDescription: String {
         let policy = model.glowPolicy
         guard policy.enabled else { return "Desligada" }
@@ -214,8 +222,16 @@ struct SettingsView: View {
                         }
                     }
                 }
+                if ICloud.contains(preferences.destinationRoot) {
+                    LabeledContent {
+                        Button("Usar Imagens › PhotoEditor") { preferences.destinationRootPath = Preferences.defaultDestination }
+                    } label: {
+                        Label("Esta pasta está no iCloud Drive", systemImage: "icloud")
+                        Text("Com pouco espaço, o macOS deixa as fotos só na nuvem e o Lightroom fica esperando o download. Na importação, \"Manter as fotos neste Mac\" evita isso.")
+                    }
+                }
             } footer: {
-                Text("Se esta pasta estiver no iCloud (Mesa ou Documentos), deixe-a como \"Manter Baixado\" para o Lightroom sempre encontrar os arquivos. Num lugar com internet ruim, prefira uma pasta fora do iCloud.")
+                Text("O padrão é Imagens › PhotoEditor, fora do iCloud: o Lightroom sempre encontra as fotos, mesmo sem internet.")
             }
             Section {
                 LabeledContent("Pastas de exportação") {
