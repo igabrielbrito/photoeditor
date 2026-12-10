@@ -242,7 +242,9 @@ struct ImportPipeline: Sendable {
         let thumbnails = AppInfo.thumbnailsDirectory(for: session.id)
         var analyzer = PhotoAnalyzer(thumbnailsFolder: thumbnails)
         // Foco desligado (ou na foto inteira): pula a medida nos olhos, bem mais rápido.
-        analyzer.measureFocus = configuration.cull && Self.measuresFocus(culling)
+        // Ao analisar de novo um evento, vale o foco do evento (mesmo que a
+        // última importação tenha sido sem pré-seleção).
+        analyzer.measureFocus = (configuration.cull || configuration.resumeOnly) && Self.measuresFocus(culling)
         let progress = self.progress
         let event = self.event
         let presetNames = Dictionary(presets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
