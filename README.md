@@ -32,12 +32,12 @@ Tudo roda **no próprio Mac, sem internet** (funciona no meio de um retiro).
    em fotos parecidas. Quando vale testar outra versão, a foto ganha a
    palavra-chave "PhotoEditor: testar …" e dá para trocar no app.
 7. **XMP ao lado de cada RAW** com preset, ajustes, estrelas e palavras-chave
-   (rejeitada = 1 estrela, mantida = 2, destaque = 3: no Lightroom, filtre por
-   2 estrelas ou mais). No Lightroom, abra a pasta na aba **Local**. O app
+   (rejeitada com a marca de rejeitada do Lightroom, mantida = 2 estrelas,
+   destaque = 3: no Lightroom, filtre por 2 estrelas ou mais). No Lightroom, abra a pasta na aba **Local**. O app
    nunca gira as fotos nem mexe na perspectiva.
 
 **Lightroom e o app juntos:** a nota que você muda no Lightroom volta para o
-app (1 estrela = rejeitada). O app só para de mexer numa foto quando você muda
+app (marcar como rejeitada no Lightroom = rejeitada aqui). O app só para de mexer numa foto quando você muda
 os ajustes dela no Lightroom. O Lightroom só lê o que mudou no app quando é
 aberto de novo: o app avisa e tem **Reabrir o Lightroom**.
 

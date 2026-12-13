@@ -312,8 +312,8 @@ extension OutputSettings.RejectMarking {
 
     var explanation: String {
         switch self {
-        case .oneStar: return "Rejeitadas ficam com 1 estrela e as mantidas com pelo menos 2. No Lightroom, filtre por 2 estrelas ou mais para ver só as boas."
-        case .rejectRating: return "Usa a marcação de rejeitada do Lightroom (a bandeira com X)."
+        case .oneStar: return "Rejeitadas ficam com 1 estrela e as mantidas com pelo menos 2. No Lightroom, as rejeitadas aparecem no meio das outras até você filtrar por 2 estrelas ou mais."
+        case .rejectRating: return "Usa a marca de rejeitada do Lightroom (a bandeira com X). As mantidas ficam com 2 estrelas: filtre por 2 estrelas ou mais para ver só as boas."
         case .redLabel: return "Rejeitadas ficam com o rótulo vermelho."
         case .keywordOnly: return "Não muda a nota nem o rótulo: só põe a palavra-chave \"rejeitada\"."
         }

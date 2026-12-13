@@ -5,10 +5,13 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Correção urgente (0.8.1)
+- Rejeitadas voltam a ter a marca de rejeitada do Lightroom (as mantidas continuam com 2 estrelas e os destaques com 3). Com 1 estrela, as fotos repetidas de cada sequência apareciam no meio das boas no Lightroom. Os eventos já importados são corrigidos sozinhos ao abrir o app (fotos editadas no Lightroom não mudam); depois é só reabrir o Lightroom.
+
 ### Revisão geral (0.8)
 - **O Lightroom vê as mudanças:** o app não regrava XMP que não mudaram e avisa quando o Lightroom aberto ainda mostra os ajustes anteriores (ele só lê o que mudou quando é aberto de novo). "Reabrir o Lightroom" fecha o Lightroom (como o ⌘Q) e abre de novo no evento; ao clicar em "Abrir no Lightroom" nessa situação, o app pergunta.
 - **A nota do Lightroom volta para o app:** 1 estrela lá vira rejeitada aqui; 2 ou mais, mantida (e ensina a seleção). Mudar a nota no Lightroom não trava mais a foto: o app compara os ajustes, não o arquivo, e só para de mexer quando você muda os ajustes lá. As palavras-chave que você põe no Lightroom continuam.
-- **Estrelas como padrão:** rejeitada = 1 estrela, mantida = 2, destaque = 3. No Lightroom, filtre por 2 estrelas ou mais. Perfis com as marcações de fábrica antigas passam para as estrelas; quem escolheu outra marcação continua com ela.
+- **Estrelas como padrão:** mantida = 2 estrelas, destaque = 3 (na 0.8.0, rejeitada = 1 estrela; desfeito na 0.8.1). No Lightroom, filtre por 2 estrelas ou mais. Perfis com as marcações de fábrica antigas passam para as estrelas; quem escolheu outra marcação continua com ela.
 - **Sem endireitar:** o app nunca gira as fotos nem mexe na perspectiva. Recorte: "Não mexer" (padrão) ou "Enquadrar como nas suas fotos"; recortes girados não são copiados. Fotos endireitadas pela 0.7 voltam ao normal quando o evento é refeito.
 - **Na importação, "Neste evento":** intensidade da edição (Natural, Equilibrada, Do perfil), nível de foco e olhos fechados, só para aquele evento. O perfil não muda.
 - **Ajustar Edição** na revisão do evento: troca o perfil, o estilo, a intensidade ou o recorte depois da análise, com o resultado em segundos (a análise é a mesma). Para um visual só do evento, crie um perfil e escolha aqui.

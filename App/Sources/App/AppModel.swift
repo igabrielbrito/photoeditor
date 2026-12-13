@@ -162,12 +162,28 @@ final class AppModel {
         updater.installFromArgumentIfRequested()
         // Perfis com exemplos lidos antes dos presets passam a reconhecê-los.
         for profile in profiles { rematchExamples(of: profile.id) }
+        restoreRejectFlags()
         // Uma cópia só, em Aplicativos (depois que a janela abrir).
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             AppLocation.checkAtLaunch()
         }
         startUpdateChecks()
+    }
+
+    /// A 0.8.0 marcava as rejeitadas com 1 estrela, e as fotos repetidas
+    /// apareciam no meio das boas no Lightroom. Os XMP dessas fotos voltam a
+    /// ter a marca de rejeitada (fotos editadas no Lightroom não mudam).
+    private func restoreRejectFlags() {
+        for index in sessions.indices where sessions[index].status == .ready {
+            guard let profile = profile(sessions[index].profileID), profile.output.rejectMarking == .rejectRating else { continue }
+            let ids = Set(sessions[index].photos.filter { $0.verdict == .reject && $0.written?.rating == 1 }.map(\.id))
+            guard !ids.isEmpty else { continue }
+            var session = sessions[index]
+            writeSidecars(&session, profile: profile, only: ids)
+            sessions[index] = session
+            try? sessionStore.save(session)
+        }
     }
 
     /// Procura atualizações de tempos em tempos, se estiver ligado nos Ajustes

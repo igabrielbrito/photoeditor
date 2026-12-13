@@ -501,10 +501,10 @@ public struct NeighborWeights: Equatable, Codable, Sendable {
 
 public struct OutputSettings: Equatable, Codable, Sendable {
     public enum RejectMarking: String, Codable, CaseIterable, Sendable {
-        /// 1 estrela (as mantidas ficam com 2): fácil de filtrar no Lightroom.
-        case oneStar
         /// Nota −1 (convenção Adobe para "rejeitada").
         case rejectRating
+        /// 1 estrela (as mantidas ficam com 2).
+        case oneStar
         /// Rótulo vermelho.
         case redLabel
         /// Só palavra-chave.
@@ -522,7 +522,7 @@ public struct OutputSettings: Equatable, Codable, Sendable {
     public var highlightFraction: Double
 
     public init(
-        rejectMarking: RejectMarking = .oneStar,
+        rejectMarking: RejectMarking = .rejectRating,
         writeKeywords: Bool = true,
         keptRating: Int = 2,
         highlightRating: Int = 3,
@@ -535,8 +535,10 @@ public struct OutputSettings: Equatable, Codable, Sendable {
         self.highlightFraction = highlightFraction
     }
 
-    /// Versão das notas: 2 = estrelas por padrão (1 rejeitada, 2 mantida, 3 destaque).
-    static let ratingsVersion = 2
+    /// Versão das notas: 2 = estrelas por padrão (1 rejeitada, 2 mantida,
+    /// 3 destaque); 3 = rejeitada volta a ser a marca de rejeitada do
+    /// Lightroom (com 1 estrela, as repetidas apareciam no meio das boas).
+    static let ratingsVersion = 3
 
     enum CodingKeys: String, CodingKey { case rejectMarking, writeKeywords, keptRating, highlightRating, highlightFraction, ratingsVersion }
 
@@ -551,11 +553,12 @@ public struct OutputSettings: Equatable, Codable, Sendable {
         // Perfis de antes das estrelas, ainda com as notas antigas de fábrica
         // (rejeitada −1, sem estrelas): passam a usar as estrelas.
         let version = (try? c.decodeIfPresent(Int.self, forKey: .ratingsVersion)) ?? 1
-        if version < Self.ratingsVersion, rejectMarking == .rejectRating, keptRating == 0, highlightRating == 0 {
-            rejectMarking = d.rejectMarking
+        if version < 2, rejectMarking == .rejectRating, keptRating == 0, highlightRating == 0 {
             keptRating = d.keptRating
             highlightRating = d.highlightRating
         }
+        // A 0.8.0 pôs "1 estrela" nas rejeitadas por padrão: volta para a marca de rejeitada.
+        if version == 2, rejectMarking == .oneStar { rejectMarking = .rejectRating }
     }
 
     public func encode(to encoder: Encoder) throws {

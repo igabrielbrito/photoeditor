@@ -226,8 +226,8 @@ final class LightroomSyncTests: XCTestCase {
     }
 
     func testStarsTellKeepOrReject() {
-        let stars = OutputSettings()
-        XCTAssertEqual(stars.rejectMarking, .oneStar)
+        var stars = OutputSettings()
+        stars.rejectMarking = .oneStar
         func file(_ rating: Int?, _ label: String? = nil) -> Sidecar { Sidecar(rating: rating, label: label) }
         XCTAssertEqual(SidecarComposer.verdictChange(from: (2, nil), to: file(1), output: stars), .reject)
         XCTAssertEqual(SidecarComposer.verdictChange(from: (1, nil), to: file(3), output: stars), .keep)
@@ -248,14 +248,21 @@ final class LightroomSyncTests: XCTestCase {
 
     func testDefaultStarsAndMigration() throws {
         let decision = CullDecision(verdict: .reject, rejectReasons: [.blurry])
-        XCTAssertEqual(SidecarComposer.compose(decision: decision, plan: nil, output: OutputSettings(), creatorTool: "t").rating, 1)
+        XCTAssertEqual(SidecarComposer.compose(decision: decision, plan: nil, output: OutputSettings(), creatorTool: "t").rating, -1)
         XCTAssertEqual(SidecarComposer.compose(decision: CullDecision(verdict: .keep), plan: nil, output: OutputSettings(), creatorTool: "t").rating, 2)
         XCTAssertEqual(SidecarComposer.compose(decision: CullDecision(verdict: .keep, isHighlight: true), plan: nil, output: OutputSettings(), creatorTool: "t").rating, 3)
 
         // Perfil antigo com as notas de fábrica antigas: passa para as estrelas.
         let old = try JSONDecoder().decode(OutputSettings.self, from: Data(#"{"rejectMarking":"rejectRating","writeKeywords":true,"keptRating":0,"highlightRating":0,"highlightFraction":0.1}"#.utf8))
-        XCTAssertEqual(old.rejectMarking, .oneStar)
+        XCTAssertEqual(old.rejectMarking, .rejectRating)
         XCTAssertEqual(old.keptRating, 2)
+        XCTAssertEqual(old.highlightRating, 3)
+        // Perfil salvo pela 0.8.0 (1 estrela nas rejeitadas): volta para a marca de rejeitada.
+        let v080 = try JSONDecoder().decode(OutputSettings.self, from: Data(#"{"rejectMarking":"oneStar","keptRating":2,"highlightRating":3,"ratingsVersion":2}"#.utf8))
+        XCTAssertEqual(v080.rejectMarking, .rejectRating)
+        XCTAssertEqual(v080.keptRating, 2)
+        // Mantidas com 2 estrelas: filtrar por 2 ou mais esconde as rejeitadas.
+        XCTAssertEqual(SidecarComposer.compose(decision: CullDecision(verdict: .keep), plan: nil, output: v080, creatorTool: "t").rating, 2)
         // Escolha sua (antiga) continua.
         let custom = try JSONDecoder().decode(OutputSettings.self, from: Data(#"{"rejectMarking":"redLabel","keptRating":0,"highlightRating":0}"#.utf8))
         XCTAssertEqual(custom.rejectMarking, .redLabel)
