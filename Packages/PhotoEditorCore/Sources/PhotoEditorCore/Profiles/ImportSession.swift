@@ -124,6 +124,8 @@ public struct ImportSession: Identifiable, Equatable, Codable, Sendable {
     public var sidecarsUpdatedAt: Date?
     /// Manter as fotos baixadas neste Mac (pasta no iCloud Drive).
     public var keepDownloaded: Bool?
+    /// Analisado no modo rápido (sem pose, contorno das pessoas e nota estética).
+    public var quickAnalysis: Bool?
 
     public init(id: UUID = UUID(), eventName: String, folderPath: String, profileID: UUID, createdAt: Date = Date(), eventDate: Date, status: Status = .copying, photos: [SessionPhoto] = [], exportFolderPath: String? = nil, timings: ImportTimings? = nil) {
         self.id = id

@@ -78,6 +78,7 @@ final class Preferences: ObservableObject {
         lastCull = defaults.object(forKey: "lastCull") as? Bool ?? true
         lastEdit = defaults.object(forKey: "lastEdit") as? Bool ?? true
         lastIntensity = defaults.string(forKey: "lastIntensity").flatMap(StyleIntensity.init(rawValue:)) ?? .full
+        lastQuickAnalysis = defaults.bool(forKey: "lastQuickAnalysis")
         keepDownloaded = defaults.object(forKey: "keepDownloaded") as? Bool ?? true
     }
 
@@ -92,6 +93,11 @@ final class Preferences: ObservableObject {
     /// Intensidade da edição na última importação.
     @Published var lastIntensity: StyleIntensity {
         didSet { defaults.set(lastIntensity.rawValue, forKey: "lastIntensity") }
+    }
+
+    /// Última escolha entre análise completa e rápida.
+    @Published var lastQuickAnalysis: Bool {
+        didSet { defaults.set(lastQuickAnalysis, forKey: "lastQuickAnalysis") }
     }
 
     /// Manter as fotos baixadas quando a pasta está no iCloud.

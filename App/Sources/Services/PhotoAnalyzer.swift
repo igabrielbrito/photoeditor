@@ -30,6 +30,9 @@ struct PhotoAnalyzer: Sendable {
     /// desligado (ou "na foto inteira") a análise pula essa etapa e fica
     /// bem mais rápida; a nitidez geral continua sendo medida.
     var measureFocus = true
+    /// Análise rápida: pula a pose do corpo, o contorno das pessoas e a nota
+    /// estética (o resto da análise é igual).
+    var quick = false
 
     static let analysisSize = 1536
     static let graySize = 1024
@@ -46,9 +49,12 @@ struct PhotoAnalyzer: Sendable {
             throw AnalyzerError.unreadable(url.lastPathComponent)
         }
         let metadata = Metadata(source: source)
-        guard let preview = Self.preview(from: source, maxSize: Self.analysisSize) else {
+        let longest = max(metadata.width ?? 0, metadata.height ?? 0)
+        guard let preview = Self.preview(from: source, maxSize: Self.decodeSize(Self.analysisSize, longest: longest)) else {
             throw AnalyzerError.unreadable(url.lastPathComponent)
         }
+        // A nota estética roda no Neural Engine enquanto o resto é medido.
+        async let aestheticScores = Aesthetics.scoresIfWanted(for: preview, skip: quick)
 
         if let thumbnailsFolder {
             let target = thumbnailsFolder.appendingPathComponent(id + ".jpg")
@@ -63,19 +69,20 @@ struct PhotoAnalyzer: Sendable {
         // estilo de imagem e a correção automática de luz da Canon, que mudam
         // de foto para foto). A prévia continua para nitidez, rostos e cena.
         let isRAW = ImportSettings.rawExtensions.contains(url.pathExtension.lowercased())
-        // O RAW é aberto uma vez só (luz e balanço de branco da câmera).
-        let rawFilter = isRAW ? CIRAWFilter(imageURL: url) : nil
-        let rawGray = rawFilter.flatMap { Self.rawGray($0, maxSize: Self.graySize, matching: gray) }
-        let lumaGray = rawGray ?? gray
-        let exposure = lumaGray?.exposureStats() ?? ExposureStats(meanLuma: 0.5, highlightClip: 0, shadowClip: 0)
+        // O RAW é revelado (pequeno) ao mesmo tempo que o Vision olha a prévia.
+        async let rawTask: RawMetering? = isRAW ? Self.rawMetering(url, matching: gray) : nil
 
         var faces: [FaceInfo] = []
         var featurePrint: [Float]?
         let handler = VNImageRequestHandler(cgImage: preview, orientation: .up, options: [:])
         let landmarksRequest = VNDetectFaceLandmarksRequest()
         let printRequest = VNGenerateImageFeaturePrintRequest()
+        // Todos os pedidos do Vision numa passada só (a imagem é preparada uma vez).
+        let sceneRequests = SceneRequests(quick: quick)
+        let firstPass: [VNRequest] = [landmarksRequest, printRequest]
+        let together = (try? handler.perform(firstPass + sceneRequests.all)) != nil
         do {
-            try handler.perform([landmarksRequest, printRequest])
+            if !together { try handler.perform([landmarksRequest, printRequest]) }
             let observations = landmarksRequest.results ?? []
             var qualities: [Double?] = Array(repeating: nil, count: observations.count)
             if !observations.isEmpty {
@@ -92,7 +99,7 @@ struct PhotoAnalyzer: Sendable {
             }
             // Foco nos olhos e no rosto, numa imagem de detalhe.
             if measureFocus, faces.contains(where: { $0.bounds.width >= Self.minimumFocusFaceWidth }),
-               let detail = Self.preview(from: source, maxSize: Self.detailSize) {
+               let detail = Self.preview(from: source, maxSize: Self.decodeSize(Self.detailSize, longest: longest)) {
                 for index in faces.indices where faces[index].bounds.width >= Self.minimumFocusFaceWidth {
                     Self.measureFocus(&faces[index], in: detail)
                 }
@@ -105,7 +112,11 @@ struct PhotoAnalyzer: Sendable {
         }
 
         // O que aparece na cena, pessoas, pose, atenção e silhueta.
-        let scene = Self.sceneObservations(handler)
+        let scene = Self.sceneObservations(sceneRequests, handler: handler, alreadyPerformed: together)
+        let raw = await rawTask
+        let rawGray = raw?.gray
+        let lumaGray = rawGray ?? gray
+        let exposure = lumaGray?.exposureStats() ?? ExposureStats(meanLuma: 0.5, highlightClip: 0, shadowClip: 0)
 
         var subject: SubjectStats?
         if let gray {
@@ -118,19 +129,19 @@ struct PhotoAnalyzer: Sendable {
             ))
             // Luz do assunto e do fundo no RAW; nitidez continua da prévia.
             if let rawGray, var measured = subject {
-                let raw = SubjectAnalyzer.analyze(.init(
+                let fromRAW = SubjectAnalyzer.analyze(.init(
                     gray: rawGray,
                     faces: faces,
                     personMask: scene.personMask,
                     saliency: scene.saliency,
                     salientRects: scene.salientRects
                 ))
-                measured.meanLuma = raw.meanLuma
-                measured.p95Luma = raw.p95Luma
-                measured.highlightClip = raw.highlightClip
-                measured.faceLuma = raw.faceLuma
-                measured.backgroundLuma = raw.backgroundLuma
-                measured.backgroundShadowClip = raw.backgroundShadowClip
+                measured.meanLuma = fromRAW.meanLuma
+                measured.p95Luma = fromRAW.p95Luma
+                measured.highlightClip = fromRAW.highlightClip
+                measured.faceLuma = fromRAW.faceLuma
+                measured.backgroundLuma = fromRAW.backgroundLuma
+                measured.backgroundShadowClip = fromRAW.backgroundShadowClip
                 subject = measured
             }
         }
@@ -141,22 +152,11 @@ struct PhotoAnalyzer: Sendable {
         }
         let tone = gray.map { ToneAnalyzer.analyze(gray: $0, color: rgb) }
 
-        var aesthetic: Double?
-        var utility: Bool?
-        if let scores = try? await Aesthetics.scores(for: preview) {
-            aesthetic = scores.overall
-            utility = scores.isUtility
-        }
-
-        var temperature: Double?
-        var tint: Double?
-        if let raw = rawFilter {
-            let t = Double(raw.neutralTemperature)
-            if t > 1000, t < 50000 {
-                temperature = t
-                tint = Double(raw.neutralTint)
-            }
-        }
+        let scores = await aestheticScores
+        let aesthetic = scores?.overall
+        let utility = scores?.isUtility
+        let temperature = raw?.temperature
+        let tint = raw?.tint
 
         var analysis = PhotoAnalysis(
             id: id,
@@ -190,6 +190,38 @@ struct PhotoAnalyzer: Sendable {
         // 2 = luz medida no RAW (versões antigas mediam na prévia JPEG).
         analysis.meteringVersion = rawGray != nil ? 2 : nil
         return analysis
+    }
+
+    /// Tamanho pedido ao ImageIO: a fração exata (1/2, 1/4, 1/8) da prévia
+    /// mais próxima do tamanho desejado sem ficar muito menor. O JPEG é
+    /// decodificado direto nessa escala, bem mais rápido que decodificar
+    /// inteiro e reduzir depois.
+    static func decodeSize(_ wanted: Int, longest: Int) -> Int {
+        guard longest > wanted else { return wanted }
+        for divisor in [8, 4, 2] {
+            let size = longest / divisor
+            if Double(size) >= Double(wanted) * 0.88 { return size }
+        }
+        return wanted
+    }
+
+    struct RawMetering: Sendable {
+        var gray: GrayImage?
+        var temperature: Double?
+        var tint: Double?
+    }
+
+    /// Luz (cinza pequeno) e balanço de branco da câmera, lidos do RAW.
+    static func rawMetering(_ url: URL, matching preview: GrayImage?) -> RawMetering? {
+        guard let filter = CIRAWFilter(imageURL: url) else { return nil }
+        var result = RawMetering()
+        let t = Double(filter.neutralTemperature)
+        if t > 1000, t < 50000 {
+            result.temperature = t
+            result.tint = Double(filter.neutralTint)
+        }
+        result.gray = rawGray(filter, maxSize: graySize, matching: preview)
+        return result
     }
 
     /// O RAW revelado em tamanho pequeno, em cinza, para medir a luz.
@@ -312,27 +344,57 @@ struct PhotoAnalyzer: Sendable {
         var salientRects: [PhotoEditorCore.NormalizedRect] = []
     }
 
-    /// Cada pedido roda separado: se um falhar, os outros continuam valendo.
-    static func sceneObservations(_ handler: VNImageRequestHandler) -> SceneObservations {
-        var result = SceneObservations()
-
+    /// Pedidos do Vision para a cena (a pose e o contorno das pessoas ficam
+    /// de fora na análise rápida).
+    struct SceneRequests {
         let classify = VNClassifyImageRequest()
-        if (try? handler.perform([classify])) != nil {
-            result.labels = (classify.results ?? [])
+        let humans: VNDetectHumanRectanglesRequest = {
+            let request = VNDetectHumanRectanglesRequest()
+            request.upperBodyOnly = false
+            return request
+        }()
+        let pose: VNDetectHumanBodyPoseRequest?
+        let saliency = VNGenerateAttentionBasedSaliencyImageRequest()
+        let segmentation: VNGeneratePersonSegmentationRequest?
+
+        init(quick: Bool) {
+            pose = quick ? nil : VNDetectHumanBodyPoseRequest()
+            if quick {
+                segmentation = nil
+            } else {
+                let request = VNGeneratePersonSegmentationRequest()
+                request.qualityLevel = .balanced
+                request.outputPixelFormat = kCVPixelFormatType_OneComponent8
+                segmentation = request
+            }
+        }
+
+        var all: [VNRequest] {
+            [classify, humans, pose, saliency, segmentation].compactMap { $0 }
+        }
+    }
+
+    /// Lê os resultados. Se a passada única falhou, cada pedido roda separado:
+    /// se um falhar, os outros continuam valendo.
+    static func sceneObservations(_ requests: SceneRequests, handler: VNImageRequestHandler, alreadyPerformed: Bool) -> SceneObservations {
+        var result = SceneObservations()
+        func run(_ request: VNRequest) -> Bool {
+            alreadyPerformed || (try? handler.perform([request])) != nil
+        }
+
+        if run(requests.classify) {
+            result.labels = (requests.classify.results ?? [])
                 .filter { $0.confidence >= 0.1 }
                 .sorted { $0.confidence > $1.confidence }
                 .prefix(15)
                 .map { SceneLabel(identifier: $0.identifier, confidence: Double($0.confidence)) }
         }
 
-        let humans = VNDetectHumanRectanglesRequest()
-        humans.upperBodyOnly = false
-        if (try? handler.perform([humans])) != nil {
-            result.people = humans.results?.count ?? 0
+        if run(requests.humans) {
+            result.people = requests.humans.results?.count ?? 0
         }
 
-        let pose = VNDetectHumanBodyPoseRequest()
-        if (try? handler.perform([pose])) != nil {
+        if let pose = requests.pose, run(pose) {
             var raised = 0
             for observation in pose.results ?? [] {
                 guard let joints = try? observation.recognizedPoints(.all) else { continue }
@@ -352,18 +414,14 @@ struct PhotoAnalyzer: Sendable {
             result.handsRaised = raised
         }
 
-        let saliency = VNGenerateAttentionBasedSaliencyImageRequest()
-        if (try? handler.perform([saliency])) != nil, let observation = saliency.results?.first {
+        if run(requests.saliency), let observation = requests.saliency.results?.first {
             result.saliency = grayImage(from: observation.pixelBuffer)
             result.salientRects = (observation.salientObjects ?? []).map { box in
                 PhotoEditorCore.NormalizedRect(x: box.boundingBox.minX, y: 1 - box.boundingBox.maxY, width: box.boundingBox.width, height: box.boundingBox.height)
             }
         }
 
-        let segmentation = VNGeneratePersonSegmentationRequest()
-        segmentation.qualityLevel = .balanced
-        segmentation.outputPixelFormat = kCVPixelFormatType_OneComponent8
-        if (try? handler.perform([segmentation])) != nil, let observation = segmentation.results?.first {
+        if let segmentation = requests.segmentation, run(segmentation), let observation = segmentation.results?.first {
             result.personMask = grayImage(from: observation.pixelBuffer)
         }
         return result
@@ -570,6 +628,12 @@ enum Aesthetics {
     struct Scores {
         var overall: Double
         var isUtility: Bool
+    }
+
+    /// nil na análise rápida ou se o macOS não conseguir calcular.
+    static func scoresIfWanted(for image: CGImage, skip: Bool) async -> Scores? {
+        guard !skip else { return nil }
+        return try? await scores(for: image)
     }
 
     static func scores(for image: CGImage) async throws -> Scores {

@@ -35,6 +35,8 @@ struct ImportConfiguration: Sendable {
     var cropping: CroppingMode? = nil
     /// Manter as fotos baixadas neste Mac (pasta no iCloud Drive).
     var keepDownloaded = false
+    /// Análise rápida (pula pose, contorno das pessoas e nota estética).
+    var quickAnalysis = false
 }
 
 struct JobProgress: Equatable, Sendable {
@@ -209,6 +211,7 @@ struct ImportPipeline: Sendable {
                 if let culling = configuration.culling, culling != profile.culling { session.cullingOverride = culling }
                 session.intensity = configuration.intensity == .full ? nil : configuration.intensity
                 session.cropping = configuration.cropping
+                session.quickAnalysis = configuration.quickAnalysis ? true : nil
                 if let exportRoot = configuration.exportRoot {
                     let exportFolder = exportRoot.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
                     if (try? fileManager.createDirectory(at: exportFolder, withIntermediateDirectories: true)) != nil {
@@ -245,17 +248,22 @@ struct ImportPipeline: Sendable {
         // Ao analisar de novo um evento, vale o foco do evento (mesmo que a
         // última importação tenha sido sem pré-seleção).
         analyzer.measureFocus = (configuration.cull || configuration.resumeOnly) && Self.measuresFocus(culling)
+        // Fotos novas num evento seguem o modo do evento.
+        analyzer.quick = configuration.appendTo != nil ? session.quickAnalysis == true : configuration.quickAnalysis
         let progress = self.progress
         let event = self.event
         let presetNames = Dictionary(presets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         var blur = RunningBlurDetector()
         var runningAnalyses = session.photos.compactMap(\.analysis)
+        // Só para a prévia ao vivo: as médias do evento mudam devagar.
+        var liveBatch: BatchStats?
         let analyses = try await Self.analyzeAll(pending, in: folder, analyzer: analyzer, plan: configuration.analysis) { outcome, done in
             await progress(JobProgress(phase: .analyzing, completed: done, total: total, phaseStartedAt: analysisStart))
             guard let analysis = outcome.analysis else { return }
             runningAnalyses.append(analysis)
             let likelyBlurry = blur.add(analysis.subjectSharpness)
-            let provisional = planner.plan(for: analysis, batch: BatchStats(photos: runningAnalyses))
+            if liveBatch == nil || runningAnalyses.count % 25 == 0 { liveBatch = BatchStats(photos: runningAnalyses) }
+            let provisional = planner.plan(for: analysis, batch: liveBatch ?? BatchStats(photos: runningAnalyses))
             let scene = SceneClassifier.assess(analysis)
             let prominent = analysis.prominentFaces()
             await event(.analyzed(PhotoActivity(
@@ -366,12 +374,14 @@ struct ImportPipeline: Sendable {
             }
             while let outcome = try await group.next() {
                 try Task.checkCancellation()
-                results[outcome.id] = outcome
-                await onResult(outcome, results.count)
+                // A próxima foto começa antes de mostrar esta na tela: os
+                // núcleos não ficam parados esperando a interface.
                 if let id = pending.first {
                     pending = pending.dropFirst()
                     group.addTask(priority: plan.priority) { await work(id) }
                 }
+                results[outcome.id] = outcome
+                await onResult(outcome, results.count)
             }
         }
         return results

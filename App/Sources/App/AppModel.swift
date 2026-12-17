@@ -370,6 +370,7 @@ final class AppModel {
             preferences.lastEdit = configuration.edit
             if configuration.appendTo == nil {
                 preferences.lastIntensity = configuration.intensity
+                preferences.lastQuickAnalysis = configuration.quickAnalysis
                 if ICloud.contains(configuration.destinationRoot) { preferences.keepDownloaded = configuration.keepDownloaded }
             }
         }
@@ -493,6 +494,8 @@ final class AppModel {
             alert = AppAlert(title: "Pasta do evento não encontrada", message: "A pasta \(sessions[index].folderURL.lastPathComponent) foi movida ou apagada.")
             return
         }
+        // Analisar tudo de novo é sempre a análise completa.
+        if all { sessions[index].quickAnalysis = nil }
         for photoIndex in sessions[index].photos.indices where all || sessions[index].photos[photoIndex].analysis?.tone == nil {
             sessions[index].photos[photoIndex].analysis = nil
             sessions[index].photos[photoIndex].error = nil

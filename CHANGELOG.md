@@ -5,6 +5,10 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Análise mais rápida (0.9)
+- A análise ficou mais rápida sem mudar o algoritmo: a prévia de cada foto é lida direto no tamanho certo, todos os pedidos de visão rodam numa passada só, o RAW é revelado e a nota estética é calculada ao mesmo tempo que o resto, e a próxima foto começa sem esperar a tela.
+- **Análise: Completa ou Rápida** na importação (seção "Neste evento"). A rápida pula a pose das pessoas, o contorno delas e a nota estética; a seleção e a edição ficam um pouco menos certeiras. Fotos novas no mesmo evento seguem a mesma escolha; "Analisar Tudo de Novo" faz sempre a completa.
+
 ### Correção urgente (0.8.1)
 - Rejeitadas voltam a ter a marca de rejeitada do Lightroom (as mantidas continuam com 2 estrelas e os destaques com 3). Com 1 estrela, as fotos repetidas de cada sequência apareciam no meio das boas no Lightroom. Os eventos já importados são corrigidos sozinhos ao abrir o app (fotos editadas no Lightroom não mudam); depois é só reabrir o Lightroom.
 

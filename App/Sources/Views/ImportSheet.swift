@@ -54,6 +54,8 @@ struct ImportSheet: View {
     /// A pasta do evento fica no iCloud Drive?
     @State private var targetInICloud = false
     @State private var keepDownloaded = true
+    /// Análise rápida (menos medidas) ou completa.
+    @State private var quickAnalysis = false
 
     struct ScanSummary {
         var count: Int
@@ -308,6 +310,15 @@ struct ImportSheet: View {
 
             if appendTarget == nil && (cull || edit) {
                 Section {
+                    Picker(selection: $quickAnalysis) {
+                        Text("Completa").tag(false)
+                        Text("Rápida").tag(true)
+                    } label: {
+                        Text("Análise")
+                        Text(quickAnalysis
+                             ? "Pula a pose das pessoas, o contorno delas e a nota estética. Seleção e edição um pouco menos certeiras."
+                             : "Mede tudo: a seleção e a edição ficam mais certeiras.")
+                    }
                     if edit {
                         Picker(selection: $intensity) {
                             ForEach(StyleIntensity.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -467,6 +478,7 @@ struct ImportSheet: View {
         var text = "As rejeitadas ficam marcadas no Lightroom (\(profile?.output.rejectMarking.label.lowercased() ?? "rejeitada")). Você revisa antes."
         if appendTarget == nil {
             text += focusLevel == .off ? " Foco: não confere (análise mais rápida)." : " Foco: \(focusLevel.label.lowercased())."
+            if quickAnalysis { text += " Análise rápida." }
         }
         return text
     }
@@ -483,6 +495,7 @@ struct ImportSheet: View {
         cull = preferences.lastCull
         edit = preferences.lastEdit
         intensity = preferences.lastIntensity
+        quickAnalysis = preferences.lastQuickAnalysis
         keepDownloaded = preferences.keepDownloaded
         useProfileCulling()
         createExportFolder = preferences.createExportFolder && preferences.exportRootPath != nil
@@ -564,7 +577,8 @@ struct ImportSheet: View {
             styleOverride: target == nil ? styleOverride : nil,
             culling: culling,
             intensity: target == nil ? intensity : .full,
-            keepDownloaded: targetInICloud && keepDownloaded
+            keepDownloaded: targetInICloud && keepDownloaded,
+            quickAnalysis: target == nil && quickAnalysis
         )
         dismiss()
         model.startImport(configuration)
