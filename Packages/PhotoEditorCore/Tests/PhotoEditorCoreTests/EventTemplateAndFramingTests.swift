@@ -49,6 +49,24 @@ final class EventTemplateAndFramingTests: XCTestCase {
         XCTAssertEqual(plan.settings.double("Temperature") ?? 0, Stats.kelvin(fromMired: Stats.mired(3800) + shift), accuracy: 60)
     }
 
+    /// A redução de ruído do Lightroom guarda os pixels já processados da foto
+    /// (FilterList + Table_...). Em outra foto, ela aparece sobreposta.
+    func testDenoisePixelsNeverCopied() {
+        var template = edited("t", print: [0.2, 0.2], exposure: "+0.50", temperature: 4600, key: 0.4)
+        template.settings.elements.append(XMPNode("crs:FilterList", children: [XMPNode("crs:Filters")]))
+        template.settings.values["Table_71FC6FB5291361B57D07E7AE54FA82D5"] = "T5000pY"
+        let plan = planner([template]).plan(for: photo("p", print: [0.25, 0.2], asShot: 3800, key: 0.3), batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil))
+        XCTAssertNil(plan.settings.element("FilterList"))
+        XCTAssertFalse(plan.settings.values.keys.contains { $0.hasPrefix("Table_") })
+        // Plano antigo (já com os pixels de outra foto): o arquivo sai sem eles.
+        XCTAssertTrue(template.settings.hasPhotoSpecificBlocks)
+        let old = EditPlan(presetID: nil, settings: template.settings, source: .preset)
+        let sidecar = SidecarComposer.compose(decision: nil, plan: old, output: OutputSettings(), creatorTool: "t")
+        XCTAssertNil(sidecar.settings.element("FilterList"))
+        XCTAssertFalse(sidecar.settings.values.keys.contains { $0.hasPrefix("Table_") })
+        XCTAssertFalse(sidecar.xmlString().contains("FilterList"))
+    }
+
     /// Máscaras de IA, desfoque de lente e retoques são de uma foto só:
     /// copiados para outra, deixam contornos fantasmas das pessoas.
     func testPhotoSpecificEditsNeverCopied() {

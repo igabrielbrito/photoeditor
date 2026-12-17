@@ -5,6 +5,9 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Correção urgente (0.9.2)
+- **Fim da foto sobreposta ("dupla exposição") depois de usar Redução de Ruído no Lightroom.** O Lightroom guarda no XMP a imagem já sem ruído da foto em que você aplicou a Redução de Ruído (ou a Super Resolução). A pré-edição copiava esse bloco para as fotos parecidas, e o Lightroom mostrava a outra foto por cima. Agora esse bloco nunca passa de uma foto para outra, e os eventos com fotos assim são refeitos sozinhos ao abrir o app (fotos editadas no Lightroom não mudam). A redução de ruído não é copiada: aplique no Lightroom nas fotos que precisarem.
+
 ### Correção urgente (0.9.1)
 - **Fim dos contornos fantasmas ("dupla exposição") depois de aprender com as correções.** A pré-edição copiava de uma foto parecida as máscaras de IA (pessoas, assunto), o desfoque de lente e os retoques, que só valem para a foto em que foram feitos. Agora nada disso passa de uma foto para outra (nem na cópia da mesma cena, nem quando nenhum preset combina). Os eventos com fotos assim são refeitos sozinhos ao abrir o app; fotos que você editou no Lightroom não mudam.
 

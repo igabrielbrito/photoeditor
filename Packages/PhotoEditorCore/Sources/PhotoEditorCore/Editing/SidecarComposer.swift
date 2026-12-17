@@ -84,7 +84,7 @@ public enum SidecarComposer {
         creatorTool: String,
         presetNames: [String: String] = [:]
     ) -> Sidecar {
-        var sidecar = Sidecar(settings: plan?.settings ?? .empty, creatorTool: creatorTool)
+        var sidecar = Sidecar(settings: (plan?.settings ?? .empty).removingProcessedPixels(), creatorTool: creatorTool)
         var keywords: [String] = []
 
         if let decision {

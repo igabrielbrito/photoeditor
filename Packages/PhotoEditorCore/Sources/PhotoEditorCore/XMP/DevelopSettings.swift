@@ -74,13 +74,30 @@ public struct DevelopSettings: Equatable, Hashable, Codable, Sendable {
 
     static let photoSpecificParts = [
         "mask", "correction", "retouch", "spot", "redeye", "lensblur", "depth",
-        "crop", "upright", "perspective", "history", "rawfilename", "alreadyapplied"
+        "crop", "upright", "perspective", "history", "rawfilename", "alreadyapplied",
+        // Redução de ruído / Super Resolução do Lightroom: guardam os pixels já
+        // processados daquela foto. Em outra foto, ela aparece sobreposta.
+        "filterlist", "table_"
     ]
+
+    /// Sem os pixels processados pelo Lightroom (redução de ruído, Super
+    /// Resolução). Nunca valem para outra foto.
+    public func removingProcessedPixels() -> DevelopSettings {
+        var result = self
+        result.values = result.values.filter { !Self.isProcessedPixels($0.key) }
+        result.elements.removeAll { Self.isProcessedPixels($0.localName) }
+        return result
+    }
+
+    static func isProcessedPixels(_ key: String) -> Bool {
+        let lowered = key.lowercased()
+        return lowered.contains("filterlist") || lowered.hasPrefix("table_")
+    }
 
     /// Tem algum bloco que pertence só a outra foto (máscara, desfoque de lente...)?
     public var hasPhotoSpecificBlocks: Bool {
         elements.contains { Self.isPhotoSpecific($0.localName) }
-            || values.keys.contains { $0.lowercased().contains("lensblur") || $0.lowercased().contains("depth") }
+            || values.keys.contains { $0.lowercased().contains("lensblur") || $0.lowercased().contains("depth") || Self.isProcessedPixels($0) }
     }
 
     public func removingPresetMetadata() -> DevelopSettings {

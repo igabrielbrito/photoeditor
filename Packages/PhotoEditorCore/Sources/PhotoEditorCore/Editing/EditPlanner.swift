@@ -477,7 +477,7 @@ public struct EditPlanner {
 
     func planFromPreset(_ photo: PhotoAnalysis, batch: BatchStats, forcedPresetID: String? = nil) -> EditPlan {
         let preset = forcedPresetID.flatMap { presetsByID[$0] } ?? defaultPreset
-        var result = preset?.settings ?? .empty
+        var result = (preset?.settings ?? .empty).removingProcessedPixels()
         var notes: [PlanNote] = []
 
         if settings.harmonizeExposure, let decision = harmonizedExposure(photo, batch: batch, base: result.double("Exposure2012") ?? 0) {
@@ -956,7 +956,7 @@ public struct EditPlanner {
 
     func compose(_ prediction: EditPrediction, method: PredictionMethod, photo: PhotoAnalysis, forcedMonochrome: Bool? = nil) -> EditPlan {
         var preset = prediction.presetID.flatMap { presetsByID[$0] }
-        var result = preset?.settings ?? prediction.fallbackSettings ?? defaultPreset?.settings ?? .empty
+        var result = (preset?.settings ?? prediction.fallbackSettings ?? defaultPreset?.settings ?? .empty).removingProcessedPixels()
 
         for (key, predicted) in prediction.values {
             guard predicted.isFinite else { continue }
