@@ -322,8 +322,9 @@ public struct EditPlanner {
     /// Copia a sua edição da mesma cena e ajusta só a exposição (pela luz do
     /// rosto/assunto) e o balanço de branco (pela câmera).
     func planFromTemplate(_ photo: PhotoAnalysis, template: ExampleRecord) -> EditPlan {
-        var result = template.settings.removingPresetMetadata()
-        for key in Array(result.values.keys) where key.hasPrefix("Crop") || key == "HasCrop" { result.values.removeValue(forKey: key) }
+        // A edição da cena, sem o que é só daquela foto (máscaras de IA,
+        // desfoque de lente, retoques, recorte).
+        var result = template.settings.removingPresetMetadata().removingPhotoSpecific()
         result.elements.removeAll { PresetMatcher.perPhotoElements.contains($0.localName) }
 
         // Exposição: a mesma luz no rosto que você deixou na foto editada.
@@ -758,13 +759,15 @@ public struct EditPlanner {
             let same = pool.filter { $0.example.presetID == id }
             return same.count >= 2 ? same : pool
         }()
-        let base = preset?.settings ?? relevant[0].example.settings.removingPresetMetadata()
+        // Sem preset: parte da edição da foto mais parecida, mas nunca com as
+        // máscaras, o desfoque de lente ou os retoques dela (são daquela foto).
+        let base = preset?.settings ?? relevant[0].example.settings.removingPresetMetadata().removingPhotoSpecific()
 
         // 2. Ajustes numéricos: média ponderada do que você fez nas fotos parecidas.
         let skip: Set<String> = ["Version", "ProcessVersion", "Temperature", "Tint", "HasSettings"]
         var keys = Set<String>()
         for neighbor in relevant {
-            for (key, value) in neighbor.example.settings.values where !skip.contains(key) && !key.hasPrefix("Crop") && DevelopSettings.parseNumber(value) != nil {
+            for (key, value) in neighbor.example.settings.values where !skip.contains(key) && !DevelopSettings.isPhotoSpecific(key) && DevelopSettings.parseNumber(value) != nil {
                 keys.insert(key)
             }
         }
@@ -907,8 +910,8 @@ public struct EditPlanner {
     /// Ajustes que pertencem a uma foto específica (não se copiam para outra).
     static func photoSpecific(_ key: String) -> Bool {
         let lowered = key.lowercased()
-        return ["mask", "crop", "retouch", "correction", "spot", "redeye", "upright", "perspective", "rawfilename", "lensprofile", "alreadyapplied", "hassettings", "version", "lensmanual", "autolateralca"]
-            .contains { lowered.contains($0) }
+        return DevelopSettings.isPhotoSpecific(key)
+            || ["lensprofile", "hassettings", "version", "lensmanual", "autolateralca"].contains { lowered.contains($0) }
     }
 
     /// O preset do perfil que mais se parece com o que você fez nas fotos

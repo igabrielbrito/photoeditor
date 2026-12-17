@@ -49,6 +49,39 @@ final class EventTemplateAndFramingTests: XCTestCase {
         XCTAssertEqual(plan.settings.double("Temperature") ?? 0, Stats.kelvin(fromMired: Stats.mired(3800) + shift), accuracy: 60)
     }
 
+    /// Máscaras de IA, desfoque de lente e retoques são de uma foto só:
+    /// copiados para outra, deixam contornos fantasmas das pessoas.
+    func testPhotoSpecificEditsNeverCopied() {
+        var template = edited("t", print: [0.2, 0.2], exposure: "+0.50", temperature: 4600, key: 0.4)
+        template.settings.elements += [
+            XMPNode("crs:MaskGroupBasedCorrections", children: [XMPNode("rdf:Seq")]),
+            XMPNode("crs:LensBlur", attributes: [XMPAttribute("crs:Active", "true")]),
+            XMPNode("crs:RetouchAreas", children: [XMPNode("rdf:Seq")])
+        ]
+        template.settings.values["LensBlurAmount"] = "50"
+        template.settings.values["DepthMapInfo"] = "x"
+        func check(_ plan: EditPlan, _ name: String) {
+            XCTAssertFalse(plan.settings.hasPhotoSpecificBlocks, name)
+            XCTAssertNil(plan.settings.element("MaskGroupBasedCorrections"), name)
+            XCTAssertNil(plan.settings.element("LensBlur"), name)
+            XCTAssertNil(plan.settings.element("RetouchAreas"), name)
+            XCTAssertNil(plan.settings.values["LensBlurAmount"], name)
+        }
+        // A edição da mesma cena.
+        let same = planner([template]).plan(for: photo("p", print: [0.25, 0.2], asShot: 3800, key: 0.3), batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil))
+        XCTAssertTrue(same.notes?.contains(.eventTemplate) ?? false)
+        check(same, "mesma cena")
+        // Fotos parecidas sem preset reconhecido (parte da edição da foto parecida).
+        var other = template
+        other.sessionID = nil
+        other.presetID = nil
+        var settings = EditingSettings()
+        settings.minimumExamples = 1
+        settings.doubleCheck = false
+        let noPreset = EditPlanner(presets: [], examples: [other, other], settings: settings, context: PlanningContext(recency: .off))
+        check(noPreset.plan(for: photo("q", print: [0.25, 0.2], asShot: 3800, key: 0.3), batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil)), "sem preset")
+    }
+
     func testOtherSceneIsNotCopied() {
         let template = edited("t", print: [0.2, 0.2], exposure: "+0.50", temperature: 4600, key: 0.4)
         let plan = planner([template]).plan(for: photo("p", print: [1.5, 0.9], asShot: 3800, key: 0.3), batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil))

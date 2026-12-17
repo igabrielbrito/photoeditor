@@ -55,6 +55,34 @@ public struct DevelopSettings: Equatable, Hashable, Codable, Sendable {
     }
 
     /// Remove chaves de metadados de preset, deixando só ajustes de imagem.
+    /// Sem o que pertence só a uma foto: máscaras (inclusive as de IA, que
+    /// guardam o contorno das pessoas daquela foto), desfoque de lente (usa o
+    /// mapa de profundidade dela), retoques, olhos vermelhos, recorte e
+    /// perspectiva. Copiados para outra foto, deixam contornos fantasmas.
+    public func removingPhotoSpecific() -> DevelopSettings {
+        var result = self
+        result.values = result.values.filter { !Self.isPhotoSpecific($0.key) }
+        result.elements.removeAll { Self.isPhotoSpecific($0.localName) }
+        return result
+    }
+
+    /// O ajuste (ou bloco) pertence só à foto em que foi feito?
+    public static func isPhotoSpecific(_ key: String) -> Bool {
+        let lowered = key.lowercased()
+        return photoSpecificParts.contains { lowered.contains($0) }
+    }
+
+    static let photoSpecificParts = [
+        "mask", "correction", "retouch", "spot", "redeye", "lensblur", "depth",
+        "crop", "upright", "perspective", "history", "rawfilename", "alreadyapplied"
+    ]
+
+    /// Tem algum bloco que pertence só a outra foto (máscara, desfoque de lente...)?
+    public var hasPhotoSpecificBlocks: Bool {
+        elements.contains { Self.isPhotoSpecific($0.localName) }
+            || values.keys.contains { $0.lowercased().contains("lensblur") || $0.lowercased().contains("depth") }
+    }
+
     public func removingPresetMetadata() -> DevelopSettings {
         var result = self
         for key in Self.presetMetadataKeys { result.values.removeValue(forKey: key) }

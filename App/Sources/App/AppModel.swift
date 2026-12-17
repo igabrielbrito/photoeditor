@@ -163,6 +163,7 @@ final class AppModel {
         // Perfis com exemplos lidos antes dos presets passam a reconhecê-los.
         for profile in profiles { rematchExamples(of: profile.id) }
         restoreRejectFlags()
+        repairCopiedPhotoEdits()
         // Uma cópia só, em Aplicativos (depois que a janela abrir).
         Task {
             try? await Task.sleep(for: .seconds(1.5))
@@ -183,6 +184,20 @@ final class AppModel {
             writeSidecars(&session, profile: profile, only: ids)
             sessions[index] = session
             try? sessionStore.save(session)
+        }
+    }
+
+    /// Até a 0.9.0, a pré-edição podia levar de uma foto para outra as
+    /// máscaras de IA, o desfoque de lente e os retoques (contornos fantasmas
+    /// das pessoas). Os eventos com isso são refeitos ao abrir o app; fotos
+    /// que você editou no Lightroom não mudam.
+    private func repairCopiedPhotoEdits() {
+        for session in sessions where session.status == .ready {
+            let affected = session.photos.contains { photo in
+                guard let plan = photo.plan else { return false }
+                return plan.settings.hasPhotoSpecificBlocks || (plan.alternatives ?? []).contains { $0.settings.hasPhotoSpecificBlocks }
+            }
+            if affected { replan(session.id) }
         }
     }
 

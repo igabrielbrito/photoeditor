@@ -5,6 +5,9 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Correção urgente (0.9.1)
+- **Fim dos contornos fantasmas ("dupla exposição") depois de aprender com as correções.** A pré-edição copiava de uma foto parecida as máscaras de IA (pessoas, assunto), o desfoque de lente e os retoques, que só valem para a foto em que foram feitos. Agora nada disso passa de uma foto para outra (nem na cópia da mesma cena, nem quando nenhum preset combina). Os eventos com fotos assim são refeitos sozinhos ao abrir o app; fotos que você editou no Lightroom não mudam.
+
 ### Análise mais rápida (0.9)
 - A análise ficou mais rápida sem mudar o algoritmo: a prévia de cada foto é lida direto no tamanho certo, todos os pedidos de visão rodam numa passada só, o RAW é revelado e a nota estética é calculada ao mesmo tempo que o resto, e a próxima foto começa sem esperar a tela.
 - **Análise: Completa ou Rápida** na importação (seção "Neste evento"). A rápida pula a pose das pessoas, o contorno delas e a nota estética; a seleção e a edição ficam um pouco menos certeiras. Fotos novas no mesmo evento seguem a mesma escolha; "Analisar Tudo de Novo" faz sempre a completa.
