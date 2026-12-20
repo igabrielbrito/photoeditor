@@ -758,22 +758,50 @@ struct ReviewProgressBar: View {
     private var left: Int { max(total - reviewed, 0) }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: left == 0 ? "checkmark.circle.fill" : "rectangle.stack")
-                .font(.title2)
-                .foregroundStyle(left == 0 ? Color.green : Color.secondary)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(left == 0 ? "Todas as \(total.formatted()) fotos revisadas" : "\(reviewed.formatted()) de \(total.formatted()) revisadas · faltam \(left.formatted())")
-                    .font(.headline)
-                    .monospacedDigit()
-                ProgressView(value: Double(reviewed), total: Double(max(total, 1)))
-                    .frame(maxWidth: 360)
-                Text("→ mantém, ← rejeita e já passa para a próxima. As fotos revisadas ficam como você deixou e ensinam o app.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        // Larga: tudo numa linha. Estreita: os botões descem.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                icon
+                summary
+                Spacer(minLength: 12)
+                buttons
             }
-            Spacer(minLength: 12)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top, spacing: 14) {
+                    icon
+                    summary
+                }
+                buttons
+            }
+        }
+        .padding(14)
+        .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private var icon: some View {
+        Image(systemName: left == 0 ? "checkmark.circle.fill" : "rectangle.stack")
+            .font(.title2)
+            .foregroundStyle(left == 0 ? Color.green : Color.secondary)
+            .accessibilityHidden(true)
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(left == 0 ? "Todas as \(total.formatted()) fotos revisadas" : "\(reviewed.formatted()) de \(total.formatted()) revisadas · faltam \(left.formatted())")
+                .font(.headline)
+                .monospacedDigit()
+            ProgressView(value: Double(reviewed), total: Double(max(total, 1)))
+                .frame(maxWidth: 360)
+            Text("→ mantém, ← rejeita e já passa para a próxima. As fotos revisadas ficam como você deixou e ensinam o app.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(minWidth: 260, alignment: .leading)
+    }
+
+    private var buttons: some View {
+        HStack {
             if left > 0 {
                 Button("Revisar as que Faltam", systemImage: "play.fill", action: onReviewRemaining)
                     .controlSize(.large)
@@ -783,7 +811,5 @@ struct ReviewProgressBar: View {
                 .controlSize(.large)
                 .fixedSize()
         }
-        .padding(14)
-        .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 }
