@@ -255,12 +255,16 @@ public struct EditPlanner {
     /// - Parameters:
     ///   - forcedPresetID: usa este preset (conferência de consistência da cena).
     ///   - forcedMonochrome: força P&B (true) ou cor (false).
-    public func plan(for photo: PhotoAnalysis, batch: BatchStats, forcedPresetID: String? = nil, forcedMonochrome: Bool? = nil) -> EditPlan {
+    public func plan(for photo: PhotoAnalysis, batch: BatchStats, forcedPresetID: String? = nil, forcedMonochrome requested: Bool? = nil) -> EditPlan {
         guard settings.enabled else { return EditPlan(presetID: nil, settings: .empty, source: .none) }
+        // Evento sem preto e branco: tudo colorido.
+        let forcedMonochrome = context.allowMonochrome ? requested : false
         let useExamples = canUseExamples && photo.featurePrint != nil
         let nearby = useExamples ? neighbors(of: photo) : []
         var plan: EditPlan
-        let template = forcedPresetID == nil && forcedMonochrome == nil ? eventTemplate(for: photo) : nil
+        let template = forcedPresetID == nil && requested == nil
+            ? eventTemplate(for: photo).flatMap { context.allowMonochrome || !Monochrome.isMonochrome($0.settings) ? $0 : nil }
+            : nil
         if let template {
             plan = planFromTemplate(photo, template: template)
         } else if useExamples, let learned = planFromExamples(photo, method: resolvedMethod, neighbors: nearby, forcedPresetID: forcedPresetID, forcedMonochrome: forcedMonochrome) {
@@ -273,7 +277,32 @@ public struct EditPlanner {
             applyIntensity(&plan, neighbors: nearby)
         }
         applyFraming(&plan, photo: photo, template: template, neighbors: nearby)
+        if !context.allowMonochrome { removeMonochrome(&plan) }
         return plan
+    }
+
+    /// Evento sem preto e branco: a edição fica colorida e as sugestões de
+    /// P&B saem.
+    func removeMonochrome(_ plan: inout EditPlan) {
+        if plan.isMonochrome {
+            if let color = plan.alternatives?.first(where: { !$0.isMonochrome && $0.reason == .colorVersion }) {
+                plan.presetID = color.presetID
+                plan.settings = color.settings
+            } else {
+                let current = plan.presetID.flatMap { presetsByID[$0] }
+                let color = defaultPreset.flatMap { Monochrome.isMonochrome($0) ? nil : $0 } ?? presets.first { !Monochrome.isMonochrome($0) }
+                if let color {
+                    plan.settings = PresetTransfer.apply(plan.settings, from: current, to: color)
+                    plan.presetID = color.id
+                }
+                if Monochrome.isMonochrome(plan.settings) { plan.settings.values["ConvertToGrayscale"] = "False" }
+            }
+        }
+        plan.alternatives = plan.alternatives?.filter { !$0.isMonochrome }
+        if plan.alternatives?.isEmpty == true { plan.alternatives = nil }
+        let monochromeNotes: Set<PlanNote> = [.backstageMonochrome, .strangeColorMonochrome, .learnedMonochrome]
+        plan.notes = plan.notes?.filter { !monochromeNotes.contains($0) }
+        if plan.notes?.isEmpty == true { plan.notes = nil }
     }
 
     // MARK: - Intensidade

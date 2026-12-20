@@ -126,6 +126,8 @@ public struct ImportSession: Identifiable, Equatable, Codable, Sendable {
     public var keepDownloaded: Bool?
     /// Analisado no modo rápido (sem pose, contorno das pessoas e nota estética).
     public var quickAnalysis: Bool?
+    /// false: nenhuma foto do evento em preto e branco (nil = como o perfil decidir).
+    public var allowMonochrome: Bool?
 
     public init(id: UUID = UUID(), eventName: String, folderPath: String, profileID: UUID, createdAt: Date = Date(), eventDate: Date, status: Status = .copying, photos: [SessionPhoto] = [], exportFolderPath: String? = nil, timings: ImportTimings? = nil) {
         self.id = id

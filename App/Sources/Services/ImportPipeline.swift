@@ -37,6 +37,8 @@ struct ImportConfiguration: Sendable {
     var keepDownloaded = false
     /// Análise rápida (pula pose, contorno das pessoas e nota estética).
     var quickAnalysis = false
+    /// Deixa o app pôr fotos em preto e branco neste evento.
+    var allowMonochrome = true
 }
 
 struct JobProgress: Equatable, Sendable {
@@ -212,6 +214,7 @@ struct ImportPipeline: Sendable {
                 session.intensity = configuration.intensity == .full ? nil : configuration.intensity
                 session.cropping = configuration.cropping
                 session.quickAnalysis = configuration.quickAnalysis ? true : nil
+                session.allowMonochrome = configuration.allowMonochrome ? nil : false
                 if let exportRoot = configuration.exportRoot {
                     let exportFolder = exportRoot.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
                     if (try? fileManager.createDirectory(at: exportFolder, withIntermediateDirectories: true)) != nil {
@@ -450,7 +453,7 @@ struct ImportPipeline: Sendable {
     /// Estilos do perfil, preferência pelo recente e o evento (as suas
     /// correções neste evento pesam mais nele).
     static func planningContext(profile: Profile, session: ImportSession) -> PlanningContext {
-        PlanningContext(styleBook: profile.styleBook, styleOverride: session.styleOverride, eventID: session.id, recency: profile.editing.recency, now: Date(), intensity: session.intensity ?? .full)
+        PlanningContext(styleBook: profile.styleBook, styleOverride: session.styleOverride, eventID: session.id, recency: profile.editing.recency, now: Date(), intensity: session.intensity ?? .full, allowMonochrome: session.allowMonochrome ?? true)
     }
 
     static func decide(_ session: inout ImportSession, profile: Profile, cull: Bool, edit: Bool, presets: [LightroomPreset], examples: [ExampleRecord], model: TrainedModel?, preferredMethod: PredictionMethod?, corrector: ResidualCorrector? = nil) {

@@ -56,6 +56,7 @@ struct ImportSheet: View {
     @State private var keepDownloaded = true
     /// Análise rápida (menos medidas) ou completa.
     @State private var quickAnalysis = false
+    @State private var allowMonochrome = true
 
     struct ScanSummary {
         var count: Int
@@ -326,6 +327,12 @@ struct ImportSheet: View {
                             Text("Intensidade")
                             Text(intensity.explanation)
                         }
+                        Toggle(isOn: $allowMonochrome) {
+                            Text("Preto e branco")
+                            Text(allowMonochrome
+                                 ? "O app pode deixar fotos em P&B (bastidores, cor estranha, o que aprendeu com você)."
+                                 : "Nenhuma foto em P&B, nem como sugestão.")
+                        }
                     }
                     if cull {
                         Picker(selection: $focusLevel) {
@@ -496,6 +503,7 @@ struct ImportSheet: View {
         edit = preferences.lastEdit
         intensity = preferences.lastIntensity
         quickAnalysis = preferences.lastQuickAnalysis
+        allowMonochrome = preferences.lastAllowMonochrome
         keepDownloaded = preferences.keepDownloaded
         useProfileCulling()
         createExportFolder = preferences.createExportFolder && preferences.exportRootPath != nil
@@ -578,7 +586,8 @@ struct ImportSheet: View {
             culling: culling,
             intensity: target == nil ? intensity : .full,
             keepDownloaded: targetInICloud && keepDownloaded,
-            quickAnalysis: target == nil && quickAnalysis
+            quickAnalysis: target == nil && quickAnalysis,
+            allowMonochrome: target != nil || allowMonochrome
         )
         dismiss()
         model.startImport(configuration)

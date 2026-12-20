@@ -5,6 +5,9 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Preto e branco por evento (0.9.4)
+- **"Preto e branco" na importação** (seção "Neste evento") e em **Ajustar Edição**: desligado, nenhuma foto do evento vai para P&B, nem pelos bastidores, nem pela cor estranha, nem pelo que o app aprendeu com você, nem como sugestão. O perfil não muda. Num evento já importado, desligue em Ajustar Edição: as fotos são refeitas na hora (as editadas no Lightroom não mudam).
+
 ### Correção urgente (0.9.3)
 - **A análise não trava mais.** Desde a 0.9.0, cada foto rodava várias etapas ao mesmo tempo e podia prender todas as threads do app, e a análise parava logo depois da importação (por exemplo, ao importar numa pasta que já tinha fotos). Agora cada foto é analisada uma etapa de cada vez, fora das threads da tela, com limite de tempo: uma foto que trava fica marcada com erro e as outras continuam. Fotos que já estavam na pasta e estão só no iCloud começam a baixar antes da análise.
 

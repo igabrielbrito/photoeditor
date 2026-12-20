@@ -79,6 +79,7 @@ final class Preferences: ObservableObject {
         lastEdit = defaults.object(forKey: "lastEdit") as? Bool ?? true
         lastIntensity = defaults.string(forKey: "lastIntensity").flatMap(StyleIntensity.init(rawValue:)) ?? .full
         lastQuickAnalysis = defaults.bool(forKey: "lastQuickAnalysis")
+        lastAllowMonochrome = defaults.object(forKey: "lastAllowMonochrome") as? Bool ?? true
         keepDownloaded = defaults.object(forKey: "keepDownloaded") as? Bool ?? true
     }
 
@@ -98,6 +99,11 @@ final class Preferences: ObservableObject {
     /// Última escolha entre análise completa e rápida.
     @Published var lastQuickAnalysis: Bool {
         didSet { defaults.set(lastQuickAnalysis, forKey: "lastQuickAnalysis") }
+    }
+
+    /// Última escolha de deixar (ou não) fotos em preto e branco.
+    @Published var lastAllowMonochrome: Bool {
+        didSet { defaults.set(lastAllowMonochrome, forKey: "lastAllowMonochrome") }
     }
 
     /// Manter as fotos baixadas quando a pasta está no iCloud.

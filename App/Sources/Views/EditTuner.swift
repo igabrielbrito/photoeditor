@@ -53,6 +53,10 @@ struct EditTuner: View {
                     Text("Recorte")
                     Text(choice.cropping.explanation)
                 }
+                Toggle(isOn: $choice.allowMonochrome) {
+                    Text("Preto e branco")
+                    Text(choice.allowMonochrome ? "O app pode deixar fotos em P&B." : "Nenhuma foto em P&B, nem como sugestão.")
+                }
             } footer: {
                 Text("Vale só para este evento: o perfil não muda e não aprende com isso.")
             }

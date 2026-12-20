@@ -108,14 +108,17 @@ public struct PlanningContext: Sendable {
     public var now: Date
     /// Quanto do estilo do perfil vai para as fotos do evento.
     public var intensity: StyleIntensity
+    /// false: nenhuma foto do evento vai para preto e branco (nem como sugestão).
+    public var allowMonochrome: Bool
 
-    public init(styleBook: StyleBook = StyleBook(), styleOverride: UUID? = nil, eventID: UUID? = nil, recency: RecencyPreference = .medium, now: Date = Date(), intensity: StyleIntensity = .full) {
+    public init(styleBook: StyleBook = StyleBook(), styleOverride: UUID? = nil, eventID: UUID? = nil, recency: RecencyPreference = .medium, now: Date = Date(), intensity: StyleIntensity = .full, allowMonochrome: Bool = true) {
         self.styleBook = styleBook
         self.styleOverride = styleOverride
         self.eventID = eventID
         self.recency = recency
         self.now = now
         self.intensity = intensity
+        self.allowMonochrome = allowMonochrome
     }
 
     public static let neutral = PlanningContext(recency: .off)

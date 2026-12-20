@@ -386,6 +386,7 @@ final class AppModel {
             if configuration.appendTo == nil {
                 preferences.lastIntensity = configuration.intensity
                 preferences.lastQuickAnalysis = configuration.quickAnalysis
+                preferences.lastAllowMonochrome = configuration.allowMonochrome
                 if ICloud.contains(configuration.destinationRoot) { preferences.keepDownloaded = configuration.keepDownloaded }
             }
         }
@@ -413,6 +414,7 @@ final class AppModel {
             withStyle.styleOverride = configuration.styleOverride
             withStyle.intensity = configuration.intensity == .full ? nil : configuration.intensity
             withStyle.cropping = configuration.cropping
+            withStyle.allowMonochrome = configuration.allowMonochrome ? nil : false
             sessions.insert(withStyle, at: 0)
         }
         jobs[sessionID] = JobProgress(phase: .scanning)
@@ -774,11 +776,12 @@ final class AppModel {
         var styleOverride: UUID?
         var intensity: StyleIntensity
         var cropping: CroppingMode
+        var allowMonochrome = true
     }
 
     func editChoice(for session: ImportSession) -> EditChoice {
         let profileCropping = profile(session.profileID)?.editing.cropping ?? .off
-        return EditChoice(profileID: session.profileID, styleOverride: session.styleOverride, intensity: session.intensity ?? .full, cropping: session.cropping ?? profileCropping)
+        return EditChoice(profileID: session.profileID, styleOverride: session.styleOverride, intensity: session.intensity ?? .full, cropping: session.cropping ?? profileCropping, allowMonochrome: session.allowMonochrome ?? true)
     }
 
     /// Troca o perfil, o estilo, a intensidade ou o recorte do evento e refaz
@@ -797,6 +800,7 @@ final class AppModel {
         session.styleOverride = choice.styleOverride.flatMap { id in newProfile.styleBook.styles.contains { $0.id == id } ? id : nil }
         session.intensity = choice.intensity == .full ? nil : choice.intensity
         session.cropping = choice.cropping == newProfile.editing.cropping ? nil : choice.cropping
+        session.allowMonochrome = choice.allowMonochrome ? nil : false
         sessions[index] = session
         try? sessionStore.save(session)
         replan(sessionID)

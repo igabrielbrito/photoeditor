@@ -445,12 +445,35 @@ final class SceneRuleTests: XCTestCase {
         return photo
     }
 
-    private func planner(rules: SceneRules = SceneRules(), examples: [ExampleRecord] = []) throws -> EditPlanner {
+    private func planner(rules: SceneRules = SceneRules(), examples: [ExampleRecord] = [], allowMonochrome: Bool = true) throws -> EditPlanner {
         var settings = EditingSettings()
         settings.defaultPresetID = try color().id
         settings.sceneRules = rules
         settings.minimumExamples = 3
-        return EditPlanner(presets: [try color(), mono], examples: examples, settings: settings)
+        return EditPlanner(presets: [try color(), mono], examples: examples, settings: settings, context: PlanningContext(allowMonochrome: allowMonochrome))
+    }
+
+    /// Evento sem P&B: nem os bastidores, nem o P&B aprendido, nem sugestão.
+    func testEventWithoutMonochrome() throws {
+        let rules = SceneRules(backstage: .apply, strangeColor: .apply)
+        let backstage = try planner(rules: rules, allowMonochrome: false).plan(for: backstagePhoto(), batch: BatchStats(photos: [backstagePhoto()]))
+        XCTAssertFalse(backstage.isMonochrome)
+        XCTAssertTrue((backstage.alternatives ?? []).allSatisfy { !$0.isMonochrome })
+        XCTAssertFalse(SidecarComposer.planKeywords(backstage).contains(SidecarComposer.monochromeSuggestionKeyword))
+        XCTAssertFalse(backstage.notes?.contains(.backstageMonochrome) ?? false)
+
+        let color = try color()
+        let examples = (0..<5).map { index -> ExampleRecord in
+            var settings = mono.settings
+            settings["Exposure2012"] = "+0.20"
+            return ExampleRecord(id: "e\(index)", fileName: "E\(index).CR2", featurePrint: [1, 1, Float(index) * 0.01], iso: 1600, meanLuma: 0.35, asShotTemperature: nil, asShotTint: nil, cameraModel: nil, presetID: index < 4 ? "pb" : color.id, settings: index < 4 ? settings : color.settings)
+        }
+        let photo = Fixtures.photo("NEW.CR2", print: [1, 1, 0])
+        XCTAssertTrue(try planner(examples: examples).plan(for: photo, batch: BatchStats(photos: [photo])).isMonochrome)
+        let learned = try planner(examples: examples, allowMonochrome: false).plan(for: photo, batch: BatchStats(photos: [photo]))
+        XCTAssertFalse(learned.isMonochrome)
+        XCTAssertNotEqual(learned.presetID, "pb")
+        XCTAssertTrue((learned.alternatives ?? []).allSatisfy { !$0.isMonochrome })
     }
 
     func testBackstageBecomesMonochromeWithColorVersionKept() throws {
