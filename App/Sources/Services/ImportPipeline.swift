@@ -231,6 +231,12 @@ struct ImportPipeline: Sendable {
         let culling = session.cullingOverride ?? profile.culling
         let planner = EditPlanner(presets: presets, examples: examples, settings: editing, model: model, preferredMethod: preferredMethod, corrector: corrector, context: Self.planningContext(profile: profile, session: session))
         let pending = session.photos.filter { $0.analysis == nil }.map(\.id)
+        // Fotos que já estavam na pasta podem estar só no iCloud: começam a
+        // baixar todas agora (cada uma espera o seu download na análise).
+        if ICloud.contains(folder) {
+            let cloudOnly = ICloud.cloudOnly(in: folder, files: pending)
+            if !cloudOnly.isEmpty { ICloud.download(folder, files: cloudOnly) }
+        }
         let analysisStart = Date()
         let total = pending.count
         let defaultPresetName = presets.first(where: { $0.id == profile.editing.defaultPresetID })?.name
@@ -356,13 +362,18 @@ struct ImportPipeline: Sendable {
     /// Analisa em paralelo, com a quantidade de núcleos e a prioridade escolhidas.
     static func analyzeAll(_ ids: [String], in folder: URL, analyzer: PhotoAnalyzer, plan: AnalysisPlan, onResult: (AnalysisOutcome, Int) async -> Void) async throws -> [String: AnalysisOutcome] {
         let width = max(1, plan.concurrency)
+        let qos = HeavyWork.qos(for: plan.priority)
         let work: @Sendable (String) async -> AnalysisOutcome = { id in
-            do {
-                let analysis = try await analyzer.analyze(folder.appendingPathComponent(id), id: id)
-                return AnalysisOutcome(id: id, analysis: analysis, error: nil)
-            } catch {
-                return AnalysisOutcome(id: id, analysis: nil, error: error.localizedDescription)
+            let outcome = await HeavyWork.run(timeout: HeavyWork.photoTimeout, qos: qos) { () -> AnalysisOutcome in
+                do {
+                    let analysis = try analyzer.analyze(folder.appendingPathComponent(id), id: id)
+                    return AnalysisOutcome(id: id, analysis: analysis, error: nil)
+                } catch {
+                    return AnalysisOutcome(id: id, analysis: nil, error: error.localizedDescription)
+                }
             }
+            // Uma foto que trava (arquivo ainda baixando, RAW estranho) não segura as outras.
+            return outcome ?? AnalysisOutcome(id: id, analysis: nil, error: "A análise desta foto demorou demais.")
         }
         var results: [String: AnalysisOutcome] = [:]
         var pending = ids[...]
@@ -409,11 +420,16 @@ struct ImportPipeline: Sendable {
         var results: [String: PhotoAnalysis] = [:]
         var pending = photos[...]
         var done = 0
+        let qos = HeavyWork.qos(for: plan.priority)
+        let refine: @Sendable (PhotoAnalysis) async -> PhotoAnalysis? = { photo in
+            let refined = await HeavyWork.run(timeout: HeavyWork.photoTimeout, qos: qos) { analyzer.refineFocus(folder.appendingPathComponent(photo.id), analysis: photo) }
+            return refined ?? nil
+        }
         try await withThrowingTaskGroup(of: PhotoAnalysis?.self) { group in
             for _ in 0..<max(1, plan.concurrency) {
                 guard let photo = pending.first else { break }
                 pending = pending.dropFirst()
-                group.addTask(priority: plan.priority) { analyzer.refineFocus(folder.appendingPathComponent(photo.id), analysis: photo) }
+                group.addTask(priority: plan.priority) { await refine(photo) }
             }
             while let outcome = try await group.next() {
                 try Task.checkCancellation()
@@ -422,7 +438,7 @@ struct ImportPipeline: Sendable {
                 await onProgress(done)
                 if let photo = pending.first {
                     pending = pending.dropFirst()
-                    group.addTask(priority: plan.priority) { analyzer.refineFocus(folder.appendingPathComponent(photo.id), analysis: photo) }
+                    group.addTask(priority: plan.priority) { await refine(photo) }
                 }
             }
         }
@@ -625,5 +641,44 @@ struct ImportPipeline: Sendable {
         let values = try? url.resourceValues(forKeys: [.volumeIsRemovableKey, .volumeIsEjectableKey, .volumeIsInternalKey])
         if values?.volumeIsInternal == true { return false }
         return values?.volumeIsRemovable == true || values?.volumeIsEjectable == true
+    }
+}
+
+
+/// Trabalho pesado e síncrono (ImageIO, Core Image, Vision) fora das threads
+/// do Swift Concurrency: com todas elas presas em fotos, o andamento e a
+/// tela paravam. Cada foto tem um limite de tempo.
+enum HeavyWork {
+    static let photoTimeout: TimeInterval = 180
+
+    static func qos(for priority: TaskPriority) -> DispatchQoS.QoSClass {
+        if priority >= .userInitiated { return .userInitiated }
+        if priority >= .medium { return .default }
+        return .utility
+    }
+
+    /// nil se passar do limite (o trabalho continua, mas o resultado é ignorado).
+    static func run<T>(timeout: TimeInterval, qos: DispatchQoS.QoSClass, _ body: @escaping @Sendable () -> T) async -> T? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            let gate = Gate()
+            DispatchQueue.global(qos: qos).async {
+                let value = body()
+                if gate.close() { continuation.resume(returning: value) }
+            }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
+                if gate.close() { continuation.resume(returning: nil) }
+            }
+        }
+    }
+
+    private final class Gate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var closed = false
+        func close() -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            if closed { return false }
+            closed = true
+            return true
+        }
     }
 }

@@ -5,6 +5,9 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Correção urgente (0.9.3)
+- **A análise não trava mais.** Desde a 0.9.0, cada foto rodava várias etapas ao mesmo tempo e podia prender todas as threads do app, e a análise parava logo depois da importação (por exemplo, ao importar numa pasta que já tinha fotos). Agora cada foto é analisada uma etapa de cada vez, fora das threads da tela, com limite de tempo: uma foto que trava fica marcada com erro e as outras continuam. Fotos que já estavam na pasta e estão só no iCloud começam a baixar antes da análise.
+
 ### Correção urgente (0.9.2)
 - **Fim da foto sobreposta ("dupla exposição") depois de usar Redução de Ruído no Lightroom.** O Lightroom guarda no XMP a imagem já sem ruído da foto em que você aplicou a Redução de Ruído (ou a Super Resolução). A pré-edição copiava esse bloco para as fotos parecidas, e o Lightroom mostrava a outra foto por cima. Agora esse bloco nunca passa de uma foto para outra, e os eventos com fotos assim são refeitos sozinhos ao abrir o app (fotos editadas no Lightroom não mudam). A redução de ruído não é copiada: aplique no Lightroom nas fotos que precisarem.
 

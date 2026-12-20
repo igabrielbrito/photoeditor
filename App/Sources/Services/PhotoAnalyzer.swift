@@ -44,7 +44,7 @@ struct PhotoAnalyzer: Sendable {
     /// Resolução máxima (prévia completa embutida no RAW), para as rajadas.
     static let fullSize = 8192
 
-    func analyze(_ url: URL, id: String) async throws -> PhotoAnalysis {
+    func analyze(_ url: URL, id: String) throws -> PhotoAnalysis {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
             throw AnalyzerError.unreadable(url.lastPathComponent)
         }
@@ -53,8 +53,6 @@ struct PhotoAnalyzer: Sendable {
         guard let preview = Self.preview(from: source, maxSize: Self.decodeSize(Self.analysisSize, longest: longest)) else {
             throw AnalyzerError.unreadable(url.lastPathComponent)
         }
-        // A nota estética roda no Neural Engine enquanto o resto é medido.
-        async let aestheticScores = Aesthetics.scoresIfWanted(for: preview, skip: quick)
 
         if let thumbnailsFolder {
             let target = thumbnailsFolder.appendingPathComponent(id + ".jpg")
@@ -69,20 +67,18 @@ struct PhotoAnalyzer: Sendable {
         // estilo de imagem e a correção automática de luz da Canon, que mudam
         // de foto para foto). A prévia continua para nitidez, rostos e cena.
         let isRAW = ImportSettings.rawExtensions.contains(url.pathExtension.lowercased())
-        // O RAW é revelado (pequeno) ao mesmo tempo que o Vision olha a prévia.
-        async let rawTask: RawMetering? = isRAW ? Self.rawMetering(url, matching: gray) : nil
+        // Uma etapa de cada vez: rodar em paralelo dentro da foto prendia todas
+        // as threads e podia travar a análise (0.9.0).
+        let raw: RawMetering? = isRAW ? Self.rawMetering(url, matching: gray) : nil
 
         var faces: [FaceInfo] = []
         var featurePrint: [Float]?
         let handler = VNImageRequestHandler(cgImage: preview, orientation: .up, options: [:])
         let landmarksRequest = VNDetectFaceLandmarksRequest()
         let printRequest = VNGenerateImageFeaturePrintRequest()
-        // Todos os pedidos do Vision numa passada só (a imagem é preparada uma vez).
         let sceneRequests = SceneRequests(quick: quick)
-        let firstPass: [VNRequest] = [landmarksRequest, printRequest]
-        let together = (try? handler.perform(firstPass + sceneRequests.all)) != nil
         do {
-            if !together { try handler.perform([landmarksRequest, printRequest]) }
+            try handler.perform([landmarksRequest, printRequest])
             let observations = landmarksRequest.results ?? []
             var qualities: [Double?] = Array(repeating: nil, count: observations.count)
             if !observations.isEmpty {
@@ -112,8 +108,7 @@ struct PhotoAnalyzer: Sendable {
         }
 
         // O que aparece na cena, pessoas, pose, atenção e silhueta.
-        let scene = Self.sceneObservations(sceneRequests, handler: handler, alreadyPerformed: together)
-        let raw = await rawTask
+        let scene = Self.sceneObservations(sceneRequests, handler: handler, alreadyPerformed: false)
         let rawGray = raw?.gray
         let lumaGray = rawGray ?? gray
         let exposure = lumaGray?.exposureStats() ?? ExposureStats(meanLuma: 0.5, highlightClip: 0, shadowClip: 0)
@@ -152,7 +147,7 @@ struct PhotoAnalyzer: Sendable {
         }
         let tone = gray.map { ToneAnalyzer.analyze(gray: $0, color: rgb) }
 
-        let scores = await aestheticScores
+        let scores = Aesthetics.scoresIfWanted(for: preview, skip: quick)
         let aesthetic = scores?.overall
         let utility = scores?.isUtility
         let temperature = raw?.temperature
@@ -631,14 +626,11 @@ enum Aesthetics {
     }
 
     /// nil na análise rápida ou se o macOS não conseguir calcular.
-    static func scoresIfWanted(for image: CGImage, skip: Bool) async -> Scores? {
+    static func scoresIfWanted(for image: CGImage, skip: Bool) -> Scores? {
         guard !skip else { return nil }
-        return try? await scores(for: image)
-    }
-
-    static func scores(for image: CGImage) async throws -> Scores {
-        let request = CalculateImageAestheticsScoresRequest()
-        let observation = try await request.perform(on: image)
+        let request = VNCalculateImageAestheticsScoresRequest()
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up, options: [:])
+        guard (try? handler.perform([request])) != nil, let observation = request.results?.first else { return nil }
         return Scores(overall: Double(observation.overallScore), isUtility: observation.isUtility)
     }
 }
