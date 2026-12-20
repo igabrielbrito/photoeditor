@@ -408,7 +408,7 @@ struct ReviewWindow: View {
 
     /// Gesto do trackpad em andamento.
     /// Quanto os dedos andam no trackpad para decidir.
-    static let swipeDistance: CGFloat = 50
+    static let swipeDistance: CGFloat = 80
 
     struct ScrollState {
         var x: CGFloat = 0
@@ -507,7 +507,7 @@ private struct ReviewStage: View {
         return Double(max(-1, min(1, offset / full)))
     }
 
-    static func dragDistance(width: CGFloat) -> CGFloat { max(60, width * 0.05) }
+    static func dragDistance(width: CGFloat) -> CGFloat { max(90, width * 0.07) }
 
     var body: some View {
         GeometryReader { geometry in
@@ -679,7 +679,7 @@ private struct ReviewStage: View {
                 let distance = value.translation.width
                 let predicted = value.predictedEndTranslation.width
                 dragging = false
-                if abs(distance) > Self.dragDistance(width: width) || abs(predicted) > max(200, width * 0.18) {
+                if abs(distance) > Self.dragDistance(width: width) || abs(predicted) > max(280, width * 0.24) {
                     onDecide((abs(distance) > 30 ? distance : predicted) > 0 ? .keep : .reject)
                 } else {
                     withAnimation(.snappy) { dragOffset = 0 }
@@ -703,7 +703,7 @@ private struct ReviewStage: View {
             stroke.lastMove = now
             if stroke.waiting {
                 // Depois de decidir: espera uma pausa (ou meio segundo) para armar de novo.
-                guard paused || now - stroke.decidedAt > 0.5 else { return }
+                guard paused || now - stroke.decidedAt > 0.65 else { return }
                 stroke.waiting = false
                 stroke.anchor = point
             }
@@ -754,10 +754,10 @@ private struct HoverStroke {
     var waiting = false
     var decidedAt: CFTimeInterval = 0
     /// Parar o ponteiro por esse tempo começa um gesto novo.
-    static let pause: CFTimeInterval = 0.14
+    static let pause: CFTimeInterval = 0.18
 
     /// Quanto o ponteiro anda para decidir (curto, como um gesto do trackpad).
-    static func distance(width: CGFloat) -> CGFloat { min(110, max(64, width * 0.05)) }
+    static func distance(width: CGFloat) -> CGFloat { min(170, max(100, width * 0.08)) }
 }
 
 /// A foto grande: aparece na hora com a miniatura e troca pela prévia em

@@ -5,6 +5,9 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Gestos da revisão um pouco menos sensíveis (0.10.2)
+- Na 0.10.1 um movimento mínimo já decidia. Agora o ponteiro, o trackpad e o arrastar pedem um movimento um pouco maior (ainda curto, sem atravessar a tela), e a pausa para começar o próximo gesto ficou um pouco mais longa.
+
 ### Correção de lente certa em cada foto e revisão mais sensível (0.10.1)
 - **Correção de lente pela lente de cada foto.** O preset guardava a lente com que foi feito (a Sigma 35 mm, por exemplo) e todas as fotos saíam com a correção de distorção, vinheta e aberração dessa lente, mesmo feitas com a 135 ou com a lente de outro fotógrafo. Agora o XMP sai com o perfil de lente em "Auto": o Lightroom escolhe a lente certa de cada foto (as intensidades do preset continuam). Os eventos que já existem, como os de antes desta versão, são corrigidos ao abrir o app, em segundo plano; fotos que você editou no Lightroom não mudam.
 - **Brilho verde ou vermelho em volta da janela na revisão.** Enquanto você move a foto, a luz avança pela borda no sentido do gesto (verde para manter, vermelho para rejeitar); ao decidir, uma onda em HDR atravessa a janela e confirma a escolha.
