@@ -518,6 +518,13 @@ struct ProfileEditor: View {
     private var cullingSection: some View {
         Section {
             Toggle("Pré-selecionar fotos", isOn: profile.culling.enabled)
+            Toggle(isOn: profile.culling.useLearning) {
+                Text("Escolher como eu escolho")
+                Text("Aprende com as fotos que você revisou e decide como você decidiria, quando acerta mais que as regras.")
+            }
+            if profile.wrappedValue.culling.useLearning {
+                LearningStatusLabel(state: model.selectionLearning[profile.wrappedValue.id])
+            }
             Picker("Rigor", selection: profile.culling.rigor) {
                 ForEach(Rigor.allCases, id: \.self) { Text($0.label).tag($0) }
             }

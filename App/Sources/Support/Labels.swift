@@ -14,6 +14,7 @@ extension CullReason {
         case .badExpression: return "Careta"
         case .missedFocus: return "Foco no fundo"
         case .croppedFace: return "Rosto cortado"
+        case .learned: return "Pelo seu critério"
         }
     }
 
@@ -27,6 +28,7 @@ extension CullReason {
         case .badExpression: return "Caretas"
         case .missedFocus: return "Foco no fundo"
         case .croppedFace: return "Rostos cortados"
+        case .learned: return "Pelo seu critério"
         }
     }
 
@@ -40,6 +42,7 @@ extension CullReason {
         case .badExpression: return "face.dashed"
         case .missedFocus: return "scope"
         case .croppedFace: return "crop"
+        case .learned: return "person.crop.circle.badge.checkmark"
         }
     }
 }
@@ -48,6 +51,7 @@ extension FocusLevel {
     var label: String {
         switch self {
         case .off: return "Desligado"
+        case .minimal: return "Mínimo"
         case .tolerant: return "Tolerante"
         case .normal: return "Normal"
         case .demanding: return "Exigente"
@@ -58,6 +62,7 @@ extension FocusLevel {
     var explanation: String {
         switch self {
         case .off: return "Não confere o foco."
+        case .minimal: return "Só tira as totalmente borradas. Fica quase tudo."
         case .tolerant: return "Só tira as muito borradas. Bom para fotos de voluntários."
         case .normal: return "Tira as que estão claramente fora de foco."
         case .demanding: return "Só fica o que está bem focado."
@@ -540,6 +545,7 @@ extension CullingSettings {
         case .badExpression: return expression
         case .missedFocus: return missedFocus
         case .croppedFace: return croppedFace
+        case .learned: return .reject
         }
     }
 
@@ -552,6 +558,7 @@ extension CullingSettings {
         case .badExpression: expression = action
         case .missedFocus: missedFocus = action
         case .croppedFace: croppedFace = action
+        case .learned: break
         }
     }
 }

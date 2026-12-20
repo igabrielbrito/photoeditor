@@ -230,12 +230,19 @@ public final class SessionStore {
 
     public func loadAll() -> [ImportSession] {
         guard let files = try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return [] }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return files
-            .filter { $0.pathExtension == "json" }
-            .compactMap { try? decoder.decode(ImportSession.self, from: Data(contentsOf: $0)) }
-            .sorted { $0.createdAt > $1.createdAt }
+        let jsons = files.filter { $0.pathExtension == "json" }
+        // Eventos grandes têm dezenas de MB: lê vários ao mesmo tempo.
+        var loaded = [ImportSession?](repeating: nil, count: jsons.count)
+        let lock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: jsons.count) { index in
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            let session = try? decoder.decode(ImportSession.self, from: Data(contentsOf: jsons[index]))
+            lock.lock()
+            loaded[index] = session
+            lock.unlock()
+        }
+        return loaded.compactMap { $0 }.sorted { $0.createdAt > $1.createdAt }
     }
 
     public func delete(_ id: UUID) {

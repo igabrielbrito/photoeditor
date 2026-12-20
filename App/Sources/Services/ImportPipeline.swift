@@ -121,6 +121,8 @@ struct ImportPipeline: Sendable {
     let model: TrainedModel?
     let preferredMethod: PredictionMethod?
     let corrector: ResidualCorrector?
+    /// O que o app aprendeu com as suas revisões (manter/rejeitar).
+    let selection: SelectionModel?
     let progress: @Sendable (JobProgress) async -> Void
     let event: @Sendable (PipelineEvent) async -> Void
     let checkpoint: @Sendable (ImportSession) async -> Void
@@ -321,7 +323,7 @@ struct ImportPipeline: Sendable {
         // 4. Selecionar e pré-editar (com o evento inteiro)
         let decideStart = Date()
         await progress(JobProgress(phase: .deciding))
-        Self.decide(&session, profile: profile, cull: configuration.cull, edit: configuration.edit, presets: presets, examples: examples, model: model, preferredMethod: preferredMethod, corrector: corrector)
+        Self.decide(&session, profile: profile, cull: configuration.cull, edit: configuration.edit, presets: presets, examples: examples, model: model, preferredMethod: preferredMethod, corrector: corrector, selection: selection)
         timings.decisionSeconds = Date().timeIntervalSince(decideStart)
         await event(.decided(Self.summary(of: session, presetNames: presetNames)))
 
@@ -456,13 +458,17 @@ struct ImportPipeline: Sendable {
         PlanningContext(styleBook: profile.styleBook, styleOverride: session.styleOverride, eventID: session.id, recency: profile.editing.recency, now: Date(), intensity: session.intensity ?? .full, allowMonochrome: session.allowMonochrome ?? true)
     }
 
-    static func decide(_ session: inout ImportSession, profile: Profile, cull: Bool, edit: Bool, presets: [LightroomPreset], examples: [ExampleRecord], model: TrainedModel?, preferredMethod: PredictionMethod?, corrector: ResidualCorrector? = nil) {
+    static func decide(_ session: inout ImportSession, profile: Profile, cull: Bool, edit: Bool, presets: [LightroomPreset], examples: [ExampleRecord], model: TrainedModel?, preferredMethod: PredictionMethod?, corrector: ResidualCorrector? = nil, selection: SelectionModel? = nil) {
         adoptLegacySidecars(&session)
         let analyses = session.photos.compactMap(\.analysis)
         // A seleção ajustada só para este evento tem prioridade sobre a do perfil.
         var culling = session.cullingOverride ?? profile.culling
         culling.enabled = cull && profile.culling.enabled
-        let decisions = CullingEngine.evaluate(analyses, settings: culling, output: profile.output)
+        var decisions = CullingEngine.evaluate(analyses, settings: culling, output: profile.output)
+        // Como você escolheria (aprendido com as suas revisões), quando ele acerta mais que as regras.
+        if culling.enabled, culling.useLearning, let selection {
+            SelectionLearning.apply(selection, to: &decisions, photos: analyses)
+        }
 
         var editing = profile.editing
         editing.enabled = edit && profile.editing.enabled

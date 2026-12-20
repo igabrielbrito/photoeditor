@@ -39,6 +39,9 @@ enum DemoData {
         }
 
         model.sessions = [running, main, older]
+        // O que o app aprendeu com as revisões (como depois de revisar alguns eventos).
+        let demoModel = SelectionModel(ensemble: TreeEnsemble.fit(rows: [[0], [1]], targets: [0, 1]), threshold: 0.5, margin: 0.1, labels: 3016, kept: 1870, rejected: 1146, accuracy: 0.87, rulesAccuracy: 0.71)
+        model.selectionLearning[profile.id] = SelectionLearningState(outcome: .trained(demoModel))
         for session in model.sessions { try? model.sessionStore.save(session) }
         // Fotos deste evento já editadas no Lightroom (mostra o aviso para aprender).
         model.lightroomEdits[main.id] = 312
@@ -120,7 +123,7 @@ enum DemoData {
             model.selection = .home
             model.updater.showDemo()
         case "review":
-            // Revisão rápida das rejeitadas, com os atalhos.
+            // Revisão rápida (janela própria), com a tira de miniaturas e os atalhos.
             model.selection = .session(main.id)
             model.demoOpensReview = true
         case "training-hud":
@@ -260,7 +263,10 @@ enum DemoData {
             }
             session.photos[index].setPlan(plan)
         }
-        if session.photos.count > 10 { session.photos[10].override = .keep }
+        // As primeiras fotos já revisadas (a revisão mostra o que falta).
+        for index in session.photos.indices.prefix(14) {
+            session.photos[index].override = index == 3 ? .keep : session.photos[index].verdict
+        }
         return session
     }
 

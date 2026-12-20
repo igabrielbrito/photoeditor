@@ -37,3 +37,19 @@ enum ThumbnailZoom {
         defaults.set(clamp(current + Double(direction) * 45), forKey: key)
     }
 }
+
+/// Etiqueta "P&B": a edição da foto é em preto e branco (a prévia mostra as
+/// cores da câmera).
+struct MonochromeTag: View {
+    var body: some View {
+        Text("P&B")
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(.black.opacity(0.6), in: Capsule())
+            .padding(7)
+            .help("A edição desta foto é em preto e branco")
+            .accessibilityLabel("Edição em preto e branco")
+    }
+}

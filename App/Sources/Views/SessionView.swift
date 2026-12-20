@@ -57,7 +57,8 @@ struct SessionView: View {
     @AppStorage("showInspector") private var showInspector = true
     @AppStorage(ThumbnailZoom.key) private var cellSize: Double = ThumbnailZoom.defaultSize
     @State private var pinchBase: Double?
-    @State private var previewing = false
+    @State private var onlyUnreviewed = false
+    @Environment(\.openWindow) private var openWindow
     @State private var showingSummary = false
     @State private var showingTuner = false
     @State private var showingEditTuner = false
@@ -82,6 +83,7 @@ struct SessionView: View {
             }
             if let reason, !(photo.effectiveDecision?.allReasons.contains(reason) ?? false) { return false }
             if let editFilter, !editFilter.matches(photo) { return false }
+            if onlyUnreviewed, photo.override != nil { return false }
             return true
         }
     }
@@ -130,14 +132,6 @@ struct SessionView: View {
                 .sheet(isPresented: $showingSummary) {
                     SessionSummarySheet(session: session)
                 }
-                .sheet(isPresented: $previewing) {
-                    PreviewSheet(
-                        session: session,
-                        photoIDs: visiblePhotos.map(\.id),
-                        selectedID: Binding(get: { self.selectedID ?? "" }, set: { self.selectedID = $0 }),
-                        filter: filter
-                    )
-                }
                 .task(id: sessionID) {
                     // Notas que você deu no Lightroom e fotos que estão só no iCloud.
                     model.refreshSession(sessionID)
@@ -153,17 +147,21 @@ struct SessionView: View {
                     }
                     if model.demoOpensReview {
                         model.demoOpensReview = false
-                        filter = .rejected
-                        selectedID = visiblePhotos.first?.id
-                        previewing = true
+                        openReview(.all, start: visiblePhotos.dropFirst(14).first?.id)
                     }
                     if model.demoOpensPreview {
                         model.demoOpensPreview = false
                         selectedID = visiblePhotos.dropFirst(5).first?.id
-                        previewing = true
+                        openReview(.all, start: selectedID)
                     }
                 }
         }
+    }
+
+    /// Abre a revisão (janela própria) com as fotos do filtro, a partir de uma foto.
+    private func openReview(_ scope: ReviewScope, start: String?) {
+        model.requestReview(sessionID, scope: scope, startID: start)
+        openWindow(id: "review", value: sessionID)
     }
 
     private func subtitle(_ session: ImportSession) -> String {
@@ -211,6 +209,7 @@ struct SessionView: View {
                     filter = .all
                     reason = nil
                     editFilter = nil
+                    onlyUnreviewed = false
                 }
             }
         } else {
@@ -237,11 +236,13 @@ struct SessionView: View {
                         }
                         TipView(keysTip)
                             .tipBackground(.fill.quinary)
-                        if filter != .all {
-                            QuickReviewBar(count: photos.count, filter: filter) {
-                                selectedID = photos.first?.id
-                                previewing = true
-                            }
+                        if session.status == .ready {
+                            ReviewProgressBar(
+                                reviewed: model.reviewedCount(session),
+                                total: session.photos.filter { $0.analysis != nil }.count,
+                                onReviewRemaining: { openReview(.remaining, start: nil) },
+                                onReviewAll: { openReview(scopeForFilter, start: selectedID) }
+                            )
                         }
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 18) {
                             ForEach(photos) { photo in
@@ -253,7 +254,7 @@ struct SessionView: View {
                                 .id(photo.id)
                                 .onTapGesture(count: 2) {
                                     selectedID = photo.id
-                                    previewing = true
+                                    openReview(scopeForFilter, start: photo.id)
                                 }
                                 .onTapGesture {
                                     selectedID = photo.id
@@ -285,7 +286,7 @@ struct SessionView: View {
                 .onKeyPress(.downArrow) { move(columns, in: photos, proxy: proxy) }
                 .onKeyPress(.space) {
                     guard selectedID != nil else { return .ignored }
-                    previewing = true
+                    openReview(scopeForFilter, start: selectedID)
                     return .handled
                 }
                 .onKeyPress(characters: CharacterSet(charactersIn: "pxuPXU")) { press in
@@ -299,6 +300,16 @@ struct SessionView: View {
                 .onChange(of: geometry.size.width) { columns = columnCount(for: geometry.size.width) }
                 .onChange(of: cellSize) { columns = columnCount(for: geometry.size.width) }
             }
+        }
+    }
+
+    /// A revisão aberta da grade mostra as mesmas fotos do filtro.
+    private var scopeForFilter: ReviewScope {
+        if onlyUnreviewed { return .remaining }
+        switch filter {
+        case .all: return .all
+        case .kept: return .kept
+        case .rejected: return .rejected
         }
     }
 
@@ -350,7 +361,7 @@ struct SessionView: View {
         Divider()
         Button("Ver em Tamanho Grande", systemImage: "arrow.up.left.and.arrow.down.right") {
             selectedID = photo.id
-            previewing = true
+            openReview(scopeForFilter, start: photo.id)
         }
         Button("Mostrar no Finder", systemImage: "folder") { Finder.reveal(session.folderURL.appendingPathComponent(photo.id)) }
     }
@@ -385,6 +396,8 @@ struct SessionView: View {
 
         ToolbarItem {
             Menu {
+                Toggle("Só as que Faltam Revisar (\(model.photosLeftToReview(session)))", systemImage: "hand.raised.slash", isOn: $onlyUnreviewed)
+                Divider()
                 Picker("Motivo", selection: $reason) {
                     Label("Qualquer motivo", systemImage: "circle.dashed").tag(CullReason?.none)
                     Divider()
@@ -404,10 +417,20 @@ struct SessionView: View {
                 }
                 .pickerStyle(.inline)
             } label: {
-                Label("Filtrar", systemImage: reason == nil && editFilter == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                Label("Filtrar", systemImage: reason == nil && editFilter == nil && !onlyUnreviewed ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
             }
             .disabled(showsStage)
-            .help(reason.map { "Mostrando: \($0.pluralLabel.lowercased())" } ?? editFilter.map { "Mostrando: \($0.label.lowercased())" } ?? "Filtrar por motivo ou pela pré-edição")
+            .help(onlyUnreviewed ? "Mostrando: só as que faltam revisar" : (reason.map { "Mostrando: \($0.pluralLabel.lowercased())" } ?? editFilter.map { "Mostrando: \($0.label.lowercased())" } ?? "Filtrar por motivo, pela pré-edição ou pelo que falta revisar"))
+        }
+
+        ToolbarItem {
+            Button {
+                openReview(.remaining, start: nil)
+            } label: {
+                Label("Revisar", systemImage: "rectangle.stack")
+            }
+            .disabled(showsStage || session.status != .ready)
+            .help("Revisar uma a uma as fotos que faltam (→ mantém, ← rejeita)")
         }
 
         ToolbarItem {
@@ -646,10 +669,12 @@ private struct PhotoCell: View {
                 .aspectRatio(3 / 2, contentMode: .fit)
                 .overlay { ThumbnailImage(url: thumbnail, contentMode: .fit) }
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .opacity(rejected ? 0.38 : 1)
-                // A miniatura é a cor da câmera: mostra em P&B quando a edição é P&B.
-                .saturation(photo.plan?.isMonochrome == true ? 0 : (rejected ? 0.4 : 1))
+                // Sempre nas cores da câmera (a edição P&B só aparece no Lightroom).
+                .opacity(rejected ? 0.5 : 1)
                 .overlay(alignment: .topLeading) { statusBadge(rejected: rejected) }
+                .overlay(alignment: .bottomLeading) {
+                    if photo.plan?.isMonochrome == true, !rejected { MonochromeTag() }
+                }
                 .overlay(alignment: .topTrailing) {
                     if photo.override != nil {
                         badge("hand.raised.fill", color: selectionColor)
@@ -723,29 +748,38 @@ private struct PhotoCell: View {
     }
 }
 
-/// Atalho para revisar uma a uma as fotos do filtro (rejeitadas ou mantidas).
-struct QuickReviewBar: View {
-    let count: Int
-    let filter: VerdictFilter
-    var action: () -> Void
+/// Quantas fotos você já revisou e o atalho para revisar as que faltam.
+struct ReviewProgressBar: View {
+    let reviewed: Int
+    let total: Int
+    var onReviewRemaining: () -> Void
+    var onReviewAll: () -> Void
+
+    private var left: Int { max(total - reviewed, 0) }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: filter == .rejected ? "xmark.circle" : "checkmark.circle")
-                .font(.title3)
-                .foregroundStyle(.secondary)
+        HStack(spacing: 14) {
+            Image(systemName: left == 0 ? "checkmark.circle.fill" : "rectangle.stack")
+                .font(.title2)
+                .foregroundStyle(left == 0 ? Color.green : Color.secondary)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(filter == .rejected ? "\(Format.photos(count)) rejeitadas" : "\(Format.photos(count)) mantidas")
+            VStack(alignment: .leading, spacing: 4) {
+                Text(left == 0 ? "Todas as \(total.formatted()) fotos revisadas" : "\(reviewed.formatted()) de \(total.formatted()) revisadas · faltam \(left.formatted())")
                     .font(.headline)
-                Text(filter == .rejected
-                     ? "Confira uma a uma: ↑ salva a foto, → deixa rejeitada. O app aprende com as suas escolhas."
-                     : "Confira uma a uma: ↓ rejeita a foto, → deixa mantida. O app aprende com as suas escolhas.")
+                    .monospacedDigit()
+                ProgressView(value: Double(reviewed), total: Double(max(total, 1)))
+                    .frame(maxWidth: 360)
+                Text("→ mantém, ← rejeita e já passa para a próxima. As fotos revisadas ficam como você deixou e ensinam o app.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 12)
-            Button("Revisar Uma a Uma", systemImage: "rectangle.stack", action: action)
+            if left > 0 {
+                Button("Revisar as que Faltam", systemImage: "play.fill", action: onReviewRemaining)
+                    .controlSize(.large)
+                    .fixedSize()
+            }
+            Button(left > 0 ? "Revisar Todas" : "Revisar de Novo", action: onReviewAll)
                 .controlSize(.large)
                 .fixedSize()
         }

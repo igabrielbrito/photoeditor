@@ -22,6 +22,18 @@ struct PhotoEditorApp: App {
         .defaultSize(width: 1320, height: 860)
         .commands { AppCommands(model: model) }
 
+        WindowGroup("Revisão", id: "review", for: UUID.self) { $sessionID in
+            if let sessionID {
+                ReviewWindow(sessionID: sessionID)
+                    .environment(model)
+                    .environmentObject(model.preferences)
+                    .frame(minWidth: 900, minHeight: 600)
+            }
+        }
+        .defaultSize(width: 1440, height: 940)
+        .windowResizability(.contentMinSize)
+        .restorationBehavior(.disabled)
+
         Window("Prévia da Análise", id: "analysis-preview") {
             AnalysisPreviewView()
                 .environment(model)

@@ -31,6 +31,19 @@ struct SelectionTuner: View {
     var body: some View {
         Form {
             Section {
+                Toggle(isOn: $settings.useLearning) {
+                    Text("Escolher como eu escolho")
+                    Text("Usa as fotos que você já revisou, em todos os eventos deste perfil.")
+                }
+                .disabled(!settings.enabled)
+                if settings.useLearning, settings.enabled, let session {
+                    LearningStatusLabel(state: model.selectionLearning[session.profileID], session: session)
+                }
+            } header: {
+                Label("Seu critério", systemImage: "person.crop.circle.badge.checkmark")
+            }
+
+            Section {
                 Picker("Nível", selection: $settings.focusLevel) {
                     ForEach(FocusLevel.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
@@ -57,23 +70,32 @@ struct SelectionTuner: View {
                 Label("Foco", systemImage: "scope")
             }
 
-            Section("Outras regras") {
+            Section {
+                rule("Desfocadas", \.blur)
+                rule("Foco no fundo", \.missedFocus)
+                rule("Caretas", \.expression)
+                rule("Olhos fechados", \.eyesClosed)
+                rule("Estouradas ou escuras", \.badExposure)
+                rule("Rosto cortado", \.croppedFace)
+                rule("Repetidas na sequência", \.duplicates)
+                Stepper(value: $settings.keepPerSequence, in: 1...5) {
+                    LabeledContent("Manter por sequência", value: "\(settings.keepPerSequence)")
+                }
+                .disabled(settings.duplicates == .ignore)
                 Picker("Rigor", selection: $settings.rigor) {
                     ForEach(Rigor.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Picker("Caretas", selection: $settings.expression) {
-                    ForEach(RuleAction.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                Picker("Olhos fechados", selection: $settings.eyesClosed) {
-                    ForEach(RuleAction.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                Stepper(value: $settings.keepPerSequence, in: 1...5) {
-                    LabeledContent("Manter por sequência", value: "\(settings.keepPerSequence)")
-                }
+            } header: {
+                Text("O que fazer com cada problema")
             }
+            .disabled(!settings.enabled)
 
             Section {
+                Toggle(isOn: $settings.enabled) {
+                    Text("Rejeitar automaticamente")
+                    Text("Desligado, todas as fotos ficam mantidas.")
+                }
                 if let session {
                     LabeledContent("Resultado") {
                         Text("\(session.keptCount) mantidas · \(session.rejectedCount) rejeitadas")
@@ -94,7 +116,7 @@ struct SelectionTuner: View {
                     .help("Salva estas regras no perfil")
                 }
             } footer: {
-                Text("Muda só este evento. Suas escolhas manuais e as fotos já editadas no Lightroom ficam como estão.")
+                Text("Muda só este evento. As fotos que você já revisou e as já editadas no Lightroom ficam como estão.")
             }
 
             Section {
@@ -111,10 +133,59 @@ struct SelectionTuner: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 500)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 560, height: 640)
         .onChange(of: settings) {
             withAnimation(.snappy) { model.applyCulling(settings, to: sessionID) }
+        }
+    }
+
+    private func rule(_ title: String, _ keyPath: WritableKeyPath<CullingSettings, RuleAction>) -> some View {
+        Picker(title, selection: Binding(get: { settings[keyPath: keyPath] }, set: { settings[keyPath: keyPath] = $0 })) {
+            ForEach(RuleAction.allCases, id: \.self) { Text($0.label).tag($0) }
+        }
+    }
+}
+
+/// O que o app aprendeu com as suas revisões (e quanto ele acerta).
+struct LearningStatusLabel: View {
+    let state: SelectionLearningState?
+    var session: ImportSession?
+
+    var body: some View {
+        Label {
+            Text(text)
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            if state?.training == true {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: state?.model != nil ? "checkmark.circle" : "info.circle")
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(.secondary)
+    }
+
+    private var text: String {
+        if state?.training == true, state?.outcome == nil { return "Aprendendo com as suas revisões…" }
+        switch state?.outcome {
+        case let .trained(model)?:
+            var text = "Aprendeu com \(Format.photos(model.labels)) revisadas: acerta \(Format.percent(model.accuracy)) das suas escolhas (só as regras: \(Format.percent(model.rulesAccuracy)))."
+            if let session {
+                let changed = session.photos.filter { $0.override == nil && $0.decision?.changedByLearning == true }.count
+                if changed > 0 { text += " Neste evento, decidiu \(Format.photos(changed)) diferente das regras." }
+            }
+            return text
+        case let .notBetter(labels, accuracy, rules)?:
+            return "Com \(Format.photos(labels)) revisadas, ainda não acerta mais que as regras (\(Format.percent(accuracy)) contra \(Format.percent(rules))). Por enquanto valem as regras abaixo."
+        case let .notEnough(labels, _, _)?:
+            let needed = max(SelectionLearning.minimumLabels - labels, 0)
+            if needed > 0 {
+                return "Revise mais \(Format.photos(needed)) para o app começar a aprender (precisa de mantidas e de rejeitadas). Até lá valem as regras abaixo."
+            }
+            return "Para aprender, o app precisa de fotos mantidas e de rejeitadas nas suas revisões. Até lá valem as regras abaixo."
+        case nil:
+            return "Revise as fotos (Revisar) para o app aprender o seu critério. Até lá valem as regras abaixo."
         }
     }
 }

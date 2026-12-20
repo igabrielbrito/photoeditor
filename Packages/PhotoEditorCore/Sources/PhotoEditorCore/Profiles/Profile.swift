@@ -139,6 +139,8 @@ public enum Rigor: String, Codable, CaseIterable, Sendable {
 public enum FocusLevel: String, Codable, CaseIterable, Sendable {
     /// Não confere o foco.
     case off
+    /// Só tira as totalmente borradas (quase desligado).
+    case minimal
     /// Só tira as muito borradas (bom para fotos de voluntários).
     case tolerant
     case normal
@@ -188,6 +190,8 @@ public struct CullingSettings: Equatable, Codable, Sendable {
     /// Ajuste do limite de foco por câmera, aprendido com as suas revisões
     /// (negativo = mais tolerante). "" vale para fotos sem câmera conhecida.
     public var learnedFocusOffsets: [String: Double]
+    /// Usa o que o app aprendeu com as suas revisões (quando ele acerta mais que as regras).
+    public var useLearning: Bool
 
     public init(
         enabled: Bool = true,
@@ -205,7 +209,8 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         focusLevel: FocusLevel = .normal,
         focusTarget: FocusTarget = .eyes,
         focusPerCamera: Bool = true,
-        learnedFocusOffsets: [String: Double] = [:]
+        learnedFocusOffsets: [String: Double] = [:],
+        useLearning: Bool = true
     ) {
         self.enabled = enabled
         self.rigor = rigor
@@ -223,11 +228,12 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         self.focusTarget = focusTarget
         self.focusPerCamera = focusPerCamera
         self.learnedFocusOffsets = learnedFocusOffsets
+        self.useLearning = useLearning
     }
 
     enum CodingKeys: String, CodingKey {
         case enabled, rigor, blur, eyesClosed, badExposure, duplicates, keepPerSequence, sequenceMaxGapSeconds, sequenceMaxDistance
-        case expression, missedFocus, croppedFace, focusLevel, focusTarget, focusPerCamera, learnedFocusOffsets
+        case expression, missedFocus, croppedFace, focusLevel, focusTarget, focusPerCamera, learnedFocusOffsets, useLearning
     }
 
     public init(from decoder: Decoder) throws {
@@ -249,6 +255,7 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         focusTarget = (try? c.decodeIfPresent(FocusTarget.self, forKey: .focusTarget)) ?? d.focusTarget
         focusPerCamera = try c.decodeIfPresent(Bool.self, forKey: .focusPerCamera) ?? d.focusPerCamera
         learnedFocusOffsets = (try? c.decodeIfPresent([String: Double].self, forKey: .learnedFocusOffsets)) ?? d.learnedFocusOffsets
+        useLearning = try c.decodeIfPresent(Bool.self, forKey: .useLearning) ?? d.useLearning
     }
 }
 

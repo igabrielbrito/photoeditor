@@ -106,7 +106,7 @@ public enum CullingCalibration {
 
         // Motivos que você costuma desfazer (fora o foco, que já é ajustado acima).
         let rejected = items.filter { $0.automatic == .reject }
-        for reason in CullReason.allCases where reason != .missedFocus {
+        for reason in CullReason.allCases where reason != .missedFocus && reason != .learned {
             let withReason = rejected.filter { $0.reasons.contains(reason) }
             let rescued = withReason.filter(\.isRescue).count
             if withReason.count >= 8, Double(rescued) / Double(withReason.count) >= 0.6 {

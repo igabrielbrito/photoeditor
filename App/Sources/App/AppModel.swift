@@ -105,6 +105,7 @@ final class AppModel {
     /// Eventos refazendo a seleção e a pré-edição em segundo plano.
     var replanning: Set<UUID> = []
     @ObservationIgnored private var replanTokens: [UUID: Int] = [:]
+    @ObservationIgnored private var cullingTokens: [UUID: Int] = [:]
     @ObservationIgnored private var cloudWatch: [UUID: Task<Void, Never>] = [:]
     /// Atualizações do app.
     let updater = Updater()
@@ -115,7 +116,25 @@ final class AppModel {
     /// Aumenta a cada passo do trabalho (ondulações no brilho).
     var workPulses = 0
     @ObservationIgnored private var workGlowToken = 0
-    @ObservationIgnored private var pendingWrites: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored var pendingWrites: [UUID: Task<Void, Never>] = [:]
+    /// XMP esperando para ser gravados (por evento).
+    @ObservationIgnored var pendingSidecars: [UUID: PendingSidecars] = [:]
+    /// Eventos com XMP sendo gravados agora (em segundo plano).
+    @ObservationIgnored var sidecarsInFlight: Set<UUID> = []
+    @ObservationIgnored let sidecarResults = SidecarResults()
+    /// Eventos esperando para ser salvos em disco.
+    @ObservationIgnored var pendingSaves: Set<UUID> = []
+    @ObservationIgnored var saveTimer: Task<Void, Never>?
+    @ObservationIgnored var saveInFlight = false
+    /// Revisões por perfil esperando para ser salvas.
+    @ObservationIgnored var pendingFeedback: Set<UUID> = []
+    /// O que o app aprendeu com as suas revisões (manter/rejeitar), por perfil.
+    @ObservationIgnored var selectionModels: [UUID: SelectionModel] = [:]
+    /// Situação do aprendizado da seleção, por perfil (para a interface).
+    var selectionLearning: [UUID: SelectionLearningState] = [:]
+    @ObservationIgnored var selectionTraining: [UUID: Task<Void, Never>] = [:]
+    /// Pedidos para a janela de revisão de cada evento (o que mostrar ao abrir).
+    var reviewRequests: [UUID: ReviewRequest] = [:]
     let power = PowerMonitor.shared
     @ObservationIgnored private let sleepGuard = SleepGuard()
 
@@ -164,6 +183,7 @@ final class AppModel {
         for profile in profiles { rematchExamples(of: profile.id) }
         restoreRejectFlags()
         lockReviewedPhotos()
+        for profile in profiles { trainSelection(profile.id) }
         repairCopiedPhotoEdits()
         // Uma cópia só, em Aplicativos (depois que a janela abrir).
         Task {
@@ -184,7 +204,7 @@ final class AppModel {
             var session = sessions[index]
             writeSidecars(&session, profile: profile, only: ids)
             sessions[index] = session
-            try? sessionStore.save(session)
+            saveLater(session.id)
         }
     }
 
@@ -434,6 +454,7 @@ final class AppModel {
             model: models[profileID],
             preferredMethod: reports[profileID]?.bestMethod,
             corrector: correctors[profileID],
+            selection: selectionModels[profileID],
             progress: { @MainActor [weak self] progress in
                 self?.jobs[sessionID] = progress
             },
@@ -518,7 +539,7 @@ final class AppModel {
             sessions[index].photos[photoIndex].analysis = nil
             sessions[index].photos[photoIndex].error = nil
         }
-        try? sessionStore.save(sessions[index])
+        saveLater(sessions[index].id)
         resumeAnalysis(sessionID)
     }
 
@@ -542,7 +563,7 @@ final class AppModel {
                 }
                 return
             }
-            try? sessionStore.save(sessions[index])
+            saveLater(sessions[index].id)
         }
     }
 
@@ -556,7 +577,7 @@ final class AppModel {
         } else {
             sessions.insert(session, at: 0)
         }
-        try? sessionStore.save(session)
+        saveLater(session.id)
     }
 
     func session(_ id: UUID) -> ImportSession? {
@@ -586,11 +607,14 @@ final class AppModel {
             }
         }
         recordFeedback(feedback, profileID: session.profileID)
-        if let profile = profile(session.profileID), session.status == .ready {
-            writeSidecars(&session, profile: profile, only: Set(photoIDs), decided: Set(photoIDs))
-        }
         sessions[index] = session
-        try? sessionStore.save(session)
+        // XMP e o arquivo do evento são gravados logo depois, fora da tela
+        // (decidir e passar para a próxima fica instantâneo).
+        if session.status == .ready {
+            queueSidecars(sessionID, ids: Set(photoIDs), decided: Set(photoIDs), delay: .milliseconds(400))
+        }
+        saveLater(sessionID)
+        if session.status == .ready { selectionLabelsChanged(session.profileID) }
     }
 
     /// Na revisão rápida, você confirmou a decisão do app (→): também ensina.
@@ -619,7 +643,7 @@ final class AppModel {
                 sessions[index].photos[photoIndex].override = review.chosen
                 changed = true
             }
-            if changed { try? sessionStore.save(sessions[index]) }
+            if changed { saveLater(sessions[index].id) }
         }
         UserDefaults.standard.set(true, forKey: key)
     }
@@ -673,7 +697,7 @@ final class AppModel {
         var list = feedback(for: profileID) + items
         if list.count > 6000 { list.removeFirst(list.count - 6000) }
         feedbackCache[profileID] = list
-        try? profileStore.saveFeedback(list, for: profileID)
+        saveFeedbackLater(profileID)
     }
 
     /// Ajusta a pré-seleção do perfil com o que as suas revisões ensinaram
@@ -721,7 +745,7 @@ final class AppModel {
             }
         }
         sessions[index] = session
-        try? sessionStore.save(session)
+        saveLater(session.id)
     }
 
     /// Nomes dos presets de um perfil (para as palavras-chave "testar …").
@@ -756,10 +780,11 @@ final class AppModel {
         let model = models[profile.id]
         let method = reports[profile.id]?.bestMethod
         let corrector = correctors[profile.id]
+        let selection = selectionModels[profile.id]
         Task.detached(priority: .userInitiated) { [weak self] in
             var decided = session
             let examples = store.loadExamples(for: profile.id)
-            ImportPipeline.decide(&decided, profile: profile, cull: true, edit: true, presets: presets, examples: examples, model: model, preferredMethod: method, corrector: corrector)
+            ImportPipeline.decide(&decided, profile: profile, cull: true, edit: true, presets: presets, examples: examples, model: model, preferredMethod: method, corrector: corrector, selection: selection)
             let result = decided
             await MainActor.run {
                 // Uma escolha mais nova já está sendo calculada: esta não vale mais.
@@ -787,11 +812,11 @@ final class AppModel {
                 session.photos[photoIndex].recordWritten(written)
             }
         }
-        let report = writeSidecars(&session, profile: profile)
         sessions[index] = session
-        try? sessionStore.save(session)
+        saveLater(session.id)
         flashWorkGlow()
-        completion?(report)
+        // Os XMP são gravados fora da tela (o evento inteiro é conferido).
+        queueSidecars(session.id, ids: nil, delay: .zero) { report in completion?(report) }
     }
 
     // MARK: - Ajustar a edição de um evento
@@ -828,7 +853,7 @@ final class AppModel {
         session.cropping = choice.cropping == newProfile.editing.cropping ? nil : choice.cropping
         session.allowMonochrome = choice.allowMonochrome ? nil : false
         sessions[index] = session
-        try? sessionStore.save(session)
+        saveLater(session.id)
         replan(sessionID)
     }
 
@@ -840,17 +865,32 @@ final class AppModel {
     func applyCulling(_ settings: CullingSettings, to sessionID: UUID) {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
               let profile = profile(sessions[index].profileID) else { return }
-        var session = sessions[index]
-        session.cullingOverride = settings == profile.culling ? nil : settings
-        let decisions = CullingEngine.evaluate(session.photos.compactMap(\.analysis), settings: settings, output: profile.output)
-        for photoIndex in session.photos.indices {
-            if let decision = decisions[session.photos[photoIndex].id] { session.photos[photoIndex].decision = decision }
+        sessions[index].cullingOverride = settings == profile.culling ? nil : settings
+        saveLater(sessionID)
+        let analyses = sessions[index].photos.compactMap(\.analysis)
+        let output = profile.output
+        let learned = settings.enabled && settings.useLearning ? selectionModels[profile.id] : nil
+        let token = (cullingTokens[sessionID] ?? 0) + 1
+        cullingTokens[sessionID] = token
+        // A conta roda fora da tela (eventos grandes levavam um tempo a cada clique).
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var decisions = CullingEngine.evaluate(analyses, settings: settings, output: output)
+            if let learned { SelectionLearning.apply(learned, to: &decisions, photos: analyses) }
+            let result = decisions
+            await MainActor.run {
+                guard let self, self.cullingTokens[sessionID] == token,
+                      let index = self.sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+                var session = self.sessions[index]
+                for photoIndex in session.photos.indices {
+                    if let decision = result[session.photos[photoIndex].id] { session.photos[photoIndex].decision = decision }
+                }
+                self.sessions[index] = session
+                self.flashWorkGlow()
+                // Uma pré-edição sendo refeita usava a seleção anterior: refaz com esta.
+                if self.replanning.contains(sessionID) { self.replan(sessionID) }
+                self.scheduleSidecarWrite(sessionID)
+            }
         }
-        sessions[index] = session
-        flashWorkGlow()
-        // Uma pré-edição sendo refeita usava a seleção anterior: refaz com esta.
-        if replanning.contains(sessionID) { replan(sessionID) }
-        scheduleSidecarWrite(sessionID)
     }
 
     /// Seleção em uso no evento (a ajustada, senão a do perfil).
@@ -865,45 +905,26 @@ final class AppModel {
         save(profile)
         if let index = sessions.firstIndex(where: { $0.id == sessionID }) {
             sessions[index].cullingOverride = nil
-            try? sessionStore.save(sessions[index])
+            saveLater(sessions[index].id)
         }
     }
 
     /// Grava os XMP um instante depois da última mudança (enquanto você ajusta, não grava a cada clique).
     private func scheduleSidecarWrite(_ sessionID: UUID) {
-        pendingWrites[sessionID]?.cancel()
-        pendingWrites[sessionID] = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(700))
-            guard !Task.isCancelled, let self else { return }
-            self.writeSidecarsNow(sessionID)
-        }
+        queueSidecars(sessionID, ids: nil, delay: .milliseconds(700))
     }
 
-    /// Grava na hora os XMP que estavam esperando.
+    /// Grava na hora os XMP e os eventos que estavam esperando.
     func flushPendingWrites() {
-        for (sessionID, task) in pendingWrites {
-            task.cancel()
-            writeSidecarsNow(sessionID)
-        }
-    }
-
-    private func writeSidecarsNow(_ sessionID: UUID) {
-        guard let index = sessions.firstIndex(where: { $0.id == sessionID }), let profile = profile(sessions[index].profileID) else { return }
-        var session = sessions[index]
-        if session.status == .ready {
-            writeSidecars(&session, profile: profile)
-        }
-        sessions[index] = session
-        try? sessionStore.save(session)
-        pendingWrites[sessionID] = nil
-        workPulses += 1
+        flushSidecarWrites()
+        saveAllNow()
     }
 
     /// Grava os XMP do evento (os que mudaram) e traz as notas que você deu
     /// no Lightroom. `decided`: fotos que você acabou de decidir aqui (a sua
     /// escolha vale mais que a nota antiga do Lightroom).
     @discardableResult
-    private func writeSidecars(_ session: inout ImportSession, profile: Profile, only ids: Set<String>? = nil, decided: Set<String> = []) -> ImportPipeline.WriteReport {
+    func writeSidecars(_ session: inout ImportSession, profile: Profile, only ids: Set<String>? = nil, decided: Set<String> = []) -> ImportPipeline.WriteReport {
         let report = ImportPipeline.writeSidecars(&session, profile: profile, presetNames: presetNames(profile.id), only: ids, decided: decided)
         if report.written > 0 { session.sidecarsUpdatedAt = Date() }
         recordLightroomVerdicts(report.fromLightroom, in: session)
@@ -911,7 +932,7 @@ final class AppModel {
     }
 
     /// As notas que você deu no Lightroom também ensinam a seleção.
-    private func recordLightroomVerdicts(_ changes: [(photoID: String, verdict: Verdict)], in session: ImportSession) {
+    func recordLightroomVerdicts(_ changes: [(photoID: String, verdict: Verdict)], in session: ImportSession) {
         guard session.status == .ready, !changes.isEmpty else { return }
         let items = changes.compactMap { change -> CullFeedback? in
             guard let photo = session.photos.first(where: { $0.id == change.photoID }) else { return nil }
@@ -958,7 +979,7 @@ final class AppModel {
     private func applyLightroomChanges(_ found: [String: (status: SidecarStatus, knownHash: String?)], edited: Int, to sessionID: UUID) {
         lightroomEdits[sessionID] = edited
         // Uma gravação está para acontecer: ela mesma traz as notas.
-        guard !found.isEmpty, pendingWrites[sessionID] == nil, jobs[sessionID]?.isRunning != true,
+        guard !found.isEmpty, !hasSidecarWork(sessionID), jobs[sessionID]?.isRunning != true,
               let index = sessions.firstIndex(where: { $0.id == sessionID }), let profile = profile(sessions[index].profileID) else { return }
         var session = sessions[index]
         var changes: [(photoID: String, verdict: Verdict)] = []
@@ -990,7 +1011,7 @@ final class AppModel {
         }
         guard changed else { return }
         sessions[index] = session
-        try? sessionStore.save(session)
+        saveLater(session.id)
         recordLightroomVerdicts(changes, in: session)
     }
 
@@ -1091,7 +1112,7 @@ final class AppModel {
     private func markOpenedInLightroom(_ sessionID: UUID) {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         sessions[index].openedInLightroomAt = Date()
-        try? sessionStore.save(sessions[index])
+        saveLater(sessions[index].id)
     }
 
     // MARK: - iCloud
@@ -1119,7 +1140,7 @@ final class AppModel {
     func keepDownloaded(_ sessionID: UUID) {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         sessions[index].keepDownloaded = true
-        try? sessionStore.save(sessions[index])
+        saveLater(sessions[index].id)
         let folder = sessions[index].folderURL
         let files = sessions[index].photos.map(\.id)
         Task.detached(priority: .utility) { ICloud.keepDownloaded(folder, files: files) }
@@ -1130,7 +1151,7 @@ final class AppModel {
     func allowRemoval(_ sessionID: UUID) {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         sessions[index].keepDownloaded = false
-        try? sessionStore.save(sessions[index])
+        saveLater(sessions[index].id)
         ICloud.allowRemoval(sessions[index].folderURL)
     }
 
@@ -1176,7 +1197,10 @@ final class AppModel {
 
     func forgetSession(_ id: UUID) {
         sessions.removeAll { $0.id == id }
-        sessionStore.delete(id)
+        pendingSidecars[id] = nil
+        pendingWrites[id]?.cancel()
+        pendingWrites[id] = nil
+        deleteSessionFile(id)
         try? FileManager.default.removeItem(at: AppInfo.thumbnailsDirectory(for: id))
         if selection == .session(id) { selection = .home }
     }
@@ -1324,7 +1348,7 @@ final class AppModel {
             self.reloadPresetsAndExamples(for: profileID)
             if let sessionID, let index = self.sessions.firstIndex(where: { $0.id == sessionID }) {
                 self.sessions[index].learnedAt = Date()
-                try? self.sessionStore.save(self.sessions[index])
+                self.saveLater(self.sessions[index].id)
                 self.lightroomEdits[sessionID] = 0
             }
             let recognized = result.examples.filter { $0.presetID != nil }.count

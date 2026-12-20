@@ -13,6 +13,8 @@ public enum CullReason: String, Codable, CaseIterable, Sendable {
     case missedFocus
     /// O rosto principal está cortado pela borda.
     case croppedFace
+    /// Rejeitada pelo que o app aprendeu com as suas revisões (sem outro motivo).
+    case learned
 }
 
 public enum Verdict: String, Codable, Sendable {
@@ -40,6 +42,16 @@ public struct CullDecision: Equatable, Codable, Sendable {
     public var focusThreshold: Double?
     /// Parte do limite que veio das suas revisões (já somada em `focusThreshold`).
     public var learnedFocusOffset: Double?
+    /// Chance (0–1) de você manter a foto, pelo que o app aprendeu com as suas revisões.
+    public var keepChance: Double?
+    /// O que as regras tinham decidido, quando o aprendido mudou a decisão.
+    public var ruleVerdict: Verdict?
+
+    /// A decisão veio do que o app aprendeu com as suas revisões (e não das regras).
+    public var changedByLearning: Bool { ruleVerdict != nil && ruleVerdict != verdict }
+
+    /// O que as regras decidiram (antes do aprendido).
+    public var rulesVerdict: Verdict { ruleVerdict ?? verdict }
 
     /// O limite antes do que foi aprendido nas revisões.
     public var baseFocusThreshold: Double? {
@@ -88,6 +100,9 @@ public struct CullingThresholds: Equatable, Sendable {
     public var focusDeviations: Double
     /// Foco mínimo no olho/rosto (0–1), qualquer que seja o resto do evento.
     public var focusFloor: Double = 0.3
+    /// Compara o foco com as outras fotos do evento (desligado no nível
+    /// mínimo: só o muito borrado sai, mesmo num evento todo nítido).
+    public var relativeFocus = true
 
     /// Limites de foco para o nível escolhido (as outras regras seguem o rigor).
     public func applying(_ level: FocusLevel) -> CullingThresholds {
@@ -95,6 +110,8 @@ public struct CullingThresholds: Equatable, Sendable {
         switch level {
         case .off:
             break
+        case .minimal:
+            result.blurDeviations = 4.0; result.absoluteBlurFloor = 5; result.focusDeviations = 4.0; result.focusFloor = 0.16; result.relativeFocus = false
         case .tolerant:
             result.blurDeviations = 2.8; result.absoluteBlurFloor = 10; result.focusDeviations = 2.8; result.focusFloor = 0.3
         case .normal:
@@ -154,7 +171,7 @@ public enum CullingEngine {
                 if settings.focusTarget != .photo, let score = photo.focusScore(settings.focusTarget) {
                     focus = score
                     var threshold = thresholds.focusFloor
-                    if let target = context.focusStats[group] ?? context.focusStats[""] {
+                    if thresholds.relativeFocus, let target = context.focusStats[group] ?? context.focusStats[""] {
                         threshold = max(threshold, target.center - thresholds.focusDeviations * target.spread)
                     }
                     // O que você ensinou nas revisões desta câmera.
@@ -284,6 +301,7 @@ public enum CullingEngine {
         case .badExpression: return settings.expression
         case .missedFocus: return settings.missedFocus
         case .croppedFace: return settings.croppedFace
+        case .learned: return .reject
         }
     }
 
