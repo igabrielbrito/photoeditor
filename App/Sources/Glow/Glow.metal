@@ -114,3 +114,72 @@ fragment float4 glow_fragment(GlowVertexOut in [[stage_in]], constant float *u [
     float alpha = clamp((halo * 0.7 + rimLine) * level, 0.0, 1.0);
     return float4(light * alpha * level, alpha);
 }
+
+// Brilho da revisão: verde (manter) ou vermelho (rejeitar) correndo pela
+// borda na horizontal, no sentido do gesto. Enquanto você arrasta, a luz
+// avança junto; ao decidir, uma onda clara atravessa a janela e apaga.
+//
+// Parâmetros (u[]):
+//  0 largura (px)   1 altura (px)   2 pico HDR (≥ 1)   3 raio do canto
+//  4 largura do halo (px)   5 largura da borda
+//  6 gesto: avanço 0–1   7 gesto: sentido (+1 direita / −1 esquerda)
+//  8 onda: progresso 0–1 (< 0 = sem onda)   9 onda: sentido
+
+static float3 swipeColor(float direction) {
+    float3 keep = float3(0.20, 1.00, 0.42);
+    float3 reject = float3(1.00, 0.24, 0.22);
+    return pow(direction > 0.0 ? keep : reject, float3(2.2));
+}
+
+fragment float4 swipe_fragment(GlowVertexOut in [[stage_in]], constant float *u [[buffer(0)]]) {
+    float2 size = float2(u[0], u[1]);
+    float headroom = u[2];
+    float radius = u[3];
+    float band = u[4];
+    float rim = u[5];
+    float live = u[6];
+    float liveDirection = u[7];
+    float wave = u[8];
+    float waveDirection = u[9];
+
+    float2 p = in.uv * size - size * 0.5;
+    float inside = -roundedRectDistance(p, size * 0.5, radius);
+    if (inside > band * 1.8 || (live <= 0.001 && wave < 0.0)) {
+        return float4(0.0);
+    }
+    float halo = exp(-inside / band * 2.2);
+    float rimLine = exp(-(inside * inside) / max(rim * rim, 0.25));
+    float x = in.uv.x;
+    float3 light = float3(0.0);
+    float alpha = 0.0;
+
+    // Gesto em andamento: a luz enche a borda até onde o gesto chegou,
+    // mais forte na frente.
+    if (live > 0.001) {
+        float f = liveDirection > 0.0 ? x : 1.0 - x;
+        float reach = live * 1.15;
+        float fill = 1.0 - smoothstep(reach - 0.18, reach, f);
+        float front = exp(-pow((f - reach) / 0.07, 2.0));
+        float amount = (fill * 0.55 + front) * smoothstep(0.0, 0.25, live);
+        float a = clamp((halo * 0.75 + rimLine) * amount, 0.0, 1.0);
+        float peak = mix(1.0, headroom, 0.5 + 0.5 * live);
+        light += swipeColor(liveDirection) * (rimLine * peak + halo * 0.9) * a;
+        alpha = max(alpha, a);
+    }
+
+    // Decisão: uma onda atravessa a janela no sentido do gesto e apaga.
+    if (wave >= 0.0) {
+        float f = waveDirection > 0.0 ? x : 1.0 - x;
+        float front = wave * 1.35 - 0.1;
+        float crest = exp(-pow((f - front) / 0.11, 2.0));
+        float trail = (1.0 - smoothstep(front - 0.45, front, f)) * step(f, front);
+        float fade = 1.0 - smoothstep(0.55, 1.0, wave);
+        float amount = (crest * 1.2 + trail * 0.5) * fade;
+        float width = 1.0 + 0.6 * crest;
+        float waveHalo = exp(-inside / (band * width) * 2.2);
+        float a = clamp((waveHalo * 0.8 + rimLine) * amount, 0.0, 1.0);
+        light += swipeColor(waveDirection) * (rimLine * headroom * (1.0 + 0.5 * crest) + waveHalo) * a;
+        alpha = max(alpha, a);
+    }
+    return float4(light, alpha);
+}

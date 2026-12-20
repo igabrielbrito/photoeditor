@@ -1,5 +1,6 @@
 import AppKit
 import PhotoEditorCore
+import QuartzCore
 import SwiftUI
 
 /// Quais fotos entram na revisão.
@@ -92,6 +93,9 @@ struct ReviewWindow: View {
     @State private var scrollMonitor: Any?
     @State private var scrollState = ScrollState()
     @State private var swipeOffset: CGFloat = 0
+    @State private var gestureProgress: Double = 0
+    @State private var flashes = 0
+    @State private var flashKeep = true
     @AppStorage("reviewMouseGestures") private var mouseGestures = true
     @AppStorage("reviewShortcutsShown") private var shortcutsShown = false
     @FocusState private var focused: Bool
@@ -109,6 +113,7 @@ struct ReviewWindow: View {
                     flight: flight,
                     mouseGestures: mouseGestures,
                     swipeOffset: swipeOffset,
+                    gestureProgress: $gestureProgress,
                     onDecide: { verdict in _ = decide(verdict) }
                 )
                 .overlay {
@@ -120,6 +125,11 @@ struct ReviewWindow: View {
                 }
             }
             .background(Color.black)
+            .overlay {
+                SwipeGlow(state: glowState)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
             .preferredColorScheme(.dark)
             .navigationTitle("Revisão")
             .navigationSubtitle(subtitle(session))
@@ -188,6 +198,19 @@ struct ReviewWindow: View {
         }
     }
 
+    /// Brilho verde/vermelho em volta da janela (HDR quando a animação da análise usa HDR).
+    private var glowState: SwipeGlowState {
+        let policy = model.glowPolicy
+        return SwipeGlowState(
+            progress: gestureProgress,
+            flashes: flashes,
+            flashKeep: flashKeep,
+            hdr: policy.hdr,
+            headroomFactor: policy.enabled ? policy.headroomFactor : 1,
+            frameRate: policy.enabled ? policy.frameRate : 60
+        )
+    }
+
     private func subtitle(_ session: ImportSession) -> String {
         let total = session.photos.filter { $0.analysis != nil }.count
         let reviewed = model.reviewedCount(session)
@@ -225,8 +248,8 @@ struct ReviewWindow: View {
             }
             .toggleStyle(.button)
             .help(mouseGestures
-                  ? "Ligado: leve o ponteiro do centro da foto até a borda direita para manter, até a esquerda para rejeitar"
-                  : "Decidir só levando o ponteiro até a borda da foto, sem clicar")
+                  ? "Ligado: um movimento curto do ponteiro para a direita mantém, para a esquerda rejeita"
+                  : "Decidir só movendo o ponteiro para os lados, sem clicar")
         }
 
         ToolbarItem {
@@ -318,6 +341,9 @@ struct ReviewWindow: View {
         flight = Flight(photoID: photo.id, direction: verdict == .keep ? 1 : -1, startOffset: swipeOffset)
         model.setVerdict(verdict, for: [photo.id], in: sessionID)
         swipeOffset = 0
+        gestureProgress = 0
+        flashKeep = verdict == .keep
+        flashes += 1
         advance()
         return .handled
     }
@@ -381,6 +407,9 @@ struct ReviewWindow: View {
     // MARK: - Roda do mouse e trackpad
 
     /// Gesto do trackpad em andamento.
+    /// Quanto os dedos andam no trackpad para decidir.
+    static let swipeDistance: CGFloat = 50
+
     struct ScrollState {
         var x: CGFloat = 0
         var y: CGFloat = 0
@@ -416,11 +445,12 @@ struct ReviewWindow: View {
         if event.phase.contains(.began) { scrollState = ScrollState() }
         scrollState.x += event.scrollingDeltaX
         scrollState.y += event.scrollingDeltaY
-        let horizontal = abs(scrollState.x) > abs(scrollState.y) * 1.5
+        let horizontal = abs(scrollState.x) > abs(scrollState.y)
         if horizontal, !scrollState.decided {
-            // Deslizar para os lados: a foto acompanha os dedos e sai ao passar do limite.
-            swipeOffset = scrollState.x * 1.2
-            if abs(scrollState.x) > 120 {
+            // Deslizar para os lados: a foto acompanha os dedos e sai ao passar do limite
+            // (um movimento curto já decide).
+            swipeOffset = scrollState.x / Self.swipeDistance * ReviewStage.fullOffset
+            if abs(scrollState.x) > Self.swipeDistance {
                 scrollState.decided = true
                 decide(scrollState.x > 0 ? .keep : .reject)
             }
@@ -457,16 +487,27 @@ private struct ReviewStage: View {
     let flight: Flight?
     let mouseGestures: Bool
     let swipeOffset: CGFloat
+    @Binding var gestureProgress: Double
     var onDecide: (Verdict) -> Void
+
+    /// Deslocamento da foto quando o gesto chega ao ponto de decidir.
+    static let fullOffset: CGFloat = 150
 
     @State private var dragOffset: CGFloat = 0
     @State private var dragging = false
     @State private var hoverOffset: CGFloat = 0
-    @State private var hoverArmed = false
-    @State private var hoverOrigin: CGPoint?
+    @State private var stroke = HoverStroke()
     @State private var flights: [Flight] = []
 
     private var offset: CGFloat { dragging ? dragOffset : (swipeOffset != 0 ? swipeOffset : hoverOffset) }
+
+    /// Avanço do gesto até decidir (−1 rejeitar … 1 manter).
+    private func progress(width: CGFloat) -> Double {
+        let full = dragging ? Self.dragDistance(width: width) : Self.fullOffset
+        return Double(max(-1, min(1, offset / full)))
+    }
+
+    static func dragDistance(width: CGFloat) -> CGFloat { max(60, width * 0.05) }
 
     var body: some View {
         GeometryReader { geometry in
@@ -498,6 +539,7 @@ private struct ReviewStage: View {
             .overlay(alignment: .bottom) { hints }
             .gesture(drag(width: geometry.size.width))
             .onContinuousHover { phase in hover(phase, size: geometry.size) }
+            .onChange(of: progress(width: geometry.size.width)) { _, value in gestureProgress = value }
             .onChange(of: flight) { _, new in
                 guard let new else { return }
                 flights.append(new)
@@ -510,7 +552,6 @@ private struct ReviewStage: View {
             }
             .onChange(of: photo?.id) {
                 hoverOffset = 0
-                hoverArmed = false
             }
         }
     }
@@ -536,11 +577,6 @@ private struct ReviewStage: View {
                 Text((decision?.verdict ?? .keep) == .keep ? "Manter" : "Rejeitar")
                     .fontWeight(.semibold)
                     .foregroundStyle((decision?.verdict ?? .keep) == .keep ? Color.green : Color.red)
-                let reasons = decision?.allReasons ?? []
-                if !reasons.isEmpty {
-                    Text("· " + reasons.map(\.label).joined(separator: ", "))
-                        .foregroundStyle(.secondary)
-                }
                 if let chance = decision?.keepChance {
                     Text("· \(Format.percent(chance)) de chance de você manter")
                         .foregroundStyle(.secondary)
@@ -561,24 +597,45 @@ private struct ReviewStage: View {
 
     private func verdictBadge(_ photo: SessionPhoto) -> some View {
         let keep = photo.verdict == .keep
-        return HStack(spacing: 6) {
-            Image(systemName: keep ? "checkmark" : "xmark")
-                .fontWeight(.bold)
-            Text(photo.override == nil ? (keep ? "Mantida pelo app" : "Rejeitada pelo app") : (keep ? "Mantida" : "Rejeitada"))
+        let decision = photo.decision
+        return VStack(alignment: .trailing, spacing: 6) {
+            HStack(spacing: 6) {
+                Image(systemName: keep ? "checkmark" : "xmark")
+                    .fontWeight(.bold)
+                Text(photo.override == nil ? (keep ? "Mantida pelo app" : "Rejeitada pelo app") : (keep ? "Mantida" : "Rejeitada"))
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background((keep ? Color.green : Color.red).opacity(photo.override == nil ? 0.45 : 0.9), in: Capsule())
+
+            // Os motivos do app, um por cartão (vermelho: rejeitou; laranja: só um aviso).
+            ForEach(decision?.rejectReasons ?? [], id: \.self) { reason in
+                reasonChip(reason, tint: .red)
+            }
+            ForEach(decision?.flags ?? [], id: \.self) { reason in
+                reasonChip(reason, tint: .orange)
+            }
         }
-        .font(.subheadline.weight(.semibold))
-        .foregroundStyle(.white)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background((keep ? Color.green : Color.red).opacity(photo.override == nil ? 0.45 : 0.9), in: Capsule())
         .padding(18)
         .allowsHitTesting(false)
+    }
+
+    private func reasonChip(_ reason: CullReason, tint: Color) -> some View {
+        Label(reason.label, systemImage: reason.symbol)
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(.black.opacity(0.55), in: Capsule())
+            .overlay(Capsule().strokeBorder(tint.opacity(0.8), lineWidth: 1.5))
     }
 
     /// "MANTER" / "REJEITAR" aparecendo enquanto a foto vai para o lado.
     @ViewBuilder
     private func stamp(width: CGFloat) -> some View {
-        let progress = min(1, abs(offset) / max(120, width * 0.12))
+        let progress = min(1, abs(offset) / (dragging ? Self.dragDistance(width: width) : Self.fullOffset))
         if offset != 0, progress > 0.15 {
             let keep = offset > 0
             Text(keep ? "MANTER" : "REJEITAR")
@@ -597,7 +654,7 @@ private struct ReviewStage: View {
 
     private var hints: some View {
         Text(mouseGestures
-             ? "Ponteiro até a borda: direita mantém, esquerda rejeita  ·  → mantém  ·  ← rejeita  ·  Return aceita o do app  ·  roda: navegar  ·  Z desfaz"
+             ? "Mova o ponteiro: direita mantém, esquerda rejeita  ·  → mantém  ·  ← rejeita  ·  Return aceita o do app  ·  roda: navegar  ·  Z desfaz"
              : "→ mantém  ·  ← rejeita  ·  Return aceita o do app  ·  ↑ ↓ ou roda: navegar  ·  arraste a foto para os lados  ·  Z desfaz")
             .font(.caption)
             .foregroundStyle(Color.white.opacity(0.6))
@@ -622,16 +679,18 @@ private struct ReviewStage: View {
                 let distance = value.translation.width
                 let predicted = value.predictedEndTranslation.width
                 dragging = false
-                if abs(distance) > max(110, width * 0.1) || abs(predicted) > max(320, width * 0.3) {
-                    onDecide((abs(distance) > 40 ? distance : predicted) > 0 ? .keep : .reject)
+                if abs(distance) > Self.dragDistance(width: width) || abs(predicted) > max(200, width * 0.18) {
+                    onDecide((abs(distance) > 30 ? distance : predicted) > 0 ? .keep : .reject)
                 } else {
                     withAnimation(.snappy) { dragOffset = 0 }
                 }
             }
     }
 
-    /// Decidir só com o ponteiro: começa no centro da foto e vai até a borda.
-    /// Voltar para o centro arma de novo (o caminho de volta não decide nada).
+    /// Decidir só com o ponteiro: um movimento curto para um lado decide.
+    /// Não precisa voltar ao centro: depois de decidir, uma pausa curta (ou
+    /// meio segundo) arma o próximo gesto de onde o ponteiro estiver. Subir ou
+    /// descer só recomeça a contagem, não cancela nada.
     private func hover(_ phase: HoverPhase, size: CGSize) {
         guard mouseGestures, photo != nil, !dragging else {
             if hoverOffset != 0 { withAnimation(.snappy) { hoverOffset = 0 } }
@@ -639,42 +698,66 @@ private struct ReviewStage: View {
         }
         switch phase {
         case let .active(point):
-            let half = max(size.width / 2, 1)
-            let position = (point.x - half) / half
-            let insideBand = point.y > size.height * 0.14 && point.y < size.height * 0.88
-            guard insideBand else {
-                disarm()
+            let now = CACurrentMediaTime()
+            let paused = now - stroke.lastMove > HoverStroke.pause
+            stroke.lastMove = now
+            if stroke.waiting {
+                // Depois de decidir: espera uma pausa (ou meio segundo) para armar de novo.
+                guard paused || now - stroke.decidedAt > 0.5 else { return }
+                stroke.waiting = false
+                stroke.anchor = point
+            }
+            guard let anchor = stroke.anchor, !paused else {
+                stroke.anchor = point
+                if hoverOffset != 0 { withAnimation(.snappy) { hoverOffset = 0 } }
                 return
             }
-            guard hoverArmed, let origin = hoverOrigin else {
-                if abs(position) < 0.18 {
-                    hoverArmed = true
-                    hoverOrigin = point
-                }
+            var dx = point.x - anchor.x
+            let dy = point.y - anchor.y
+            // Mais vertical que horizontal: recomeça daqui (sem sair da revisão).
+            if abs(dy) > abs(dx) * 1.5 + 40 {
+                stroke.anchor = point
+                if hoverOffset != 0 { withAnimation(.snappy) { hoverOffset = 0 } }
                 return
             }
-            // Movimento mais vertical que horizontal (indo para a barra ou para as miniaturas): cancela.
-            if abs(point.y - origin.y) > abs(point.x - origin.x) * 0.7 + 60 {
-                disarm()
-                return
+            let distance = HoverStroke.distance(width: size.width)
+            // Voltando no sentido contrário: o ponto de partida acompanha
+            // (voltar não decide o lado oposto de uma vez).
+            if let peak = stroke.peak, abs(dx) < abs(peak) - distance * 0.35, (dx > 0) == (peak > 0) {
+                stroke.anchor = point
+                stroke.peak = nil
+                dx = 0
             }
-            let progress = max(0, min(1, (abs(position) - 0.2) / 0.6)) * (position < 0 ? -1 : 1)
-            hoverOffset = progress * 150
+            if stroke.peak == nil || abs(dx) > abs(stroke.peak ?? 0) { stroke.peak = dx }
+            let progress = max(-1, min(1, dx / distance))
+            hoverOffset = progress * Self.fullOffset
             if abs(progress) >= 1 {
-                hoverArmed = false
-                hoverOrigin = nil
+                stroke.waiting = true
+                stroke.decidedAt = now
+                stroke.anchor = nil
+                stroke.peak = nil
                 onDecide(progress > 0 ? .keep : .reject)
             }
         case .ended:
-            disarm()
+            stroke.anchor = nil
+            stroke.peak = nil
+            if hoverOffset != 0 { withAnimation(.snappy) { hoverOffset = 0 } }
         }
     }
+}
 
-    private func disarm() {
-        hoverArmed = false
-        hoverOrigin = nil
-        if hoverOffset != 0 { withAnimation(.snappy) { hoverOffset = 0 } }
-    }
+/// Um gesto do ponteiro em andamento.
+private struct HoverStroke {
+    var anchor: CGPoint?
+    var peak: CGFloat?
+    var lastMove: CFTimeInterval = 0
+    var waiting = false
+    var decidedAt: CFTimeInterval = 0
+    /// Parar o ponteiro por esse tempo começa um gesto novo.
+    static let pause: CFTimeInterval = 0.14
+
+    /// Quanto o ponteiro anda para decidir (curto, como um gesto do trackpad).
+    static func distance(width: CGFloat) -> CGFloat { min(110, max(64, width * 0.05)) }
 }
 
 /// A foto grande: aparece na hora com a miniatura e troca pela prévia em

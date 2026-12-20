@@ -130,7 +130,7 @@ public enum DevelopComparison {
     static func isIgnored(_ key: String) -> Bool {
         if ignoredKeys.contains(key) || DevelopSettings.presetMetadataKeys.contains(key) { return true }
         if key.hasSuffix("Digest") || key.hasPrefix("Upright") { return true }
-        if key.hasPrefix("ToneCurveName") || (key.hasPrefix("LensProfile") && key != "LensProfileEnable") { return true }
+        if key.hasPrefix("ToneCurveName") || (key.hasPrefix("LensProfile") && key != "LensProfileEnable" && key != "LensProfileSetup") { return true }
         return false
     }
 

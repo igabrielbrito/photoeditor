@@ -119,6 +119,44 @@ final class XMPTests: XCTestCase {
         XCTAssertEqual(try SidecarWriter.write(Sidecar(rating: 3), for: other, reference: .init()), .keptExisting)
     }
 
+    /// O preset guarda a lente com que foi feito: o XMP sai com a correção
+    /// em "Auto", e o Lightroom usa a lente de cada foto.
+    func testLensCorrectionFollowsEachPhoto() throws {
+        let preset = DevelopSettings(values: [
+            "Exposure2012": "+0.30", "LensProfileEnable": "1", "LensProfileSetup": "LensDefaults",
+            "LensProfileName": "Adobe (SIGMA 35mm F1.4 DG HSM A012, Canon)", "LensProfileFilename": "SIGMA 35mm.lcp",
+            "LensProfileDigest": "ABC", "LensProfileIsEmbedded": "False", "LensProfileDistortionScale": "100",
+            "LensProfileVignettingScale": "80", "AutoLateralCA": "1"
+        ])
+        let plan = EditPlan(presetID: nil, settings: preset, source: .preset)
+        let sidecar = SidecarComposer.compose(decision: nil, plan: plan, output: OutputSettings(), creatorTool: "Teste")
+        XCTAssertEqual(sidecar.settings["LensProfileSetup"], "Auto")
+        XCTAssertNil(sidecar.settings["LensProfileName"])
+        XCTAssertNil(sidecar.settings["LensProfileFilename"])
+        XCTAssertNil(sidecar.settings["LensProfileDigest"])
+        XCTAssertEqual(sidecar.settings["LensProfileVignettingScale"], "80")
+        XCTAssertEqual(sidecar.settings["AutoLateralCA"], "1")
+        XCTAssertTrue(preset.hasLensSpecificProfile)
+        XCTAssertFalse(sidecar.settings.hasLensSpecificProfile)
+
+        // Sem correção de lente no preset: nada muda.
+        let off = DevelopSettings(values: ["LensProfileEnable": "0", "Exposure2012": "+0.10"])
+        XCTAssertEqual(off.removingLensSpecifics(), off)
+
+        // XMP gravado por uma versão antiga, com a lente presa: é refeito.
+        let folder = try Fixtures.temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = folder.appendingPathComponent("IMG_0001.CR3")
+        try Data([1, 2, 3]).write(to: image)
+        let old = Sidecar(settings: preset, creatorTool: "Teste")
+        guard case let .written(record) = try SidecarWriter.write(old, for: image, reference: .init()) else { return XCTFail("deveria gravar") }
+        guard case .written = try SidecarWriter.write(sidecar, for: image, reference: .init(written: record)) else { return XCTFail("deveria regravar") }
+        let data = try Data(contentsOf: Sidecar.sidecarURL(for: image))
+        let file = try Sidecar.parse(String(decoding: data, as: UTF8.self))
+        XCTAssertEqual(file.settings["LensProfileSetup"], "Auto")
+        XCTAssertNil(file.settings["LensProfileName"])
+    }
+
     func testSidecarURL() {
         let url = URL(fileURLWithPath: "/tmp/IMG_1234.CR2")
         XCTAssertEqual(Sidecar.sidecarURL(for: url).lastPathComponent, "IMG_1234.xmp")

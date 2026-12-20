@@ -185,6 +185,7 @@ final class AppModel {
         lockReviewedPhotos()
         for profile in profiles { trainSelection(profile.id) }
         repairCopiedPhotoEdits()
+        repairLensCorrection()
         // Uma cópia só, em Aplicativos (depois que a janela abrir).
         Task {
             try? await Task.sleep(for: .seconds(1.5))
@@ -219,6 +220,20 @@ final class AppModel {
                 return plan.settings.hasPhotoSpecificBlocks || (plan.alternatives ?? []).contains { $0.settings.hasPhotoSpecificBlocks }
             }
             if affected { replan(session.id) }
+        }
+    }
+
+    /// Até a 0.10.0, a correção de lente ia presa à lente do preset (a 35 mm
+    /// em fotos feitas com a 135, por exemplo). Os XMP desses eventos são
+    /// regravados com a correção em "Auto", em segundo plano; fotos que você
+    /// editou no Lightroom não mudam.
+    private func repairLensCorrection() {
+        for session in sessions where session.status == .ready {
+            let ids = Set(session.photos.filter { photo in
+                guard let plan = photo.plan, let written = photo.written else { return false }
+                return plan.settings.hasLensSpecificProfile && written.develop["LensProfileSetup"] == nil
+            }.map(\.id))
+            if !ids.isEmpty { queueSidecars(session.id, ids: ids, delay: .seconds(3)) }
         }
     }
 

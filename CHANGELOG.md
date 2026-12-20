@@ -5,6 +5,12 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Correção de lente certa em cada foto e revisão mais sensível (0.10.1)
+- **Correção de lente pela lente de cada foto.** O preset guardava a lente com que foi feito (a Sigma 35 mm, por exemplo) e todas as fotos saíam com a correção de distorção, vinheta e aberração dessa lente, mesmo feitas com a 135 ou com a lente de outro fotógrafo. Agora o XMP sai com o perfil de lente em "Auto": o Lightroom escolhe a lente certa de cada foto (as intensidades do preset continuam). Os eventos que já existem, como os de antes desta versão, são corrigidos ao abrir o app, em segundo plano; fotos que você editou no Lightroom não mudam.
+- **Brilho verde ou vermelho em volta da janela na revisão.** Enquanto você move a foto, a luz avança pela borda no sentido do gesto (verde para manter, vermelho para rejeitar); ao decidir, uma onda em HDR atravessa a janela e confirma a escolha.
+- **Gestos bem mais sensíveis.** Um movimento curto do ponteiro já decide, sem precisar atravessar a tela nem voltar ao centro: depois de decidir, é só parar um instante e seguir. Subir ou descer o ponteiro não cancela mais. No trackpad e ao arrastar a foto, também basta um movimento curto.
+- **Os motivos do app aparecem como cartões** embaixo de "Rejeitada pelo app" (Desfocada, Escura, Olhos fechados…), um por motivo; avisos que não rejeitam aparecem em laranja.
+
 ### Revisão nova, seleção que aprende com você e tudo mais rápido (0.10.0)
 - **Revisão numa janela própria, feita para ser rápida.** A foto aparece grande, com uma tira de miniaturas embaixo (a sequência, com a atual no meio). **→ mantém, ← rejeita** e já passa para a próxima; Return ou Espaço aceita o que o app decidiu; ↑ ↓ e a **roda do mouse** andam pelas fotos sem decidir; Z desfaz. Dá para **arrastar a foto** (ou deslizar dois dedos no trackpad) para a direita para manter e para a esquerda para rejeitar, como cartões. Com **"Decidir com o Mouse"**, basta levar o ponteiro do centro da foto até a borda, sem clicar; voltar ao centro prepara a próxima.
 - **Revisadas e o que falta.** O evento mostra "1.234 de 3.016 revisadas · faltam 1.782", e a revisão abre direto nas que faltam (útil com vários cartões no mesmo evento). Também dá para revisar todas, só as mantidas ou só as rejeitadas, filtrar a grade por "Só as que Faltam Revisar" e marcar as que faltam como revisadas de uma vez.
