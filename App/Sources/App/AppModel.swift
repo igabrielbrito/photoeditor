@@ -163,6 +163,7 @@ final class AppModel {
         // Perfis com exemplos lidos antes dos presets passam a reconhecê-los.
         for profile in profiles { rematchExamples(of: profile.id) }
         restoreRejectFlags()
+        lockReviewedPhotos()
         repairCopiedPhotoEdits()
         // Uma cópia só, em Aplicativos (depois que a janela abrir).
         Task {
@@ -569,7 +570,9 @@ final class AppModel {
     // MARK: - Revisão
 
     /// Marca uma foto como mantida/rejeitada (nil = volta à decisão automática)
-    /// e atualiza o XMP na hora.
+    /// e atualiza o XMP na hora. Foto revisada fica travada: mudar a seleção,
+    /// o foco ou analisar de novo não muda mais a decisão (mesmo quando você
+    /// concordou com o app).
     func setVerdict(_ verdict: Verdict?, for photoIDs: [String], in sessionID: UUID) {
         guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
         var session = sessions[index]
@@ -577,7 +580,7 @@ final class AppModel {
         for photoID in photoIDs {
             guard let photoIndex = session.photos.firstIndex(where: { $0.id == photoID }) else { continue }
             let automatic = session.photos[photoIndex].decision?.verdict ?? .keep
-            session.photos[photoIndex].override = (verdict == automatic) ? nil : verdict
+            session.photos[photoIndex].override = verdict
             if session.status == .ready, let item = CullFeedback(photo: session.photos[photoIndex], sessionID: sessionID, chosen: verdict ?? automatic) {
                 feedback.append(item)
             }
@@ -591,11 +594,34 @@ final class AppModel {
     }
 
     /// Na revisão rápida, você confirmou a decisão do app (→): também ensina.
+    /// A decisão fica travada como sua.
     func confirmVerdict(of photoID: String, in sessionID: UUID) {
         guard let session = session(sessionID), session.status == .ready,
-              let photo = session.photos.first(where: { $0.id == photoID }),
-              let item = CullFeedback(photo: photo, sessionID: sessionID, chosen: photo.verdict) else { return }
-        recordFeedback([item], profileID: session.profileID)
+              let photo = session.photos.first(where: { $0.id == photoID }) else { return }
+        setVerdict(photo.verdict, for: [photoID], in: sessionID)
+    }
+
+    /// Até a 0.9.4, concordar com o app na revisão não travava a foto: mudar o
+    /// foco depois podia mudar a decisão. As fotos que você já revisou (e que
+    /// continuam como você deixou) ficam travadas.
+    private func lockReviewedPhotos() {
+        let key = "reviewedPhotosLocked"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        for index in sessions.indices where sessions[index].status == .ready {
+            let reviews = feedback(for: sessions[index].profileID).filter { $0.sessionID == sessions[index].id }
+            guard !reviews.isEmpty else { continue }
+            var latest: [String: CullFeedback] = [:]
+            for item in reviews where latest[item.photoID].map({ $0.date <= item.date }) ?? true { latest[item.photoID] = item }
+            var changed = false
+            for photoIndex in sessions[index].photos.indices {
+                let photo = sessions[index].photos[photoIndex]
+                guard photo.override == nil, let review = latest[photo.id], review.chosen == photo.verdict else { continue }
+                sessions[index].photos[photoIndex].override = review.chosen
+                changed = true
+            }
+            if changed { try? sessionStore.save(sessions[index]) }
+        }
+        UserDefaults.standard.set(true, forKey: key)
     }
 
     // MARK: - Estilos
@@ -946,8 +972,7 @@ final class AppModel {
             if let written = photo.written,
                let verdict = SidecarComposer.verdictChange(from: (written.rating, written.label), to: file, output: profile.output),
                verdict != photo.verdict {
-                let automatic = photo.decision?.verdict ?? .keep
-                session.photos[photoIndex].override = verdict == automatic ? nil : verdict
+                session.photos[photoIndex].override = verdict
                 changes.append((photo.id, verdict))
             }
             // O que foi conferido vira a referência (a mesma mudança não volta a valer).

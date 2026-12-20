@@ -335,7 +335,7 @@ struct SessionView: View {
         Button("Rejeitar", systemImage: "xmark.circle") { model.setVerdict(.reject, for: [photo.id], in: sessionID) }
         if photo.override != nil {
             Button("Voltar à Decisão Automática", systemImage: "arrow.uturn.backward") {
-                model.setVerdict(photo.decision?.verdict, for: [photo.id], in: sessionID)
+                model.setVerdict(nil, for: [photo.id], in: sessionID)
             }
         }
         if let alternatives = photo.plan?.alternatives, !alternatives.isEmpty {
@@ -653,7 +653,7 @@ private struct PhotoCell: View {
                 .overlay(alignment: .topTrailing) {
                     if photo.override != nil {
                         badge("hand.raised.fill", color: selectionColor)
-                            .help("Decisão sua")
+                            .help("Revisada por você: mudar a seleção não muda esta foto")
                     }
                 }
                 .overlay {

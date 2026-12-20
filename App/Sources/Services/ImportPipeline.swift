@@ -568,8 +568,8 @@ struct ImportPipeline: Sendable {
                 if !decided.contains(photo.id),
                    let verdict = SidecarComposer.verdictChange(from: (written.rating, written.label), to: file, output: profile.output),
                    verdict != photo.verdict {
-                    let automatic = photo.decision?.verdict ?? .keep
-                    session.photos[index].override = verdict == automatic ? nil : verdict
+                    // A nota do Lightroom é decisão sua (fica travada).
+                    session.photos[index].override = verdict
                     report.fromLightroom.append((photo.id, verdict))
                 }
                 // Foto editada lá: a nota de agora vira a referência (não volta a valer depois).

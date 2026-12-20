@@ -5,6 +5,10 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Fotos revisadas ficam travadas (0.9.5)
+- **O que você revisou não muda mais.** Antes, quando você concordava com o app na revisão (→ ou escolhendo o mesmo que ele tinha decidido), a foto continuava "automática": mudar o foco ou a seleção depois podia mantê-la ou rejeitá-la de novo. Agora toda foto que você revisa no app (ou cuja nota você muda no Lightroom) fica com a sua decisão, marcada com a mão. Mudar as configurações vale só para as fotos que você ainda não revisou e para os próximos eventos. "Voltar ao Automático" destrava a foto.
+- As fotos que você já tinha revisado nas versões anteriores, e que continuam como você deixou, ficam travadas ao abrir o app.
+
 ### Preto e branco por evento (0.9.4)
 - **"Preto e branco" na importação** (seção "Neste evento") e em **Ajustar Edição**: desligado, nenhuma foto do evento vai para P&B, nem pelos bastidores, nem pela cor estranha, nem pelo que o app aprendeu com você, nem como sugestão. O perfil não muda. Num evento já importado, desligue em Ajustar Edição: as fotos são refeitas na hora (as editadas no Lightroom não mudam).
 

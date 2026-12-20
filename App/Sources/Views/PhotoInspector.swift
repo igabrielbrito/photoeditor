@@ -56,11 +56,11 @@ struct PhotoInspector: View {
                 if photo.override != nil {
                     LabeledContent {
                         Button("Voltar ao Automático") {
-                            model.setVerdict(photo.decision?.verdict, for: [photo.id], in: session.id)
+                            model.setVerdict(nil, for: [photo.id], in: session.id)
                         }
                         .buttonStyle(.link)
                     } label: {
-                        Label("Escolha sua", systemImage: "hand.raised")
+                        Label("Revisada por você", systemImage: "hand.raised")
                     }
                 }
 
