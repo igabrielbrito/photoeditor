@@ -75,7 +75,7 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 ## Design
 
 - Compilado com o SDK do macOS 27; funciona a partir do macOS 26. Liquid Glass na navegação e nos controles; o conteúdo fica sem vidro.
-- Ícone em `App/Resources/AppIcon.icon` (formato do Icon Composer): fundo + camada SVG do diafragma.
+- Ícone em `App/Resources/AppIcon.icon` (formato do Icon Composer): fundo, brilho e a camada SVG do diafragma. O do Dev (`AppIconDev.icon`) é o mesmo com a marca "DEV".
   Gerado por script; pode ser aberto e ajustado no Icon Composer (Xcode → Open Developer Tool).
 - `--demo` carrega dados de exemplo numa pasta separada; `--screen <tela>` escolhe a tela (lista em
   `DemoData.open`); `--window 1512x945`, o tamanho; `--snapshot arquivo.png` salva a janela e fecha.

@@ -1,0 +1,79 @@
+{
+  "fill": {
+    "solid": "srgb:0.05490,0.05490,0.07451,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "dev.svg",
+          "name": "dev",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "name": "Marca do Dev",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.1
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": true,
+          "image-name": "aperture.svg",
+          "name": "aperture",
+          "position": {
+            "scale": 0.82,
+            "translation-in-points": [
+              0,
+              -86
+            ]
+          }
+        }
+      ],
+      "name": "Abertura",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "specular": true,
+      "translucency": {
+        "enabled": true,
+        "value": 0.35
+      }
+    },
+    {
+      "layers": [
+        {
+          "glass": false,
+          "image-name": "glow.png",
+          "name": "glow",
+          "position": {
+            "scale": 1,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "name": "Brilho"
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

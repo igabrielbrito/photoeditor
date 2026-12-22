@@ -71,4 +71,20 @@ for name in "${main[@]}"; do shoot "$name-large" --screen "$name"; done
 
 # Ícone como o Finder mostra.
 swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$APP" "$OUT/icon.png" || true
+
+# Os dois ícones nas aparências do sistema (normal, escura, clara e tingida).
+TOOLS="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables"
+TOOL=$(find "$TOOLS" -type f -perm +111 -name '*tool*' 2>/dev/null | head -1)
+if [[ -n "$TOOL" ]]; then
+  for icon in AppIcon AppIconDev; do
+    for look in Default Dark ClearLight ClearDark TintedLight TintedDark; do
+      "$TOOL" "$HERE/../App/Resources/$icon.icon" --export-image --output-file "$OUT/icon-$icon-$look.png" \
+        --platform macOS --rendition "$look" --width 512 --height 512 --scale 1 > "$OUT/icon-tool.log" 2>&1 ||
+        { echo "::warning::O ícone $icon não saiu em $look"; tail -3 "$OUT/icon-tool.log"; }
+    done
+  done
+  "$TOOL" --help 2>&1 | head -60 || true
+else
+  echo "::warning::Não achei a ferramenta do Icon Composer"
+fi
 ls -la "$OUT"
