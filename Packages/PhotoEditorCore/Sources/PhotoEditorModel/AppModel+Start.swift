@@ -94,6 +94,7 @@ extension AppModel {
     }
 
     private func finishStart(format: Int?) async {
+        let begin = Date()
         let isConverted = await convertOldData(format: format)
         for profile in profiles { await profileLoads[profile.id]?.value }
         let safety = safety, version = "\(place.name) \(place.version)"
@@ -106,6 +107,7 @@ extension AppModel {
         showProblems()
         isReady = true
         preparing = nil
+        log.write("pronto em \(String(format: "%.1f", Date().timeIntervalSince(begin))) s, com \(sessions.count) eventos")
         if case let .session(id)? = selection { opened(id) }
         catchUpWork = Task { [weak self] in await self?.catchUp() }
         findLessonsLater()

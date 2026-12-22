@@ -2,11 +2,15 @@
 # Põe uma versão do app em /Applications e pede para ela se atualizar com o zip
 # novo, pelo mesmo caminho do botão "Instalar e Reabrir". Confere se o app foi
 # trocado, se abriu de novo e se continua aberto (usado pelo CI).
-# Uso: scripts/atualizacao.sh <app ou zip que está instalado> <zip novo> [captura.png]
+# Com [fotos], a versão instalada tem um evento desse tamanho no formato da
+# 0.10.2 (dados inventados), e tudo precisa chegar inteiro na versão nova.
+# Uso: scripts/atualizacao.sh <app ou zip que está instalado> <zip novo> [captura.png] [fotos]
 set -uo pipefail
 FROM="$1"
 ZIP="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 SHOT="${3:-}"
+COUNT="${4:-0}"
+OLD_DATA="$(cd "$(dirname "$0")" && pwd)/dados_antigos.py"
 WORK=$(mktemp -d)
 
 unpack() {
@@ -30,6 +34,12 @@ rm -rf "/Applications/$NAME"
 ditto "$FROM" "$TARGET"
 BEFORE=$(stat -f %i "$TARGET")
 echo "Instalado: $(number "$TARGET"). Novo: $(number "$NEW")."
+DATA="$HOME/Library/Application Support/$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$FROM/Contents/Info.plist")"
+PHOTOS="$HOME/Pictures/Teste da atualizacao/2026-12-13 Festa"
+if [[ "$COUNT" -gt 0 ]] && ! python3 "$OLD_DATA" criar "$DATA" "$PHOTOS" "$COUNT"; then
+  echo "::error::Atualização pelo app: não deu para criar os dados da versão antiga"
+  exit 1
+fi
 
 open -n "$TARGET" --args --install-update "$ZIP"
 old=""
@@ -57,6 +67,18 @@ elif [[ "$AFTER" == "$BEFORE" || "$(number "$TARGET")" != "$(number "$NEW")" ]];
   result=falhou
 else
   # Abre com os dados que a versão anterior deixou, e continua aberto.
+  if [[ "$COUNT" -gt 0 ]]; then
+    for _ in $(seq 1 240); do
+      grep -q "pronto em" "$DATA/Logs/registro.log" 2>/dev/null && break
+      kill -0 "$new" 2>/dev/null || break
+      sleep 0.5
+    done
+    cat "$DATA/Logs/registro.log"
+    if ! python3 "$OLD_DATA" conferir "$DATA" "$PHOTOS"; then
+      echo "::error::Atualização pelo app: os dados da versão antiga não chegaram inteiros"
+      result=falhou
+    fi
+  fi
   sleep 6
   if ! kill -0 "$new" 2>/dev/null; then
     echo "::error::Atualização pelo app: a versão nova abriu e fechou sozinha"

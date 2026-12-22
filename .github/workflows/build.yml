@@ -213,7 +213,8 @@ jobs:
           gh release download dev --dir publicado --pattern "*-$SUFFIX.zip" || echo "::notice::Nenhuma versão publicada para testar"
           PUBLISHED=$(ls publicado/*.zip 2>/dev/null | head -1)
           if [[ -n "$PUBLISHED" ]]; then
-            scripts/atualizacao.sh "$PUBLISHED" "$ZIP" shots/atualizada.screen.png
+            # A versão publicada, com um evento grande dela, vira esta.
+            scripts/atualizacao.sh "$PUBLISHED" "$ZIP" shots/atualizada.screen.png 3000
           fi
           scripts/atualizacao.sh "$APP" "$ZIP"
 

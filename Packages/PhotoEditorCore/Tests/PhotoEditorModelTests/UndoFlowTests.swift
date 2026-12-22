@@ -155,6 +155,57 @@ final class UndoFlowTests: XCTestCase {
         XCTAssertNil(model.undoName)
     }
 
+    /// Num evento de uma versão antiga, as regras de hoje escolheriam outras
+    /// fotos: mudar só a edição não pode trocar a seleção nem as estrelas.
+    @MainActor
+    func testAdjustingTheEditNeverRedoesTheSelection() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await ready(stage), model = stage.model
+        model.update(id) { event in
+            for index in event.photos.indices {
+                let isHighlight = event.photos[index].id == "IMG_0002.CR2"
+                event.photos[index].decision?.isHighlight = isHighlight
+            }
+            guard let kept = event.photos.firstIndex(where: { $0.id == "IMG_0003.CR2" }) else { return }
+            event.photos[kept].decision = CullDecision(verdict: .reject, rejectReasons: [.duplicate])
+        }
+        func decisions() -> [CullDecision?] { model.session(id)?.photos.map(\.decision) ?? [] }
+        let old = decisions()
+        var choice = model.editChoice(for: model.session(id)!)
+        choice.intensity = .natural
+        model.applyEditing(choice, to: id)
+        try await stage.idle(id)
+        XCTAssertEqual(decisions(), old)
+        XCTAssertEqual(try stage.rating("IMG_0002.CR2", of: id), 2)
+        XCTAssertEqual(try stage.rating("IMG_0003.CR2", of: id), -1)
+        XCTAssertEqual(try Sidecar.parse(stage.text("IMG_0002.CR2", of: id)).settings.values["Contrast2012"], "+20")
+
+        // Refazer o evento, sim, escolhe de novo.
+        model.reprocess(id)
+        try await stage.idle(id)
+        XCTAssertNotEqual(decisions(), old)
+        XCTAssertEqual(try stage.rating("IMG_0003.CR2", of: id), 1)
+
+        // As duas mudanças seguidas, em qualquer ordem e sem esperar: as duas valem.
+        let rejected = model.session(id)!.summary.rejected
+        var rules = model.cullingSettings(for: model.session(id)!)
+        rules.enabled = false
+        model.applyCulling(rules, to: id)
+        choice.intensity = .full
+        model.applyEditing(choice, to: id)
+        try await stage.idle(id)
+        XCTAssertEqual(model.session(id)?.summary.rejected, 0)
+        XCTAssertEqual(try Sidecar.parse(stage.text("IMG_0002.CR2", of: id)).settings.values["Contrast2012"], "+40")
+        choice.intensity = .natural
+        model.applyEditing(choice, to: id)
+        rules.enabled = true
+        model.applyCulling(rules, to: id)
+        try await stage.idle(id)
+        XCTAssertEqual(model.session(id)?.summary.rejected, rejected)
+        XCTAssertEqual(try Sidecar.parse(stage.text("IMG_0002.CR2", of: id)).settings.values["Contrast2012"], "+20")
+    }
+
     @MainActor
     func testPhotosEditedInLightroomOnlyChangeIfYouAsk() async throws {
         let stage = try Stage()

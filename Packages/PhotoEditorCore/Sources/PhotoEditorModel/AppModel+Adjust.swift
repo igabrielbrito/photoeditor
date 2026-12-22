@@ -27,7 +27,8 @@ struct Calculation {
     var name: String
     /// Cliques seguidos no mesmo painel são um passo só.
     var group: UUID?
-    /// Refaz também a pré-edição (false = só a seleção, que é mais rápido).
+    /// O que é refeito: cada ajuste muda só o que diz.
+    var selects: Bool
     var edits: Bool
     /// Troca também as fotos editadas no Lightroom, guardando os arquivos aqui.
     var backup: URL?
@@ -41,7 +42,7 @@ public extension AppModel {
     /// Refaz a seleção e a pré-edição com o perfil de agora. As suas decisões
     /// ficam, e as fotos editadas no Lightroom só mudam se você pedir.
     func reprocess(_ id: UUID, replacingEdits: Bool = false) {
-        replan(id, name: "Refazer Evento", replacingEdits: replacingEdits) { [weak self] report in
+        replan(id, name: "Refazer Evento", selecting: true, replacingEdits: replacingEdits) { [weak self] report in
             guard report.protected > 0, !replacingEdits else { return }
             self?.alert = AppAlert(
                 title: "Evento atualizado",
@@ -108,11 +109,12 @@ public extension AppModel {
             event.cullingEnabled = settings.enabled == profile.culling.enabled && event.cullingEnabled == nil ? nil : settings.enabled
         }
         criterionOffers[id] = nil
-        // Uma pré-edição sendo refeita usava a seleção anterior: refaz com esta.
-        if let running = calculations[id], running.edits {
+        // Com uma pré-edição sendo refeita, as duas terminam juntas.
+        if var running = calculations[id], running.edits {
+            running.selects = true
             calculate(id, running)
         } else {
-            calculate(id, Calculation(name: name, group: group, edits: false))
+            calculate(id, Calculation(name: name, group: group, selects: true, edits: false))
         }
     }
 
@@ -137,10 +139,11 @@ extension AppModel {
         choicesBefore[id] = EventChoices(session)
     }
 
-    /// Refaz a seleção e a pré-edição do evento em segundo plano (a análise é a
-    /// mesma, então é rápido) e grava os XMP que mudaram.
+    /// Refaz a pré-edição do evento em segundo plano (a análise é a mesma, então
+    /// é rápido) e grava os XMP que mudaram.
+    /// - Parameter selecting: refaz também a seleção das fotos que você não revisou.
     @discardableResult
-    func replan(_ id: UUID, name: String, group: UUID? = nil, replacingEdits: Bool = false, completion: (@MainActor (SidecarBatch.Report) -> Void)? = nil) -> Bool {
+    func replan(_ id: UUID, name: String, group: UUID? = nil, selecting: Bool = false, replacingEdits: Bool = false, completion: (@MainActor (SidecarBatch.Report) -> Void)? = nil) -> Bool {
         guard canAdjust(id), let session = session(id) else { return false }
         guard profile(session.profileID) != nil else {
             alert = AppAlert(title: "O perfil deste evento foi apagado", message: "Escolha outro em Ajustar Edição para refazer a pré-edição.")
@@ -148,11 +151,12 @@ extension AppModel {
             return false
         }
         remember(id)
-        var calculation = Calculation(name: name, group: group, edits: true)
+        var calculation = Calculation(name: name, group: group, selects: selecting, edits: true)
         if replacingEdits { calculation.backup = newEditBackup(for: id) }
         if let completion { calculation.completions.append(completion) }
         // Um cálculo que ainda não terminou dá lugar a este, com o que ele tinha prometido.
-        if let running = calculations[id], running.edits {
+        if let running = calculations[id] {
+            calculation.selects = selecting || running.selects
             calculation.backup = calculation.backup ?? running.backup
             calculation.completions = running.completions + calculation.completions
         }
@@ -162,17 +166,17 @@ extension AppModel {
 
     private func calculate(_ id: UUID, _ order: Calculation) {
         // Outro número: o resultado do cálculo anterior não vale mais.
-        let calculation = Calculation(name: order.name, group: order.group, edits: order.edits, backup: order.backup, completions: order.completions)
+        let calculation = Calculation(name: order.name, group: order.group, selects: order.selects, edits: order.edits, backup: order.backup, completions: order.completions)
         calculations[id] = calculation
         if calculation.edits { replanning.insert(id) }
         Task { [weak self] in
             guard let self, let session = self.session(id), let profile = self.profile(of: session) else { return }
             let decided: [SessionPhoto]
             if calculation.edits {
-                let knowledge = await self.knowledge(for: session)
+                let knowledge = await self.knowledge(for: session), selects = calculation.selects
                 decided = await Disk.run {
                     var event = session
-                    EventProcessor.decide(&event, profile: profile, knowledge: knowledge)
+                    EventProcessor.decide(&event, profile: profile, knowledge: knowledge, selecting: selects)
                     return event.photos
                 }
             } else {
