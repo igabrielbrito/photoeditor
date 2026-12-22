@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import PhotoEditorTestSupport
 @testable import PhotoEditorCore
 
 /// O Lightroom regrava o XMP quando você muda a nota de uma foto: o app ainda

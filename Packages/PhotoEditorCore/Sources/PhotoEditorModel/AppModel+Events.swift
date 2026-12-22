@@ -265,6 +265,9 @@ extension AppModel {
         reviewRequests[id] = nil
         criterionOffers[id] = nil
         eventSelections[id] = nil
+        unfinishedCopies[id] = nil
+        replacingAfterJob[id] = nil
+        if reopeningLightroom == id { cancelLightroomReopen() }
         recentlyOpened.removeAll { $0 == id }
         if selection == .session(id) { selection = .home }
     }

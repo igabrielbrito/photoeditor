@@ -1,30 +1,30 @@
 import Foundation
-@testable import PhotoEditorCore
+import PhotoEditorCore
 
 /// Um XMP do jeito que o Lightroom 19 grava: todos os ajustes (os que não
 /// foram usados, no valor neutro), os blocos vazios de Cor do Ponto, o perfil
 /// da lente preenchido e os metadados da câmera. A lista de campos vem de um
 /// arquivo de verdade; os valores daqui são inventados.
-struct LightroomFile {
+public struct LightroomFile {
     /// Ajustes gravados (por cima dos neutros).
-    var settings: DevelopSettings
-    var rating: Int? = 0
-    var label: String?
+    public var settings: DevelopSettings
+    public var rating: Int? = 0
+    public var label: String?
     /// Bandeira (1, 0 ou −1).
-    var pick: Int? = 0
-    var keywords: [String] = []
+    public var pick: Int? = 0
+    public var keywords: [String] = []
     /// Blocos a mais dentro da descrição.
-    var extraElements = ""
+    public var extraElements = ""
     /// Campos a mais (`photoshop:City`, por exemplo).
-    var extraAttributes: [(String, String)] = []
+    public var extraAttributes: [(String, String)] = []
 
-    init(_ settings: DevelopSettings, rating: Int? = 0) {
+    public init(_ settings: DevelopSettings, rating: Int? = 0) {
         self.settings = settings
         self.rating = rating
     }
 
     /// Todos os campos `crs:` que o Lightroom grava numa foto sem edição.
-    static let neutral: [String: String] = {
+    public static let neutral: [String: String] = {
         var values: [String: String] = [
             "Version": "19.0.1", "ProcessVersion": "15.4", "CompatibleVersion": "285212672", "AllowFilters": "1",
             "WhiteBalance": "As Shot", "Temperature": "5150", "Tint": "+10",
@@ -63,7 +63,7 @@ struct LightroomFile {
     }()
 
     /// Blocos que o Lightroom grava mesmo sem uso.
-    static let emptyBlocks = """
+    public static let emptyBlocks = """
        <crs:PointColors>
         <rdf:Seq>
          <rdf:li>\(Array(repeating: "-1.000000", count: 19).joined(separator: ", "))</rdf:li>
@@ -76,7 +76,7 @@ struct LightroomFile {
        </crs:ColorVariance>
     """
 
-    func xml() -> String {
+    public func xml() -> String {
         var values = Self.neutral
         for (key, value) in settings.values { values[key] = value }
         // O Lightroom resolve a correção "Auto" com a lente da foto.

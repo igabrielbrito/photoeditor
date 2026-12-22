@@ -1,0 +1,237 @@
+import Foundation
+import PhotoEditorTestSupport
+import XCTest
+@testable import PhotoEditorCore
+@testable import PhotoEditorModel
+
+/// O macOS de mentira: guarda o que o app pediu.
+@MainActor
+final class FakeMac: MacServices {
+    var connected: [URL] = []
+    var ejected: [URL] = []
+    var notices: [(title: String, body: String)] = []
+    var beeps = 0
+    var asked = 0
+    var isAwake = false
+    var state = LightroomState()
+    var opened: [(folder: URL, finder: Bool)] = []
+    /// O Lightroom fecha quando o app pede?
+    var quits = true
+    var ejectError: Error?
+
+    func activate() {}
+    func beep() { beeps += 1 }
+    var reducesMotion = false
+    func keepAwake(display: Bool, reason: String) { isAwake = true }
+    func allowSleep() { isAwake = false }
+    func askToNotify() { asked += 1 }
+    func notify(title: String, body: String) { notices.append((title, body)) }
+    func cards() -> [URL] { connected }
+    func volumeName(_ volume: URL) -> String { volume.lastPathComponent }
+
+    func eject(_ volume: URL) throws {
+        if let ejectError { throw ejectError }
+        ejected.append(volume)
+        connected.removeAll { $0 == volume }
+    }
+
+    func lightroom() -> LightroomState { state }
+    func openLightroom(folder: URL, revealInFinder: Bool) {
+        opened.append((folder, revealInFinder))
+        state = LightroomState(isRunning: true, launchedAt: state.launchedAt ?? Date())
+    }
+
+    func quitLightroom() async -> Bool {
+        if quits { state = LightroomState() }
+        return quits
+    }
+}
+
+/// Analisa de mentira. O nome da foto decide as medidas: a cada 5 fotos, uma tremida.
+final class FakeAnalyzer: PhotoAnalyzing, @unchecked Sendable {
+    private let lock = NSLock()
+    private var seen: [String] = []
+    private var gate: (@Sendable (Int) -> Void)?
+    private var brokenPhotos: Set<String> = []
+
+    var analyzed: [String] { lock.withLock { seen } }
+    /// Chamado antes de cada foto, com quantas já foram.
+    func onEach(_ action: (@Sendable (Int) -> Void)?) { lock.withLock { gate = action } }
+    func fail(_ ids: Set<String>) { lock.withLock { brokenPhotos = ids } }
+
+    struct Unreadable: LocalizedError { var errorDescription: String? { "arquivo com defeito" } }
+
+    static func number(_ id: String) -> Int { Int(id.prefix { $0 != "." }.filter(\.isNumber).suffix(4)) ?? 0 }
+    static func isBlurry(_ id: String) -> Bool { number(id) % 5 == 0 }
+
+    func analyze(_ url: URL, id: String) throws -> PhotoAnalysis {
+        let (count, action, isBroken) = lock.withLock { () -> (Int, (@Sendable (Int) -> Void)?, Bool) in
+            seen.append(id)
+            return (seen.count, gate, brokenPhotos.contains(id))
+        }
+        action?(count)
+        guard !isBroken, FileManager.default.fileExists(atPath: url.path) else { throw Unreadable() }
+        return Self.analysis(id)
+    }
+
+    static func analysis(_ id: String) -> PhotoAnalysis {
+        let number = Double(number(id))
+        var analysis = PhotoAnalysis(
+            id: id,
+            captureDate: Date(timeIntervalSinceReferenceDate: 820_000_000 + number * 60),
+            cameraModel: "Canon EOS 5D Mark III",
+            iso: 1600,
+            asShotTemperature: 4800,
+            asShotTint: 6,
+            sharpness: isBlurry(id) ? 6 : 400 + number.truncatingRemainder(dividingBy: 7),
+            exposure: ExposureStats(meanLuma: 0.3 + number.truncatingRemainder(dividingBy: 10) / 100, highlightClip: 0.01, shadowClip: 0.05),
+            faces: [],
+            featurePrint: (0..<16).map { Float($0) * Float(number) * 0.3 }
+        )
+        analysis.tone = ToneStats(p5: 0.05, p50: 0.3, p95: 0.8, localContrast: 0.1, haze: 0.1, brightLights: 0, coloredLights: 0)
+        analysis.meteringVersion = 2
+        return analysis
+    }
+
+    func refineFocus(_ url: URL, analysis: PhotoAnalysis) -> PhotoAnalysis? { analysis }
+}
+
+/// O que o trabalho em segundo plano recebe do Mac.
+final class FakeLab: @unchecked Sendable {
+    let analyzer = FakeAnalyzer()
+    private let lock = NSLock()
+    private var space: Int64?
+    private var cards: [String] = []
+    private var cloud: Set<String> = []
+    private var pins: [Bool] = []
+
+    var freeSpace: Int64? { get { lock.withLock { space } } set { lock.withLock { space = newValue } } }
+    var cardPaths: [String] { get { lock.withLock { cards } } set { lock.withLock { cards = newValue } } }
+    /// Fotos que estão só na nuvem (nil = a pasta não está no iCloud).
+    var onlyInCloud: Set<String> { get { lock.withLock { cloud } } set { lock.withLock { cloud = newValue } } }
+    var pinned: [Bool] { lock.withLock { pins } }
+    var isInCloud = false
+
+    var tools: MacTools {
+        MacTools(
+            analyzer: { _, _, _ in self.analyzer },
+            cameraModel: { _ in "Canon EOS 5D Mark III" },
+            freeSpace: { _ in self.freeSpace },
+            isOnCard: { url in self.cardPaths.contains { url.path.hasPrefix($0) } },
+            isInCloud: { _ in self.isInCloud },
+            onlyInCloud: { _, files in files.filter(self.onlyInCloud.contains) },
+            download: { _, files in self.onlyInCloud = self.onlyInCloud.subtracting(files) },
+            setPinned: { _, pinned in self.lock.withLock { self.pins.append(pinned) } },
+            archive: { folder, file in try FileManager.default.copyItem(at: folder, to: file) }
+        )
+    }
+}
+
+/// Um Mac de mentira com cartão, disco e o app aberto.
+@MainActor
+final class Stage {
+    let root: URL
+    let mac = FakeMac()
+    let lab = FakeLab()
+    let defaults: UserDefaults
+    private(set) var model: AppModel
+    var volume: URL { root.appendingPathComponent("Volumes/CARTAO") }
+    var card: URL { volume.appendingPathComponent("DCIM") }
+    var pictures: URL { root.appendingPathComponent("Fotos") }
+    var support: URL { root.appendingPathComponent("Dados") }
+
+    init(_ name: String = #function) throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("pe-app-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let suite = "pe-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)!
+        defaults.set(root.appendingPathComponent("Fotos").path, forKey: "destinationRootPath")
+        model = Self.make(root: root, mac: mac, lab: lab, defaults: defaults)
+        lab.cardPaths = [volume.path]
+    }
+
+    private static func make(root: URL, mac: FakeMac, lab: FakeLab, defaults: UserDefaults) -> AppModel {
+        AppModel(place: AppPlace(support: root.appendingPathComponent("Dados"), caches: root.appendingPathComponent("Cache"), version: "0.11.0", build: "1"), mac: mac, tools: lab.tools, preferences: Preferences(defaults: defaults))
+    }
+
+    func close() { try? FileManager.default.removeItem(at: root) }
+
+    /// Abre o app (de novo, se já estava aberto) com os mesmos dados.
+    @discardableResult
+    func open() async -> AppModel {
+        model = Self.make(root: root, mac: mac, lab: lab, defaults: defaults)
+        model.start()
+        await model.waitForStart()
+        return model
+    }
+
+    // MARK: - Fotos
+
+    /// Fotografa: põe arquivos novos no cartão.
+    @discardableResult
+    func shoot(_ count: Int, from first: Int = 1, folder: String = "100CANON") throws -> [String] {
+        let names = try (first..<(first + count)).map { index -> String in
+            let name = String(format: "IMG_%04ld.CR2", index)
+            let url = card.appendingPathComponent("\(folder)/\(name)")
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("\(folder)/\(name) \(String(repeating: "x", count: index % 40))".utf8).write(to: url)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_790_000_000 + Double(index) * 7)], ofItemAtPath: url.path)
+            return name
+        }
+        if !mac.connected.contains(volume) { mac.connected.append(volume) }
+        return names
+    }
+
+    func cardFiles() -> [String] {
+        (FileManager.default.enumerator(at: volume, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []).filter { !$0.hasDirectoryPath }.map(\.lastPathComponent).sorted()
+    }
+
+    func order(_ name: String = "Culto", appendTo: UUID? = nil, ejects: Bool = false, _ change: (inout EventOptions) -> Void = { _ in }) -> ImportOrder {
+        let profile = model.currentProfile!
+        var options = EventOptions(profile: profile)
+        change(&options)
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        return ImportOrder(source: card, volume: volume, ejects: ejects, appendTo: appendTo, eventName: name, eventDate: date, folder: model.destination(eventName: name, date: date).folder, profileID: profile.id, options: options)
+    }
+
+    /// Importa e espera terminar.
+    func importEvent(_ name: String = "Culto", _ change: (inout EventOptions) -> Void = { _ in }) async throws -> UUID {
+        let id = try XCTUnwrap(model.startImport(order(name, change)))
+        try await idle(id)
+        return id
+    }
+
+    // MARK: - Esperar
+
+    struct TooLong: Error {}
+
+    func wait(_ seconds: Double = 15, _ condition: () -> Bool) async throws {
+        let limit = Date().addingTimeInterval(seconds)
+        while !condition() {
+            guard Date() < limit else { throw TooLong() }
+            try await Task.sleep(for: .milliseconds(4))
+        }
+    }
+
+    /// Espera a cópia, a análise, os cálculos e os XMP do evento.
+    func idle(_ id: UUID) async throws {
+        try await wait { !self.model.isBusy(id) && self.model.calculations[id] == nil }
+        if model.session(id) != nil { await model.settleSidecars(id) }
+        try await wait { !self.model.hasSidecarWork(id) || self.model.session(id)?.status != .ready }
+    }
+
+    // MARK: - Olhar o disco
+
+    func folder(_ id: UUID) -> URL { model.session(id)!.folderURL }
+    func sidecar(_ photo: String, of id: UUID) -> URL { Sidecar.sidecarURL(for: folder(id).appendingPathComponent(photo)) }
+    func text(_ photo: String, of id: UUID) throws -> String { try String(contentsOf: sidecar(photo, of: id), encoding: .utf8) }
+    func rating(_ photo: String, of id: UUID) throws -> Int? { try Sidecar.parse(text(photo, of: id)).rating }
+    func photo(_ name: String, of id: UUID) -> SessionPhoto? { model.session(id)?.photos.first { $0.id == name } }
+
+    /// Você edita (ou só dá uma nota) no Lightroom.
+    func editInLightroom(_ photo: String, of id: UUID, _ values: [String: String] = [:], rating: Int?) throws {
+        var settings = try Sidecar.parse(text(photo, of: id)).settings
+        for (key, value) in values { settings.values[key] = value }
+        try LightroomFile(settings, rating: rating).xml().write(to: sidecar(photo, of: id), atomically: true, encoding: .utf8)
+    }
+}

@@ -1,5 +1,6 @@
 import Foundation
 import XCTest
+import PhotoEditorTestSupport
 @testable import PhotoEditorCore
 
 /// A gravação dos XMP de um evento e a volta das notas do Lightroom.

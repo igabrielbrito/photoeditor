@@ -28,14 +28,20 @@ let package = Package(
             dependencies: ["PhotoEditorCore"],
             path: "Sources/PhotoEditorModel"
         ),
+        // Arquivos no formato do Lightroom, para os testes dos dois módulos.
+        .target(
+            name: "PhotoEditorTestSupport",
+            dependencies: ["PhotoEditorCore"],
+            path: "Tests/Support"
+        ),
         .testTarget(
             name: "PhotoEditorCoreTests",
-            dependencies: ["PhotoEditorCore"],
+            dependencies: ["PhotoEditorCore", "PhotoEditorTestSupport"],
             path: "Tests/PhotoEditorCoreTests"
         ),
         .testTarget(
             name: "PhotoEditorModelTests",
-            dependencies: ["PhotoEditorModel", "PhotoEditorCore"],
+            dependencies: ["PhotoEditorModel", "PhotoEditorCore", "PhotoEditorTestSupport"],
             path: "Tests/PhotoEditorModelTests"
         )
     ]
