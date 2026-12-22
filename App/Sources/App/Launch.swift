@@ -79,10 +79,7 @@ enum Launch {
         #endif
         // O teste do CI usa outra pasta: não disputa os dados com ninguém.
         let isTest = AppInfo.testFolder != nil
-        if !isTest {
-            AppLocation.closeOlderCopies()
-            AppLocation.refreshIcon()
-        }
+        if !isTest { AppLocation.closeOlderCopies() }
         model.waitToOpen(while: { !isTest && AppLocation.isOtherCopyOpen }, then: {
             let updater = Updater.shared
             updater.prepareForQuit = { model.flushPendingWrites() }

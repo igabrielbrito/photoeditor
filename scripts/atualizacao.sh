@@ -88,17 +88,7 @@ else
     echo "::warning::Atualização pelo app: a cópia da versão anterior ficou para trás"
   fi
 fi
-if [[ -n "$SHOT" ]]; then
-  screencapture -x -o "$SHOT"
-  # E na abertura seguinte, para conferir o ícone no Dock.
-  if [[ -n "$new" ]]; then
-    pkill -f "$PROCESS" || true
-    sleep 2
-    open "$TARGET"
-    sleep 5
-    screencapture -x -o "${SHOT%.screen.png}-reaberta.screen.png"
-  fi
-fi
+[[ -n "$SHOT" ]] && screencapture -x -o "$SHOT"
 [[ "$result" == ok ]] && echo "Atualização pelo app funcionou: $(number "$TARGET"), pid $old → $new"
 pkill -f "$PROCESS" || true
 sleep 1
