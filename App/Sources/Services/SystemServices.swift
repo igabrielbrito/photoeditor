@@ -64,8 +64,10 @@ enum Lightroom {
 }
 
 enum Finder {
-    static func reveal(_ url: URL) {
-        NSWorkspace.shared.activateFileViewerSelecting([url])
+    static func reveal(_ url: URL) { reveal([url]) }
+
+    static func reveal(_ urls: [URL]) {
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
     }
 
     static func open(_ url: URL) {

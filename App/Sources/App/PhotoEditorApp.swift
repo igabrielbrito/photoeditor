@@ -43,6 +43,13 @@ struct PhotoEditorApp: App {
         .defaultSize(width: 1040, height: 720)
         .windowResizability(.contentMinSize)
 
+        Window("Atalhos do Teclado", id: "shortcuts") {
+            ShortcutsWindow()
+        }
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
+        .defaultPosition(.center)
+
         Settings {
             SettingsView()
                 .environment(model)
@@ -131,6 +138,7 @@ struct MainWindowOpener: ViewModifier {
 
 struct AppCommands: Commands {
     let model: AppModel
+    @FocusedValue(\.eventScreen) private var screen
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -140,8 +148,14 @@ struct AppCommands: Commands {
             UndoCommands(model: model)
         }
         CommandGroup(replacing: .help) {
+            ShortcutsButton()
+            Divider()
             Button("Salvar Diagnóstico…", systemImage: "stethoscope") { model.chooseWhereToSaveDiagnostics() }
         }
+        CommandMenu("Evento") {
+            EventMenuItems(isMenuBar: true, model: model, screen: screen)
+        }
+        InspectorCommands()
         CommandGroup(replacing: .newItem) {
             ForEach(model.cards) { card in
                 Button("Importar \(card.name)…", systemImage: "sdcard") { model.requestImport(card: card) }
@@ -163,6 +177,40 @@ struct AppCommands: Commands {
                 .keyboardShortcut("2", modifiers: .command)
             Divider()
         }
+    }
+}
+
+private struct ShortcutsButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Atalhos do Teclado", systemImage: "keyboard") { openWindow(id: "shortcuts") }
+            .keyboardShortcut("?", modifiers: .command)
+    }
+}
+
+/// As teclas da revisão e da grade, direto da lista que o app usa.
+struct ShortcutsWindow: View {
+    var body: some View {
+        HStack(alignment: .top, spacing: 36) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Na revisão")
+                    .font(.headline)
+                KeyGuide(place: .review)
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Nas miniaturas")
+                    .font(.headline)
+                KeyGuide(place: .grid)
+                Text("Com ⇧, ⌘ e ⌘A você escolhe várias fotos, e a tecla vale para todas.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 280, alignment: .leading)
+            }
+        }
+        .padding(24)
+        .fixedSize()
     }
 }
 

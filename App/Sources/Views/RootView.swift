@@ -5,6 +5,8 @@ import SwiftUI
 /// Janela principal: barra lateral de vidro (macOS 26) + conteúdo.
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @State private var searchText = ""
 
     /// Com a tela de análise do evento visível, o brilho segue a análise dele.
@@ -54,6 +56,11 @@ struct RootView: View {
         .animation(.smooth, value: model.training != nil || model.learning != nil)
         .onChange(of: model.isWorking) { wasWorking, working in
             if wasWorking && !working { model.settleWorkGlow() }
+        }
+        .onChange(of: model.isReady, initial: true) {
+            guard model.isReady else { return }
+            if Demo.settingsTab != nil { openSettings() }
+            if Demo.opensShortcuts { openWindow(id: "shortcuts") }
         }
         .overlay {
             if glowState.policy.enabled {

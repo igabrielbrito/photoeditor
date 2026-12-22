@@ -1,19 +1,8 @@
 import AppKit
 import Metal
+import PhotoEditorModel
 import QuartzCore
 import SwiftUI
-
-/// Estado desejado do brilho (vem da tela de análise).
-struct GlowState: Equatable {
-    var active: Bool
-    /// A análise terminou: as cores assentam e o brilho apaga.
-    var settled: Bool
-    /// Ritmo do trabalho (0–1): acelera o fluxo das cores.
-    var tempo: Double
-    /// Muda a cada acontecimento que merece uma ondulação.
-    var pulses: Int
-    var policy: GlowPolicy
-}
 
 /// Brilho HDR (EDR) em volta da janela, desenhado em Metal.
 struct EDRGlow: NSViewRepresentable {

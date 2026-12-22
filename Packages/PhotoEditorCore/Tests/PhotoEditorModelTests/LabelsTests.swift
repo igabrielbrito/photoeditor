@@ -35,4 +35,15 @@ final class LabelsTests: XCTestCase {
         XCTAssertEqual(Format.shutter(2), "2 s")
         XCTAssertEqual(Format.shutter(1.5), "1,5 s")
     }
+
+    func testLearningStatusSaysWhatIsMissing() {
+        XCTAssertEqual(SelectionLearningState.text(nil), "Revise as fotos para o app aprender o seu critério. Até lá valem as regras.")
+        XCTAssertEqual(SelectionLearningState.text(SelectionLearningState(training: true)), "Aprendendo com as suas revisões…")
+        func text(_ labels: Int, _ kept: Int, _ rejected: Int) -> String {
+            SelectionLearningState.text(SelectionLearningState(outcome: .notEnough(labels: labels, kept: kept, rejected: rejected)))
+        }
+        XCTAssertEqual(text(79, 50, 29), "Revise mais 1 foto para o app começar a aprender o seu critério. Até lá valem as regras.")
+        XCTAssertEqual(text(200, 195, 5), "Para aprender, faltam mais 10 fotos rejeitadas nas suas revisões. Até lá valem as regras.")
+        XCTAssertEqual(text(200, 1, 199), "Para aprender, faltam mais 14 fotos mantidas nas suas revisões. Até lá valem as regras.")
+    }
 }

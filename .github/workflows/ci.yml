@@ -1,13 +1,14 @@
-# Testes do núcleo (PhotoEditorCore) em Linux: rápidos e baratos.
-# Rodam em todo push e em todo pull request.
+# Testes do núcleo e do modelo do app em Linux: rápidos e baratos.
+# Rodam em todo push e em todo pull request, e antes de cada build (build.yml).
 name: Testes
 
 on:
   push:
   pull_request:
+  workflow_call:
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

@@ -761,3 +761,26 @@ public extension DataProblem {
         }
     }
 }
+
+public extension SelectionLearningState {
+    /// O que o app aprendeu com as suas revisões, e quanto ele acerta.
+    /// - Parameter changedHere: fotos do evento em que ele decidiu diferente das regras.
+    static func text(_ state: SelectionLearningState?, changedHere: Int = 0) -> String {
+        if state?.training == true, state?.outcome == nil { return "Aprendendo com as suas revisões…" }
+        switch state?.outcome {
+        case let .trained(model)?:
+            let text = "Aprendeu com \(Format.photos(model.labels)) revisadas: acerta \(Format.percent(model.accuracy)) das suas escolhas (só com as regras, \(Format.percent(model.rulesAccuracy)))."
+            return changedHere == 0 ? text : text + " Neste evento, decidiu \(Format.photos(changedHere)) diferente das regras."
+        case let .notBetter(labels, accuracy, rules)?:
+            return "Com \(Format.photos(labels)) revisadas, ainda não acerta mais que as regras (\(Format.percent(accuracy)) contra \(Format.percent(rules))). Por enquanto valem as regras."
+        case let .notEnough(labels, kept, rejected)?:
+            let missing = max(SelectionLearning.minimumLabels - labels, 0)
+            if missing > 0 { return "Revise mais \(Format.photos(missing)) para o app começar a aprender o seu critério. Até lá valem as regras." }
+            let (name, count) = kept < rejected ? ("mantidas", kept) : ("rejeitadas", rejected)
+            let needed = max(SelectionLearning.minimumPerClass - count, 1)
+            return "Para aprender, faltam mais \(Format.photos(needed)) \(name) nas suas revisões. Até lá valem as regras."
+        case nil:
+            return "Revise as fotos para o app aprender o seu critério. Até lá valem as regras."
+        }
+    }
+}

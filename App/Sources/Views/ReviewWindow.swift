@@ -15,6 +15,8 @@ struct ReviewWindow: View {
     let sessionID: UUID
 
     @State private var scope: ReviewScope = .remaining
+    /// As fotos escolhidas na grade, se a revisão foi aberta com elas.
+    @State private var chosen: [String] = []
     /// Fixa enquanto você revisa: decidir não tira a foto da lista.
     @State private var queue: [String] = []
     /// Onde cada foto da fila está no evento.
@@ -140,6 +142,7 @@ struct ReviewWindow: View {
                 Text("Todas").tag(ReviewScope.all)
                 Text("Mantidas").tag(ReviewScope.kept)
                 Text("Rejeitadas").tag(ReviewScope.rejected)
+                if !chosen.isEmpty { Text("Escolhidas").tag(ReviewScope.chosen) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -238,6 +241,7 @@ struct ReviewWindow: View {
     // MARK: - A fila
 
     private func start(_ request: ReviewRequest) {
+        chosen = request.chosen
         rebuild(request.scope, startID: request.startID)
     }
 
@@ -245,7 +249,11 @@ struct ReviewWindow: View {
         scope = newScope
         let photos = session?.photos ?? []
         positions = Dictionary(photos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        queue = photos.filter { $0.analysis != nil && newScope.matches($0) }.map(\.id)
+        if newScope == .chosen {
+            queue = chosen.filter { positions[$0] != nil }
+        } else {
+            queue = photos.filter { $0.analysis != nil && newScope.matches($0) }.map(\.id)
+        }
         index = startID.flatMap { queue.firstIndex(of: $0) } ?? 0
         finished = queue.isEmpty
         motion.reset()
@@ -298,7 +306,7 @@ struct ReviewWindow: View {
         case .automatic: returnToAutomatic()
         case .undo: undo()
         case .shortcuts: showingShortcuts.toggle()
-        case .open, .finish: return .ignored
+        case .open, .deselect, .finish: return .ignored
         }
         return .handled
     }

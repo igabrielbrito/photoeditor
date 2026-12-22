@@ -1,0 +1,115 @@
+import Foundation
+import PhotoEditorCore
+
+/// Quais fotos do evento a grade mostra.
+public struct EventFilter: Equatable, Sendable {
+    public enum Show: CaseIterable, Sendable {
+        case all, kept, rejected
+
+        public var label: String {
+            switch self {
+            case .all: return "Todas"
+            case .kept: return "Mantidas"
+            case .rejected: return "Rejeitadas"
+            }
+        }
+
+        public func count(in summary: EventSummary) -> Int {
+            switch self {
+            case .all: return summary.analyzed
+            case .kept: return summary.kept
+            case .rejected: return summary.rejected
+            }
+        }
+    }
+
+    /// Pela pré-edição.
+    public enum Edit: CaseIterable, Sendable {
+        case suggestions, review, monochrome
+
+        public var label: String {
+            switch self {
+            case .suggestions: return "Com outra versão para testar"
+            case .review: return "Vale conferir a edição"
+            case .monochrome: return "Em preto e branco"
+            }
+        }
+
+        public var symbol: String {
+            switch self {
+            case .suggestions: return "rectangle.2.swap"
+            case .review: return "exclamationmark.bubble"
+            case .monochrome: return "circle.lefthalf.filled"
+            }
+        }
+
+        public func count(in summary: EventSummary) -> Int {
+            switch self {
+            case .suggestions: return summary.withSuggestions
+            case .review: return summary.editToCheck
+            case .monochrome: return summary.monochrome
+            }
+        }
+
+        public func matches(_ photo: SessionPhoto) -> Bool {
+            guard let plan = photo.plan else { return false }
+            switch self {
+            case .suggestions: return plan.hasSuggestions
+            case .review: return plan.needsReview == true
+            case .monochrome: return plan.isMonochrome
+            }
+        }
+    }
+
+    public var show: Show = .all
+    public var reason: CullReason?
+    public var edit: Edit?
+    /// Só as que você ainda não revisou.
+    public var onlyToReview = false
+
+    public init(show: Show = .all, reason: CullReason? = nil, edit: Edit? = nil, onlyToReview: Bool = false) {
+        self.show = show
+        self.reason = reason
+        self.edit = edit
+        self.onlyToReview = onlyToReview
+    }
+
+    /// Só aparecem fotos já analisadas.
+    public func matches(_ photo: SessionPhoto) -> Bool {
+        guard photo.analysis != nil else { return false }
+        switch show {
+        case .all: break
+        case .kept: guard photo.verdict == .keep else { return false }
+        case .rejected: guard photo.verdict == .reject else { return false }
+        }
+        if onlyToReview, photo.override != nil { return false }
+        // As mesmas que a contagem do filtro.
+        if let reason, photo.effectiveDecision?.allReasons.contains(reason) != true { return false }
+        if let edit, !edit.matches(photo) { return false }
+        return true
+    }
+
+    /// Há um filtro além de Todas, Mantidas e Rejeitadas.
+    public var isNarrowed: Bool { reason != nil || edit != nil || onlyToReview }
+
+    /// O filtro em palavras: "as que faltam revisar, repetidas".
+    public var narrowing: String? {
+        var parts: [String] = []
+        if onlyToReview { parts.append("as que faltam revisar") }
+        if let reason { parts.append(reason.pluralLabel.lowercased()) }
+        if let edit { parts.append(edit.label.lowercased()) }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// A revisão que mostra exatamente estas fotos (nil = só uma lista serve).
+    public var scope: ReviewScope? {
+        guard reason == nil, edit == nil else { return nil }
+        switch (show, onlyToReview) {
+        case (.all, false): return .all
+        case (.all, true): return .remaining
+        case (.kept, false): return .kept
+        case (.rejected, false): return .rejected
+        default: return nil
+        }
+    }
+}

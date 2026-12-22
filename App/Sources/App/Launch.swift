@@ -80,7 +80,11 @@ enum Demo {
     static var opensSelection = false
     static var opensReview = false
     static var opensEditing = false
+    /// Várias fotos escolhidas na grade.
+    static var selectsSeveral = false
     /// 1 = "Opções deste evento".
     static var importStep = 0
     static var scrollTarget: String?
+    static var settingsTab: SettingsView.Part?
+    static var opensShortcuts = false
 }

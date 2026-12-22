@@ -87,11 +87,13 @@ public struct TrainingState: Equatable, Sendable {
 }
 
 /// Quais fotos a revisão mostra.
-public enum ReviewScope: Hashable, CaseIterable, Sendable {
+public enum ReviewScope: Hashable, Sendable {
     case remaining
     case all
     case kept
     case rejected
+    /// Só as escolhidas na grade: a lista vem no pedido.
+    case chosen
 
     public func matches(_ photo: SessionPhoto) -> Bool {
         switch self {
@@ -99,6 +101,7 @@ public enum ReviewScope: Hashable, CaseIterable, Sendable {
         case .all: return true
         case .kept: return photo.verdict == .keep
         case .rejected: return photo.verdict == .reject
+        case .chosen: return false
         }
     }
 }
@@ -106,11 +109,14 @@ public enum ReviewScope: Hashable, CaseIterable, Sendable {
 /// O que a janela de revisão deve mostrar ao abrir.
 public struct ReviewRequest: Equatable, Sendable {
     public var scope: ReviewScope
+    /// As fotos de `.chosen`, na ordem da grade.
+    public var chosen: [String]
     public var startID: String?
     public var id = UUID()
 
-    public init(scope: ReviewScope, startID: String? = nil) {
+    public init(scope: ReviewScope, chosen: [String] = [], startID: String? = nil) {
         self.scope = scope
+        self.chosen = chosen
         self.startID = startID
     }
 }

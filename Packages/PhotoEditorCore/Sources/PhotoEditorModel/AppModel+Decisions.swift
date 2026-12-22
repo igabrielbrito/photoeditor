@@ -62,6 +62,19 @@ public extension AppModel {
     func requestReview(_ id: UUID, scope: ReviewScope, startID: String? = nil) {
         reviewRequests[id] = ReviewRequest(scope: scope, startID: startID)
     }
+
+    /// Abre a foto grande a partir da grade: com as fotos escolhidas, se forem
+    /// várias, ou com as que o filtro mostra.
+    func requestReview(_ id: UUID, filter: EventFilter, visible: [String], selection: GridSelection) {
+        let chosen = selection.ordered(in: visible)
+        if chosen.count > 1 {
+            reviewRequests[id] = ReviewRequest(scope: .chosen, chosen: chosen, startID: chosen.first)
+        } else if let scope = filter.scope {
+            reviewRequests[id] = ReviewRequest(scope: scope, startID: selection.current)
+        } else {
+            reviewRequests[id] = ReviewRequest(scope: .chosen, chosen: visible, startID: selection.current)
+        }
+    }
 }
 
 extension AppModel {

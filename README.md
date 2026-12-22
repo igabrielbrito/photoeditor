@@ -72,16 +72,21 @@ Nas miniaturas do evento:
 | P | Manter |
 | X | Rejeitar |
 | U | Voltar à decisão do app |
-| Espaço | Abrir a foto grande |
+| Espaço | Abrir a foto grande (ou só as escolhidas) |
+| Esc | Ficar com uma foto só |
+
+Com ⇧, ⌘ e ⌘A você escolhe várias fotos: a tecla vale para todas de uma vez, e
+um ⌘Z desfaz.
 
 ⌘Z desfaz em qualquer tela. A foto que você decidiu não muda mais quando a
 seleção ou a análise mudam, e o app aprende com as suas escolhas.
 
-**Ajustar Seleção** muda o nível de foco (como no Lightroom), onde ele precisa
-estar (olho, rosto, foto) e o rigor das outras regras, com o resultado na hora.
-**Ajustar Edição** troca o perfil, o estilo, a intensidade e o recorte do evento
-depois da análise. Se você já editou fotos no Lightroom, o app pergunta antes de
-mexer nelas.
+O painel ao lado das fotos tem três partes. **Foto** mostra a decisão, o motivo e
+a edição da foto escolhida. **Seleção** muda o nível de foco (como no Lightroom),
+onde ele precisa estar (olho, rosto, foto) e o rigor das outras regras, com o
+resultado nas fotos na hora. **Edição** troca o perfil, o estilo, a intensidade e
+o recorte só deste evento. Se você já editou fotos no Lightroom, o app pergunta
+antes de mexer nelas.
 
 Para atualizar: menu do app → **Verificar Atualizações…**. O app baixa a versão
 nova, confere, troca e abre de novo; perfis, eventos e exemplos continuam.

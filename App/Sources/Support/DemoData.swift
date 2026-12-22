@@ -2,26 +2,24 @@ import AppKit
 import CoreImage
 import Foundation
 import PhotoEditorCore
+import PhotoEditorModel
 
 /// Dados de exemplo para `--demo`: um cartão conectado, eventos com fotos
 /// analisadas e um perfil com presets. Usado para capturas de tela e para
 /// testar a interface sem cartão nem fotos de verdade.
 ///
-/// `--screen home|session|selection|edit|lightroom|progress|import|import-options|profiles|precision|scenes|preview|update|training|training-hud|review`
-/// escolhe a tela inicial.
+/// `--screen <tela>` escolhe a tela inicial (as telas estão em `open`).
 @MainActor
 enum DemoData {
     /// Mantém a simulação viva enquanto o app roda.
     private static var activeSimulator: AnalysisSimulator?
 
-    static func install(into model: AppModel) {
-        let fileManager = FileManager.default
-        try? fileManager.removeItem(at: AppInfo.sessionsDirectory)
+    static func install(_ model: AppModel) {
+        // Só a pasta do modo demonstração (`AppInfo.place` é outro neste modo).
+        try? FileManager.default.removeItem(at: model.place.support.appendingPathComponent("Sessions", isDirectory: true))
 
-        // Perfil com presets
-        if let profile = model.profiles.first {
-            installPresets(in: profile, model: model)
-        }
+        guard let first = model.profiles.first else { return }
+        installPresets(in: first, model: model)
         guard let profile = model.profiles.first else { return }
         let presets = model.presets[profile.id] ?? []
 
@@ -29,20 +27,21 @@ enum DemoData {
         let sunday = calendar.nextDate(after: Date().addingTimeInterval(-8 * 86400), matching: DateComponents(hour: 19, minute: 30, weekday: 1), matchingPolicy: .nextTime) ?? Date()
         let wednesday = calendar.nextDate(after: sunday.addingTimeInterval(-7 * 86400), matching: DateComponents(hour: 20, minute: 0, weekday: 4), matchingPolicy: .nextTime) ?? Date()
 
-        let main = makeSession(name: "Culto Domingo Noite", date: sunday, count: 64, seed: 1, profile: profile, presets: presets)
-        let older = makeSession(name: "Culto Quarta Noite", date: wednesday, count: 36, seed: 7, profile: profile, presets: presets)
-        var running = makeSession(name: "Conferência de Jovens", date: Date(), count: 48, seed: 13, profile: profile, presets: presets)
+        let main = makeSession(name: "Culto Domingo Noite", date: sunday, count: 64, seed: 1, profile: profile, presets: presets, in: model)
+        let older = makeSession(name: "Culto Quarta Noite", date: wednesday, count: 36, seed: 7, profile: profile, presets: presets, in: model)
+        var running = makeSession(name: "Conferência de Jovens", date: Date(), count: 48, seed: 13, profile: profile, presets: presets, in: model)
         running.status = .analyzing
         for index in running.photos.indices where index >= 28 {
             running.photos[index].analysis = nil
             running.photos[index].decision = nil
+            running.photos[index].plan = nil
         }
+        running.refreshSummary()
 
         model.sessions = [running, main, older]
         // O que o app aprendeu com as revisões (como depois de revisar alguns eventos).
         let demoModel = SelectionModel(ensemble: TreeEnsemble.fit(rows: [[0], [1]], targets: [0, 1]), threshold: 0.5, margin: 0.1, labels: 3016, kept: 1870, rejected: 1146, accuracy: 0.87, rulesAccuracy: 0.71)
         model.selectionLearning[profile.id] = SelectionLearningState(outcome: .trained(demoModel))
-        for session in model.sessions { try? model.sessionStore.save(session) }
         // Fotos deste evento já editadas no Lightroom (mostra o aviso para aprender).
         model.lightroomEdits[main.id] = 312
         // Outros perfis (sem eventos ainda: capa com o ícone).
@@ -57,95 +56,105 @@ enum DemoData {
         }
         model.jobs[running.id] = JobProgress(phase: .analyzing, completed: 28, total: 48, phaseStartedAt: Date().addingTimeInterval(-40))
 
+        let shot = Date().addingTimeInterval(-4 * 3600)
         model.cards = [CameraCard(
             volume: URL(fileURLWithPath: "/Volumes/EOS_DIGITAL"),
             name: "EOS_DIGITAL",
-            photoCount: 842,
-            totalBytes: 21_400_000_000,
-            newestDate: Date().addingTimeInterval(-2 * 3600),
-            oldestDate: Date().addingTimeInterval(-4 * 3600),
-            previouslyImported: [(eventName: "Culto Quarta Noite", count: 36)]
+            contents: SourceContents(
+                photos: 842, bytes: 21_400_000_000, newPhotos: 806, newBytes: 20_500_000_000,
+                firstDate: shot, lastDate: shot.addingTimeInterval(2 * 3600), eventDate: shot,
+                imported: [SourceContents.Imported(eventName: older.eventName, folderPath: older.folderPath, photos: 36, importedAt: wednesday)]
+            )
         )]
+        open(AppInfo.argument("--screen") ?? "home", in: model, main: main.id, running: running.id, profile: profile.id)
+    }
 
-        switch AppInfo.argument("--screen") ?? "home" {
+    /// Cada tela das capturas do CI.
+    private static func open(_ screen: String, in model: AppModel, main: UUID, running: UUID, profile: UUID) {
+        model.selection = .home
+        switch screen {
         case "session":
-            model.selection = .session(main.id)
-        case "preview":
-            model.selection = .session(main.id)
-            model.demoOpensPreview = true
-        case "progress":
-            model.selection = .session(running.id)
-            // Importação simulada: a tela de análise e o brilho ficam vivos.
-            let simulator = AnalysisSimulator(total: 72)
-            simulator.loops = false
-            simulator.onUpdate = { [weak model] progress, live in
-                guard let model else { return }
-                if progress.phase == .done { return }
-                model.jobs[running.id] = progress
-                model.live[running.id] = live
-            }
-            simulator.start()
-            activeSimulator = simulator
-        case "import":
-            model.selection = .home
-            if let card = model.cards.first { model.requestImport(card: card) }
-        case "profiles":
-            model.selection = .profiles
-        case "precision":
-            model.selection = .profiles
-            model.demoScrollTarget = "precision"
-        case "scenes":
-            model.selection = .profiles
-            model.demoScrollTarget = "scenes"
+            model.selection = .session(main)
+        case "several":
+            model.selection = .session(main)
+            Demo.selectsSeveral = true
         case "selection":
-            model.selection = .session(main.id)
-            model.demoOpensSelection = true
+            model.selection = .session(main)
+            Demo.opensSelection = true
         case "edit":
-            // "Ajustar Edição": perfil, intensidade e recorte do evento.
-            model.selection = .session(main.id)
-            model.demoOpensEditTuner = true
+            model.selection = .session(main)
+            Demo.opensEditing = true
         case "lightroom":
-            // O Lightroom aberto ainda não leu o que mudou, e fotos só no iCloud.
-            if let index = model.sessions.firstIndex(where: { $0.id == main.id }) {
+            // O Lightroom aberto ainda não leu o que mudou, e há fotos só no iCloud.
+            if let index = model.sessions.firstIndex(where: { $0.id == main }) {
                 model.sessions[index].openedInLightroomAt = Date().addingTimeInterval(-1800)
                 model.sessions[index].sidecarsUpdatedAt = Date().addingTimeInterval(-60)
             }
             model.lightroomRunning = true
             model.lightroomLaunchedAt = Date().addingTimeInterval(-3600)
-            model.cloudOnly[main.id] = 18
-            model.selection = .session(main.id)
-        case "import-options":
-            // Assistente de importação no passo "O que fazer com as fotos".
-            model.selection = .home
-            model.demoImportStep = 1
-            if let card = model.cards.first { model.requestImport(card: card) }
-        case "update":
-            model.selection = .home
-            model.updater.showDemo()
+            model.cloudOnly[main] = 18
+            model.selection = .session(main)
+        case "preview":
+            model.selection = .session(main)
+            Demo.opensPreview = true
         case "review":
-            // Revisão rápida (janela própria), com a tira de miniaturas e os atalhos.
-            model.selection = .session(main.id)
-            model.demoOpensReview = true
-        case "training-hud":
-            // Treino em segundo plano visto de outra tela.
-            model.selection = .home
-            model.training = TrainingState(profileID: profile.id, stage: "Treinando com as suas fotos", fraction: 0.45, startedAt: Date().addingTimeInterval(-30))
+            // Revisão (janela própria), com a tira de miniaturas e os atalhos.
+            model.selection = .session(main)
+            Demo.opensReview = true
+        case "progress":
+            model.selection = .session(running)
+            // Importação simulada: a tela de análise e o brilho ficam vivos.
+            let simulator = AnalysisSimulator(total: 72)
+            simulator.loops = false
+            simulator.onUpdate = { [weak model] progress, live in
+                guard let model, progress.phase != .done else { return }
+                model.jobs[running] = progress
+                model.live[running] = live
+            }
+            simulator.start()
+            activeSimulator = simulator
+        case "done":
+            // O "Pronto" da análise, com uma foto que não abriu.
+            if let index = model.sessions.firstIndex(where: { $0.id == main }) {
+                model.live[main] = LiveAnalysis()
+                model.jobs[main] = JobProgress(phase: .done, completed: 64, total: 64)
+                model.jobs[main]?.summary = EventProcessor.summary(of: model.sessions[index], presetNames: Dictionary((model.presets[profile] ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
+                model.jobs[main]?.summary?.failures = ["arquivo com defeito": 1]
+            }
+            model.selection = .session(main)
+        case "import", "import-options":
+            Demo.importStep = screen == "import" ? 0 : 1
+            if let card = model.cards.first { model.requestImport(card: card) }
+        case "profiles":
+            model.selection = .profiles
+        case "precision", "scenes":
+            model.selection = .profiles
+            Demo.scrollTarget = screen
         case "training":
             // Treino em andamento: o brilho da borda acende fora da tela de análise.
             model.selection = .profiles
-            model.demoScrollTarget = "precision"
-            model.training = TrainingState(profileID: profile.id, stage: "Treinando com as suas fotos", fraction: 0.45)
+            Demo.scrollTarget = "precision"
+            model.training = TrainingState(profileID: profile, stage: "Treinando com as suas fotos", fraction: 0.45, startedAt: Date().addingTimeInterval(-30))
+        case "training-hud":
+            // Treino em segundo plano visto de outra tela.
+            model.training = TrainingState(profileID: profile, stage: "Treinando com as suas fotos", fraction: 0.45, startedAt: Date().addingTimeInterval(-30))
+        case "update":
+            model.updater.showDemo()
+        case "settings", "settings-analysis", "settings-data":
+            Demo.settingsTab = screen == "settings" ? .general : (screen == "settings-data" ? .data : .analysis)
+        case "shortcuts":
+            Demo.opensShortcuts = true
         default:
-            model.selection = .home
+            break
         }
     }
 
     // MARK: - Sessões
 
-    private static func makeSession(name: String, date: Date, count: Int, seed: UInt64, profile: Profile, presets: [LightroomPreset]) -> ImportSession {
+    private static func makeSession(name: String, date: Date, count: Int, seed: UInt64, profile: Profile, presets: [LightroomPreset], in model: AppModel) -> ImportSession {
         var generator = SeededGenerator(seed: seed)
         let id = UUID()
-        let thumbnails = AppInfo.thumbnailsDirectory(for: id)
+        let thumbnails = model.place.thumbnails(for: id)
         try? FileManager.default.createDirectory(at: thumbnails, withIntermediateDirectories: true)
 
         var photos: [SessionPhoto] = []
@@ -267,6 +276,8 @@ enum DemoData {
         for index in session.photos.indices.prefix(14) {
             session.photos[index].override = index == 3 ? .keep : session.photos[index].verdict
         }
+        session.isLoaded = true
+        session.refreshSummary()
         return session
     }
 
@@ -274,7 +285,7 @@ enum DemoData {
 
     /// Miniaturas de exemplo (geradas uma vez no cache), para prévias e simulações.
     static func sampleThumbnails(count: Int) -> [URL] {
-        let folder = AppInfo.cachesDirectory.appendingPathComponent("Samples", isDirectory: true)
+        let folder = AppInfo.place.caches.appendingPathComponent("Samples", isDirectory: true)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var generator = SeededGenerator(seed: 99)
         var urls: [URL] = []
@@ -363,8 +374,8 @@ enum DemoData {
             try? xml.write(to: folder.appendingPathComponent("\(name).xmp"), atomically: true, encoding: .utf8)
         }
         _ = try? model.profileStore.importPresets(from: [folder], into: profile.id)
+        model.presets[profile.id] = model.profileStore.loadPresets(for: profile.id)
         installExamples(in: profile, model: model)
-        model.reloadPresetsAndExamples(for: profile.id)
         if var updated = model.profile(profile.id) {
             updated.editing.defaultPresetID = "DEMO0"
             model.save(updated)
@@ -422,6 +433,8 @@ extension DemoData {
             examples.append(example)
         }
         try? model.profileStore.saveExamples(examples, for: profile.id)
+        model.exampleCounts[profile.id] = examples.count
+        model.exampleCameras[profile.id] = CameraCount.merged([examples.map { CameraCount(identity: CameraIdentity(model: $0.cameraModel), count: 1) }])
         // Dois estilos: o seu (5D) e o dos voluntários (6D).
         let mine = PhotoStyle(name: "Meu estilo")
         let team = PhotoStyle(name: "Voluntários")
@@ -435,6 +448,7 @@ extension DemoData {
             try? model.profileStore.saveModel(outcome.model, for: profile.id)
             try? model.profileStore.saveReport(outcome.report, for: profile.id)
             try? model.profileStore.saveCorrector(outcome.corrector, for: profile.id)
+            model.reports[profile.id] = outcome.report
         }
     }
 }

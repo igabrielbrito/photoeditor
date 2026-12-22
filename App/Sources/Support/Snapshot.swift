@@ -29,6 +29,10 @@ enum Snapshot {
 
     private static func capture(to url: URL) {
         let windows = NSApp.windows.filter { $0.isVisible && $0.frame.width > 300 && $0.frame.height > 200 }
+        if Demo.settingsTab != nil || Demo.opensShortcuts, let front = NSApp.keyWindow {
+            render(front, to: url)
+            return
+        }
         // A janela da revisão, quando aberta, é o que a captura quer mostrar.
         let review = windows.first(where: { $0.title.hasPrefix("Revisão") })
         guard let main = review ?? windows.first(where: { $0.attachedSheet != nil }) ?? windows.max(by: { $0.frame.width < $1.frame.width }) else {
