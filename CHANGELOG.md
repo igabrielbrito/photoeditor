@@ -14,7 +14,8 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Cartão e importação (0.11.0)
 - **Importar numa tela só**, com o nome, o perfil e a pasta já sugeridos. O resto fica em "Opções deste evento".
-- **O cartão sai logo depois da cópia conferida**, sem esperar a análise. O app nunca grava no cartão, nem quando você escolhe uma pasta dele, e depois mostra só as fotos que faltam importar.
+- **O cartão sai logo depois da cópia conferida**, sem esperar a análise (com "Ejetar o cartão depois de copiar" ligado).
+- **O app nunca grava no cartão**, nem quando você escolhe uma pasta dele. Depois de importar, o cartão mostra só as fotos que faltam.
 - **Um arquivo com defeito não para mais a importação.** O app copia o resto e mostra o que ficou de fora. Se não couber no Mac, ele avisa antes de começar.
 - **Dois eventos com o mesmo nome e a mesma data não se misturam mais**: o app pergunta se é para juntar ou criar outra pasta. Duas fotos com o mesmo número ganham nomes diferentes.
 - **"Cancelar" virou "Pausar".** A análise é salva a cada 50 fotos e continua de onde parou, mesmo se o app fechar no meio.
@@ -56,6 +57,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - Na primeira abertura, os eventos passam para o formato novo. O app guarda antes uma cópia dos seus dados.
 
 ### Perfil, Ajustes e atualização (0.11.0)
+- **Primeira vez em três passos**, no Início: os seus presets, fotos que você já editou e a pasta dos eventos. Nenhum é obrigatório.
 - **Perfil em quatro partes**: Estilo, Seleção, Edição e Lightroom, com o que é técnico em "Avançado".
 - **Tela da análise** com uma linha por vez, o número certo em cada etapa e, no fim, quantas fotos falharam e por quê.
 - **A atualização mostra o que mudou** e confere se o arquivo baixado é o que foi publicado.
