@@ -210,6 +210,9 @@ public struct PhotoAnalysis: Identifiable, Equatable, Codable, Sendable {
     public var faces: [FaceInfo]
     /// Vetor de características da imagem (para achar fotos parecidas).
     public var featurePrint: [Float]?
+    /// Versão da conta do macOS que gerou o vetor. Vetores de versões
+    /// diferentes não se comparam (ver `FeaturePrint`).
+    public var printRevision: Int? = nil
     /// Nota estética do macOS (−1 a 1), quando disponível (macOS 15+).
     public var aestheticScore: Double?
     /// O macOS considera a imagem "utilitária" (documento, print, foto acidental).
@@ -287,6 +290,83 @@ public struct PhotoAnalysis: Identifiable, Equatable, Codable, Sendable {
         self.peopleCount = peopleCount
         self.handsRaised = handsRaised
         self.tone = tone
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, captureDate, cameraModel, lensModel, iso, shutterSeconds, aperture, focalLength, pixelWidth, pixelHeight
+        case asShotTemperature, asShotTint, sharpness, exposure, faces, featurePrint, printRevision, aestheticScore, isUtility
+        case subject, color, sceneLabels, peopleCount, handsRaised, tone, cameraSerial, cameraOwner, meteringVersion, orientation, horizonAngle
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        // Sem estes três não há análise; o resto que faltar só fica vazio.
+        self.init(
+            id: try c.decode(String.self, forKey: .id),
+            sharpness: try c.decode(Double.self, forKey: .sharpness),
+            exposure: try c.decode(ExposureStats.self, forKey: .exposure)
+        )
+        captureDate = c.optional(.captureDate)
+        cameraModel = c.optional(.cameraModel)
+        lensModel = c.optional(.lensModel)
+        iso = c.optional(.iso)
+        shutterSeconds = c.optional(.shutterSeconds)
+        aperture = c.optional(.aperture)
+        focalLength = c.optional(.focalLength)
+        pixelWidth = c.optional(.pixelWidth)
+        pixelHeight = c.optional(.pixelHeight)
+        asShotTemperature = c.optional(.asShotTemperature)
+        asShotTint = c.optional(.asShotTint)
+        faces = c.value(.faces, or: [])
+        featurePrint = c.floats(.featurePrint)
+        printRevision = c.optional(.printRevision)
+        aestheticScore = c.optional(.aestheticScore)
+        isUtility = c.optional(.isUtility)
+        subject = c.optional(.subject)
+        color = c.optional(.color)
+        sceneLabels = c.optional(.sceneLabels)
+        peopleCount = c.optional(.peopleCount)
+        handsRaised = c.optional(.handsRaised)
+        tone = c.optional(.tone)
+        cameraSerial = c.optional(.cameraSerial)
+        cameraOwner = c.optional(.cameraOwner)
+        meteringVersion = c.optional(.meteringVersion)
+        orientation = c.optional(.orientation)
+        horizonAngle = c.optional(.horizonAngle)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(captureDate, forKey: .captureDate)
+        try c.encodeIfPresent(cameraModel, forKey: .cameraModel)
+        try c.encodeIfPresent(lensModel, forKey: .lensModel)
+        try c.encodeIfPresent(iso, forKey: .iso)
+        try c.encodeIfPresent(shutterSeconds, forKey: .shutterSeconds)
+        try c.encodeIfPresent(aperture, forKey: .aperture)
+        try c.encodeIfPresent(focalLength, forKey: .focalLength)
+        try c.encodeIfPresent(pixelWidth, forKey: .pixelWidth)
+        try c.encodeIfPresent(pixelHeight, forKey: .pixelHeight)
+        try c.encodeIfPresent(asShotTemperature, forKey: .asShotTemperature)
+        try c.encodeIfPresent(asShotTint, forKey: .asShotTint)
+        try c.encode(sharpness, forKey: .sharpness)
+        try c.encode(exposure, forKey: .exposure)
+        try c.encode(faces, forKey: .faces)
+        try c.encodeFloats(featurePrint, forKey: .featurePrint)
+        try c.encodeIfPresent(printRevision, forKey: .printRevision)
+        try c.encodeIfPresent(aestheticScore, forKey: .aestheticScore)
+        try c.encodeIfPresent(isUtility, forKey: .isUtility)
+        try c.encodeIfPresent(subject, forKey: .subject)
+        try c.encodeIfPresent(color, forKey: .color)
+        try c.encodeIfPresent(sceneLabels, forKey: .sceneLabels)
+        try c.encodeIfPresent(peopleCount, forKey: .peopleCount)
+        try c.encodeIfPresent(handsRaised, forKey: .handsRaised)
+        try c.encodeIfPresent(tone, forKey: .tone)
+        try c.encodeIfPresent(cameraSerial, forKey: .cameraSerial)
+        try c.encodeIfPresent(cameraOwner, forKey: .cameraOwner)
+        try c.encodeIfPresent(meteringVersion, forKey: .meteringVersion)
+        try c.encodeIfPresent(orientation, forKey: .orientation)
+        try c.encodeIfPresent(horizonAngle, forKey: .horizonAngle)
     }
 
     /// Rostos grandes o bastante para serem o assunto da foto.

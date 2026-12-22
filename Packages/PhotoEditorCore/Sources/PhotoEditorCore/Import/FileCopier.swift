@@ -1,6 +1,6 @@
 import Foundation
 
-public enum FileCopyError: Error, Equatable, CustomStringConvertible {
+public enum FileCopyError: LocalizedError, Equatable, CustomStringConvertible {
     case destinationExists(String)
     case verificationFailed(String)
     case cannotOpen(String)
@@ -12,6 +12,8 @@ public enum FileCopyError: Error, Equatable, CustomStringConvertible {
         case let .cannotOpen(name): return "Não foi possível abrir \(name)"
         }
     }
+
+    public var errorDescription: String? { description }
 }
 
 /// Cópia com verificação: lê o original uma única vez, grava num arquivo
@@ -40,6 +42,9 @@ public enum FileCopier {
                 try? input.close()
                 try? output.close()
             }
+            // Sem passar pela memória do sistema: a conferência depois lê o que
+            // está mesmo no disco.
+            Self.bypassCache(output)
             var hasher = StreamingHash()
             while true {
                 let chunk = try input.read(upToCount: chunkSize) ?? Data()
@@ -72,6 +77,7 @@ public enum FileCopier {
     public static func hashFile(_ url: URL) throws -> UInt64 {
         guard let handle = FileHandle(forReadingAtPath: url.path) else { throw FileCopyError.cannotOpen(url.lastPathComponent) }
         defer { try? handle.close() }
+        bypassCache(handle)
         var hasher = StreamingHash()
         while true {
             let chunk = try handle.read(upToCount: chunkSize) ?? Data()
@@ -79,6 +85,34 @@ public enum FileCopier {
             hasher.update(chunk)
         }
         return hasher.value
+    }
+
+    /// Começo, meio e fim do arquivo: num RAW, o começo já tem a hora, a
+    /// câmera e as prévias. Bem mais rápido que ler o arquivo inteiro.
+    static func sampleHash(_ url: URL, sample: Int = 512 * 1024) throws -> UInt64 {
+        guard let handle = FileHandle(forReadingAtPath: url.path) else { throw FileCopyError.cannotOpen(url.lastPathComponent) }
+        defer { try? handle.close() }
+        let size = try handle.seekToEnd()
+        var hasher = StreamingHash()
+        let last = size > UInt64(sample) ? size - UInt64(sample) : 0
+        for offset in Set([0, last / 2, last]).sorted() {
+            try handle.seek(toOffset: offset)
+            hasher.update(try handle.read(upToCount: sample) ?? Data())
+        }
+        return hasher.value
+    }
+
+    private static func bypassCache(_ handle: FileHandle) {
+        #if canImport(Darwin)
+        _ = fcntl(handle.fileDescriptor, F_NOCACHE, 1)
+        #endif
+    }
+
+    /// Apaga cópias que ficaram pela metade (o app foi fechado no meio).
+    public static func removeLeftovers(in folder: URL, fileManager: FileManager = .default) {
+        for name in (try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? [] where name.hasPrefix(".") && name.hasSuffix(".partial") {
+            try? fileManager.removeItem(at: folder.appendingPathComponent(name))
+        }
     }
 }
 

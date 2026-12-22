@@ -32,6 +32,13 @@ public enum EventNaming {
         return name.isEmpty ? datePart : "\(datePart) \(name)"
     }
 
+    /// O primeiro nome livre: "Culto Domingo", "Culto Domingo 2", "Culto Domingo 3"...
+    public static func freeName(_ name: String, isTaken: (String) -> Bool) -> String {
+        guard isTaken(name) else { return name }
+        for number in 2...999 where !isTaken("\(name) \(number)") { return "\(name) \(number)" }
+        return "\(name) \(UUID().uuidString.prefix(4))"
+    }
+
     /// Remove caracteres que não podem aparecer em nomes de pasta.
     public static func sanitize(_ name: String) -> String {
         let forbidden = CharacterSet(charactersIn: "/:\\?%*|\"<>")

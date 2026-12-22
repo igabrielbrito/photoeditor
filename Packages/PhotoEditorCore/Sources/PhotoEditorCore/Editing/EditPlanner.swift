@@ -133,6 +133,7 @@ public struct EditPlan: Equatable, Codable, Sendable {
 
     /// Sugestões de versões para testar (sem contar a versão anterior guardada).
     public var suggestions: [EditAlternative] { (alternatives ?? []).filter(\.isSuggestion) }
+    public var hasSuggestions: Bool { alternatives?.contains(where: \.isSuggestion) ?? false }
 
     func has(_ note: PlanNote) -> Bool { notes?.contains(note) ?? false }
 
@@ -161,6 +162,32 @@ public struct EditPlan: Equatable, Codable, Sendable {
         activeAlternative = chosen.reason == .original ? nil : chosen.reason
         alternatives = list
         return true
+    }
+}
+
+extension EditPlan {
+    enum CodingKeys: String, CodingKey {
+        case presetID, settings, source, referenceFiles, method, confidence, denoiseSuggested, notes, alternatives, needsReview
+        case scene, monochromeLikelihood, activeAlternative
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            presetID: c.optional(.presetID),
+            settings: try c.decode(DevelopSettings.self, forKey: .settings),
+            source: c.value(.source, or: .preset),
+            referenceFiles: c.items(.referenceFiles) ?? [],
+            method: c.optional(.method),
+            confidence: c.optional(.confidence),
+            denoiseSuggested: c.optional(.denoiseSuggested),
+            notes: c.items(.notes),
+            alternatives: c.items(.alternatives),
+            needsReview: c.optional(.needsReview),
+            scene: c.items(.scene),
+            monochromeLikelihood: c.optional(.monochromeLikelihood)
+        )
+        activeAlternative = c.optional(.activeAlternative)
     }
 }
 

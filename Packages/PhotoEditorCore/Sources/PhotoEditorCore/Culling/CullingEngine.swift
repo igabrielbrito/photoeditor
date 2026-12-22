@@ -79,6 +79,31 @@ public struct CullDecision: Equatable, Codable, Sendable {
     public var allReasons: [CullReason] { rejectReasons + flags }
 }
 
+extension CullDecision {
+    enum CodingKeys: String, CodingKey {
+        case verdict, rejectReasons, flags, score, sequenceID, isSequencePick, isHighlight, focus, focusThreshold
+        case learnedFocusOffset, keepChance, ruleVerdict
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            verdict: try c.decode(Verdict.self, forKey: .verdict),
+            rejectReasons: c.items(.rejectReasons) ?? [],
+            flags: c.items(.flags) ?? [],
+            score: c.value(.score, or: 0.5),
+            sequenceID: c.optional(.sequenceID),
+            isSequencePick: c.value(.isSequencePick, or: false),
+            isHighlight: c.value(.isHighlight, or: false),
+            focus: c.optional(.focus),
+            focusThreshold: c.optional(.focusThreshold)
+        )
+        learnedFocusOffset = c.optional(.learnedFocusOffset)
+        keepChance = c.optional(.keepChance)
+        ruleVerdict = c.optional(.ruleVerdict)
+    }
+}
+
 /// Limites usados pelas regras, para cada nível de rigor.
 public struct CullingThresholds: Equatable, Sendable {
     /// Quantos "desvios" abaixo da nitidez típica do evento a foto pode ficar.

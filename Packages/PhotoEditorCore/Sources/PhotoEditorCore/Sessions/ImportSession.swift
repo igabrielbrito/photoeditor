@@ -1,0 +1,299 @@
+import Foundation
+
+/// Um arquivo do cartão que não deu para copiar.
+public struct MissingFile: Codable, Equatable, Sendable, Identifiable {
+    public var name: String
+    public var reason: String
+
+    public init(name: String, reason: String) {
+        self.name = name
+        self.reason = reason
+    }
+
+    public var id: String { name }
+}
+
+/// Uma importação: um cartão (ou pasta) → uma pasta de evento.
+public struct ImportSession: Identifiable, Equatable, Sendable {
+    public enum Status: String, Codable, Sendable {
+        case copying
+        case analyzing
+        /// A análise parou no meio (você pausou, ou o app foi fechado): dá para continuar.
+        case paused
+        case ready
+        case failed
+    }
+
+    public var id: UUID
+    public var eventName: String
+    public var folderPath: String
+    public var profileID: UUID
+    public var createdAt: Date
+    public var eventDate: Date
+    public var status: Status
+    public var photos: [SessionPhoto]
+    /// false: só o resumo foi lido do disco (as fotos são lidas ao abrir o evento).
+    public var isLoaded = true
+    /// Contagens do evento, feitas uma vez a cada mudança (ver `refreshSummary`).
+    public var summary = EventSummary()
+    /// Pasta de exportação criada (ex.: no Google Drive).
+    public var exportFolderPath: String?
+    /// Quanto tempo cada etapa levou (somando todas as partes importadas).
+    public var timings: ImportTimings?
+    /// Seleção ajustada só para este evento (nil = a do perfil).
+    public var cullingOverride: CullingSettings?
+    /// Quando o app aprendeu pela última vez com as suas correções no Lightroom.
+    public var learnedAt: Date?
+    /// Estilo escolhido na importação (nil = o de cada câmera).
+    public var styleOverride: UUID?
+    /// Quanto do estilo do perfil vai para as fotos (nil = todo).
+    public var intensity: StyleIntensity?
+    /// Recorte neste evento (nil = o do perfil).
+    public var cropping: CroppingMode?
+    /// Quando o app abriu o evento no Lightroom.
+    public var openedInLightroomAt: Date?
+    /// Última vez que o app atualizou XMP do evento depois da importação.
+    public var sidecarsUpdatedAt: Date?
+    /// Manter as fotos baixadas neste Mac (pasta no iCloud Drive).
+    public var keepDownloaded: Bool?
+    /// Analisado no modo rápido (sem pose, contorno das pessoas e nota estética).
+    public var quickAnalysis: Bool?
+    /// false: nenhuma foto do evento em preto e branco (nil = como o perfil decidir).
+    public var allowMonochrome: Bool?
+    /// false: importado sem pré-seleção (nil = com).
+    public var cullingEnabled: Bool?
+    /// false: importado sem pré-edição (nil = com).
+    public var editingEnabled: Bool?
+    /// Estrelas e marcas deste evento (nil = as do perfil).
+    public var output: OutputSettings?
+    /// O perfil como estava na última pré-edição: vale se ele for apagado.
+    public var profileSnapshot: Profile?
+    /// Arquivos do cartão que não deu para copiar.
+    public var missingFiles: [MissingFile]?
+    /// Última vez que você mexeu no evento (revisão, ajustes, Lightroom).
+    public var lastActivityAt: Date?
+    /// Para quem valem as suas revisões e correções daqui.
+    public var learningScope: LearningScope = .pending
+    /// As suas revisões mudaram e ainda não foram passadas para o aprendizado.
+    public var reviewsChanged: Bool?
+
+    public init(id: UUID = UUID(), eventName: String, folderPath: String, profileID: UUID, createdAt: Date = Date(), eventDate: Date, status: Status = .copying, photos: [SessionPhoto] = [], exportFolderPath: String? = nil, timings: ImportTimings? = nil) {
+        self.id = id
+        self.eventName = eventName
+        self.folderPath = folderPath
+        self.profileID = profileID
+        self.createdAt = createdAt
+        self.eventDate = eventDate
+        self.status = status
+        self.photos = photos
+        self.exportFolderPath = exportFolderPath
+        self.timings = timings
+        summary = EventSummary(photos)
+    }
+
+    public var folderURL: URL { URL(fileURLWithPath: folderPath, isDirectory: true) }
+
+    public var keptCount: Int { isLoaded ? photos.reduce(0) { $0 + ($1.verdict == .keep ? 1 : 0) } : summary.kept }
+    public var rejectedCount: Int { isLoaded ? photos.reduce(0) { $0 + ($1.verdict == .reject ? 1 : 0) } : summary.rejected }
+
+    public func count(of reason: CullReason) -> Int {
+        isLoaded ? photos.filter { $0.effectiveDecision?.allReasons.contains(reason) ?? false }.count : summary.count(of: reason)
+    }
+
+    /// Refaz as contagens (depois de mudar as fotos).
+    public mutating func refreshSummary() {
+        if isLoaded { summary = EventSummary(photos) }
+    }
+
+    /// O perfil que vale neste evento: o de agora (ou a cópia guardada, se ele
+    /// foi apagado), com as estrelas e marcas do evento.
+    public func effectiveProfile(_ live: Profile?) -> Profile? {
+        guard var profile = live ?? profileSnapshot else { return nil }
+        if let output { profile.output = output }
+        return profile
+    }
+
+    /// O evento sem as fotos, para a lista.
+    public var withoutPhotos: ImportSession {
+        var light = self
+        light.refreshSummary()
+        light.photos = []
+        light.isLoaded = false
+        return light
+    }
+
+    /// Posição de cada foto pedida.
+    public func indices(of ids: Set<String>) -> [Int] {
+        guard ids.count > 1 else {
+            guard let id = ids.first, let index = photos.firstIndex(where: { $0.id == id }) else { return [] }
+            return [index]
+        }
+        return photos.indices.filter { ids.contains(photos[$0].id) }
+    }
+}
+
+extension ImportSession: Codable {
+    enum CodingKeys: String, CodingKey {
+        case id, eventName, folderPath, profileID, createdAt, eventDate, status, photos, summary, exportFolderPath, timings
+        case cullingOverride, learnedAt, styleOverride, intensity, cropping, openedInLightroomAt, sidecarsUpdatedAt
+        case keepDownloaded, quickAnalysis, allowMonochrome, cullingEnabled, editingEnabled, output, profileSnapshot
+        case missingFiles, lastActivityAt, learningScope, reviewsChanged
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let created: Date = c.value(.createdAt, or: Date())
+        self.init(
+            id: try c.decode(UUID.self, forKey: .id),
+            eventName: c.value(.eventName, or: "Evento"),
+            folderPath: try c.decode(String.self, forKey: .folderPath),
+            profileID: c.value(.profileID, or: UUID()),
+            createdAt: created,
+            eventDate: c.value(.eventDate, or: created),
+            status: c.value(.status, or: .failed),
+            photos: c.items(.photos) ?? [],
+            exportFolderPath: c.optional(.exportFolderPath),
+            timings: c.optional(.timings)
+        )
+        // Sem a lista de fotos no arquivo, é só o resumo do evento.
+        if !c.contains(.photos) {
+            isLoaded = false
+            summary = c.value(.summary, or: EventSummary())
+        }
+        cullingOverride = c.optional(.cullingOverride)
+        learnedAt = c.optional(.learnedAt)
+        styleOverride = c.optional(.styleOverride)
+        intensity = c.optional(.intensity)
+        cropping = c.optional(.cropping)
+        openedInLightroomAt = c.optional(.openedInLightroomAt)
+        sidecarsUpdatedAt = c.optional(.sidecarsUpdatedAt)
+        keepDownloaded = c.optional(.keepDownloaded)
+        quickAnalysis = c.optional(.quickAnalysis)
+        allowMonochrome = c.optional(.allowMonochrome)
+        cullingEnabled = c.optional(.cullingEnabled)
+        editingEnabled = c.optional(.editingEnabled)
+        output = c.optional(.output)
+        profileSnapshot = c.optional(.profileSnapshot)
+        missingFiles = c.optional(.missingFiles)
+        lastActivityAt = c.optional(.lastActivityAt)
+        // Até a 0.10, tudo o que você revisava já ensinava o perfil.
+        learningScope = c.value(.learningScope, or: .profile)
+        reviewsChanged = c.optional(.reviewsChanged)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(eventName, forKey: .eventName)
+        try c.encode(folderPath, forKey: .folderPath)
+        try c.encode(profileID, forKey: .profileID)
+        try c.encode(createdAt, forKey: .createdAt)
+        try c.encode(eventDate, forKey: .eventDate)
+        try c.encode(status, forKey: .status)
+        if isLoaded { try c.encode(photos, forKey: .photos) }
+        try c.encode(summary, forKey: .summary)
+        try c.encodeIfPresent(exportFolderPath, forKey: .exportFolderPath)
+        try c.encodeIfPresent(timings, forKey: .timings)
+        try c.encodeIfPresent(cullingOverride, forKey: .cullingOverride)
+        try c.encodeIfPresent(learnedAt, forKey: .learnedAt)
+        try c.encodeIfPresent(styleOverride, forKey: .styleOverride)
+        try c.encodeIfPresent(intensity, forKey: .intensity)
+        try c.encodeIfPresent(cropping, forKey: .cropping)
+        try c.encodeIfPresent(openedInLightroomAt, forKey: .openedInLightroomAt)
+        try c.encodeIfPresent(sidecarsUpdatedAt, forKey: .sidecarsUpdatedAt)
+        try c.encodeIfPresent(keepDownloaded, forKey: .keepDownloaded)
+        try c.encodeIfPresent(quickAnalysis, forKey: .quickAnalysis)
+        try c.encodeIfPresent(allowMonochrome, forKey: .allowMonochrome)
+        try c.encodeIfPresent(cullingEnabled, forKey: .cullingEnabled)
+        try c.encodeIfPresent(editingEnabled, forKey: .editingEnabled)
+        try c.encodeIfPresent(output, forKey: .output)
+        try c.encodeIfPresent(profileSnapshot, forKey: .profileSnapshot)
+        try c.encodeIfPresent(missingFiles, forKey: .missingFiles)
+        try c.encodeIfPresent(lastActivityAt, forKey: .lastActivityAt)
+        try c.encode(learningScope, forKey: .learningScope)
+        try c.encodeIfPresent(reviewsChanged, forKey: .reviewsChanged)
+    }
+}
+
+/// Tempo de cada etapa de uma importação.
+public struct ImportTimings: Codable, Equatable, Sendable {
+    public var startedAt: Date
+    public var finishedAt: Date?
+    public var copySeconds: Double
+    public var analysisSeconds: Double
+    public var decisionSeconds: Double
+    public var writeSeconds: Double
+    public var copiedFiles: Int
+    public var copiedBytes: Int64
+    public var analyzedPhotos: Int
+    /// Velocidade usada na análise ("Máxima", "Equilibrada", "Econômica").
+    public var analysisMode: String?
+    /// Animação usada durante a análise ("Completa", "Simples", "Desligada").
+    public var animation: String?
+    /// Quantas importações foram somadas (evento importado em partes).
+    public var parts: Int
+
+    public init(startedAt: Date = Date(), finishedAt: Date? = nil, copySeconds: Double = 0, analysisSeconds: Double = 0, decisionSeconds: Double = 0, writeSeconds: Double = 0, copiedFiles: Int = 0, copiedBytes: Int64 = 0, analyzedPhotos: Int = 0, analysisMode: String? = nil, animation: String? = nil, parts: Int = 1) {
+        self.startedAt = startedAt
+        self.finishedAt = finishedAt
+        self.copySeconds = copySeconds
+        self.analysisSeconds = analysisSeconds
+        self.decisionSeconds = decisionSeconds
+        self.writeSeconds = writeSeconds
+        self.copiedFiles = copiedFiles
+        self.copiedBytes = copiedBytes
+        self.analyzedPhotos = analyzedPhotos
+        self.analysisMode = analysisMode
+        self.animation = animation
+        self.parts = parts
+    }
+
+    /// Tempo total de processamento (sem contar a revisão).
+    public var totalSeconds: Double { copySeconds + analysisSeconds + decisionSeconds + writeSeconds }
+
+    /// Bytes por segundo na cópia.
+    public var copySpeed: Double? { copySeconds > 0.5 ? Double(copiedBytes) / copySeconds : nil }
+
+    public var photosPerSecond: Double? { analysisSeconds > 0.5 ? Double(analyzedPhotos) / analysisSeconds : nil }
+
+    /// Soma outra parte do mesmo evento.
+    public func adding(_ other: ImportTimings) -> ImportTimings {
+        var result = self
+        result.finishedAt = other.finishedAt ?? finishedAt
+        result.copySeconds += other.copySeconds
+        result.analysisSeconds += other.analysisSeconds
+        result.decisionSeconds += other.decisionSeconds
+        result.writeSeconds += other.writeSeconds
+        result.copiedFiles += other.copiedFiles
+        result.copiedBytes += other.copiedBytes
+        result.analyzedPhotos += other.analyzedPhotos
+        result.analysisMode = other.analysisMode ?? analysisMode
+        result.animation = other.animation ?? animation
+        result.parts += other.parts
+        return result
+    }
+}
+
+extension ImportTimings {
+    enum CodingKeys: String, CodingKey {
+        case startedAt, finishedAt, copySeconds, analysisSeconds, decisionSeconds, writeSeconds, copiedFiles, copiedBytes, analyzedPhotos, analysisMode, animation, parts
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            startedAt: c.value(.startedAt, or: Date()),
+            finishedAt: c.optional(.finishedAt),
+            copySeconds: c.value(.copySeconds, or: 0),
+            analysisSeconds: c.value(.analysisSeconds, or: 0),
+            decisionSeconds: c.value(.decisionSeconds, or: 0),
+            writeSeconds: c.value(.writeSeconds, or: 0),
+            copiedFiles: c.value(.copiedFiles, or: 0),
+            copiedBytes: c.value(.copiedBytes, or: 0),
+            analyzedPhotos: c.value(.analyzedPhotos, or: 0),
+            analysisMode: c.optional(.analysisMode),
+            animation: c.optional(.animation),
+            parts: c.value(.parts, or: 1)
+        )
+    }
+}

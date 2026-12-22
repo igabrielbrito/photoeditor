@@ -67,17 +67,17 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
-        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Perfil"
-        symbol = try c.decodeIfPresent(String.self, forKey: .symbol) ?? "camera.aperture"
-        eventNamePrefix = try c.decodeIfPresent(String.self, forKey: .eventNamePrefix) ?? ""
-        importing = try c.decodeIfPresent(ImportSettings.self, forKey: .importing) ?? ImportSettings()
-        culling = try c.decodeIfPresent(CullingSettings.self, forKey: .culling) ?? CullingSettings()
-        editing = try c.decodeIfPresent(EditingSettings.self, forKey: .editing) ?? EditingSettings()
-        output = try c.decodeIfPresent(OutputSettings.self, forKey: .output) ?? OutputSettings()
-        styleBook = (try? c.decodeIfPresent(StyleBook.self, forKey: .styleBook)) ?? StyleBook()
-        createdAt = try c.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
-        updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? Date()
+        id = c.value(.id, or: UUID())
+        name = c.value(.name, or: "Perfil")
+        symbol = c.value(.symbol, or: "camera.aperture")
+        eventNamePrefix = c.value(.eventNamePrefix, or: "")
+        importing = c.value(.importing, or: ImportSettings())
+        culling = c.value(.culling, or: CullingSettings())
+        editing = c.value(.editing, or: EditingSettings())
+        output = c.value(.output, or: OutputSettings())
+        styleBook = c.value(.styleBook, or: StyleBook())
+        createdAt = c.value(.createdAt, or: Date())
+        updatedAt = c.value(.updatedAt, or: Date())
     }
 }
 
@@ -112,8 +112,8 @@ public struct ImportSettings: Equatable, Codable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        fileTypes = (try? c.decodeIfPresent(FileTypes.self, forKey: .fileTypes)) ?? .rawOnly
-        resolveNameCollisionsWithCamera = try c.decodeIfPresent(Bool.self, forKey: .resolveNameCollisionsWithCamera) ?? true
+        fileTypes = c.value(.fileTypes, or: .rawOnly)
+        resolveNameCollisionsWithCamera = c.value(.resolveNameCollisionsWithCamera, or: true)
     }
 }
 
@@ -239,23 +239,23 @@ public struct CullingSettings: Equatable, Codable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = CullingSettings()
-        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? d.enabled
-        rigor = (try? c.decodeIfPresent(Rigor.self, forKey: .rigor)) ?? d.rigor
-        blur = (try? c.decodeIfPresent(RuleAction.self, forKey: .blur)) ?? d.blur
-        eyesClosed = (try? c.decodeIfPresent(RuleAction.self, forKey: .eyesClosed)) ?? d.eyesClosed
-        badExposure = (try? c.decodeIfPresent(RuleAction.self, forKey: .badExposure)) ?? d.badExposure
-        duplicates = (try? c.decodeIfPresent(RuleAction.self, forKey: .duplicates)) ?? d.duplicates
-        keepPerSequence = try c.decodeIfPresent(Int.self, forKey: .keepPerSequence) ?? d.keepPerSequence
-        sequenceMaxGapSeconds = try c.decodeIfPresent(Double.self, forKey: .sequenceMaxGapSeconds) ?? d.sequenceMaxGapSeconds
-        sequenceMaxDistance = try c.decodeIfPresent(Double.self, forKey: .sequenceMaxDistance) ?? d.sequenceMaxDistance
-        expression = (try? c.decodeIfPresent(RuleAction.self, forKey: .expression)) ?? d.expression
-        missedFocus = (try? c.decodeIfPresent(RuleAction.self, forKey: .missedFocus)) ?? d.missedFocus
-        croppedFace = (try? c.decodeIfPresent(RuleAction.self, forKey: .croppedFace)) ?? d.croppedFace
-        focusLevel = (try? c.decodeIfPresent(FocusLevel.self, forKey: .focusLevel)) ?? d.focusLevel
-        focusTarget = (try? c.decodeIfPresent(FocusTarget.self, forKey: .focusTarget)) ?? d.focusTarget
-        focusPerCamera = try c.decodeIfPresent(Bool.self, forKey: .focusPerCamera) ?? d.focusPerCamera
-        learnedFocusOffsets = (try? c.decodeIfPresent([String: Double].self, forKey: .learnedFocusOffsets)) ?? d.learnedFocusOffsets
-        useLearning = try c.decodeIfPresent(Bool.self, forKey: .useLearning) ?? d.useLearning
+        enabled = c.value(.enabled, or: d.enabled)
+        rigor = c.value(.rigor, or: d.rigor)
+        blur = c.value(.blur, or: d.blur)
+        eyesClosed = c.value(.eyesClosed, or: d.eyesClosed)
+        badExposure = c.value(.badExposure, or: d.badExposure)
+        duplicates = c.value(.duplicates, or: d.duplicates)
+        keepPerSequence = c.value(.keepPerSequence, or: d.keepPerSequence)
+        sequenceMaxGapSeconds = c.value(.sequenceMaxGapSeconds, or: d.sequenceMaxGapSeconds)
+        sequenceMaxDistance = c.value(.sequenceMaxDistance, or: d.sequenceMaxDistance)
+        expression = c.value(.expression, or: d.expression)
+        missedFocus = c.value(.missedFocus, or: d.missedFocus)
+        croppedFace = c.value(.croppedFace, or: d.croppedFace)
+        focusLevel = c.value(.focusLevel, or: d.focusLevel)
+        focusTarget = c.value(.focusTarget, or: d.focusTarget)
+        focusPerCamera = c.value(.focusPerCamera, or: d.focusPerCamera)
+        learnedFocusOffsets = c.value(.learnedFocusOffsets, or: d.learnedFocusOffsets)
+        useLearning = c.value(.useLearning, or: d.useLearning)
     }
 }
 
@@ -373,30 +373,30 @@ public struct EditingSettings: Equatable, Codable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = EditingSettings()
-        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? d.enabled
-        defaultPresetID = try c.decodeIfPresent(String.self, forKey: .defaultPresetID)
-        learnFromExamples = try c.decodeIfPresent(Bool.self, forKey: .learnFromExamples) ?? d.learnFromExamples
-        minimumExamples = try c.decodeIfPresent(Int.self, forKey: .minimumExamples) ?? d.minimumExamples
-        neighbors = try c.decodeIfPresent(Int.self, forKey: .neighbors) ?? d.neighbors
-        harmonizeExposure = try c.decodeIfPresent(Bool.self, forKey: .harmonizeExposure) ?? d.harmonizeExposure
-        exposureStrength = try c.decodeIfPresent(Double.self, forKey: .exposureStrength) ?? d.exposureStrength
-        maxExposureShift = try c.decodeIfPresent(Double.self, forKey: .maxExposureShift) ?? d.maxExposureShift
-        harmonizeWhiteBalance = try c.decodeIfPresent(Bool.self, forKey: .harmonizeWhiteBalance) ?? d.harmonizeWhiteBalance
-        whiteBalanceStrength = try c.decodeIfPresent(Double.self, forKey: .whiteBalanceStrength) ?? d.whiteBalanceStrength
-        fallbackProcessVersion = try c.decodeIfPresent(String.self, forKey: .fallbackProcessVersion) ?? d.fallbackProcessVersion
-        method = (try? c.decodeIfPresent(PredictionMethod.self, forKey: .method)) ?? d.method
-        neighborWeights = (try? c.decodeIfPresent(NeighborWeights.self, forKey: .neighborWeights)) ?? d.neighborWeights
-        suggestDenoise = try c.decodeIfPresent(Bool.self, forKey: .suggestDenoise) ?? d.suggestDenoise
-        exposureBySubject = try c.decodeIfPresent(Bool.self, forKey: .exposureBySubject) ?? d.exposureBySubject
-        protectHighlights = try c.decodeIfPresent(Bool.self, forKey: .protectHighlights) ?? d.protectHighlights
-        protectBlacks = try c.decodeIfPresent(Bool.self, forKey: .protectBlacks) ?? d.protectBlacks
-        sceneRules = (try? c.decodeIfPresent(SceneRules.self, forKey: .sceneRules)) ?? d.sceneRules
-        doubleCheck = try c.decodeIfPresent(Bool.self, forKey: .doubleCheck) ?? d.doubleCheck
-        consistentScenes = try c.decodeIfPresent(Bool.self, forKey: .consistentScenes) ?? d.consistentScenes
-        alternativeOutput = (try? c.decodeIfPresent(AlternativeOutput.self, forKey: .alternativeOutput)) ?? d.alternativeOutput
-        recency = (try? c.decodeIfPresent(RecencyPreference.self, forKey: .recency)) ?? d.recency
-        cropping = (try? c.decodeIfPresent(CroppingMode.self, forKey: .cropping)) ?? d.cropping
-        copyEventEdits = try c.decodeIfPresent(Bool.self, forKey: .copyEventEdits) ?? d.copyEventEdits
+        enabled = c.value(.enabled, or: d.enabled)
+        defaultPresetID = c.optional(.defaultPresetID)
+        learnFromExamples = c.value(.learnFromExamples, or: d.learnFromExamples)
+        minimumExamples = c.value(.minimumExamples, or: d.minimumExamples)
+        neighbors = c.value(.neighbors, or: d.neighbors)
+        harmonizeExposure = c.value(.harmonizeExposure, or: d.harmonizeExposure)
+        exposureStrength = c.value(.exposureStrength, or: d.exposureStrength)
+        maxExposureShift = c.value(.maxExposureShift, or: d.maxExposureShift)
+        harmonizeWhiteBalance = c.value(.harmonizeWhiteBalance, or: d.harmonizeWhiteBalance)
+        whiteBalanceStrength = c.value(.whiteBalanceStrength, or: d.whiteBalanceStrength)
+        fallbackProcessVersion = c.value(.fallbackProcessVersion, or: d.fallbackProcessVersion)
+        method = c.value(.method, or: d.method)
+        neighborWeights = c.value(.neighborWeights, or: d.neighborWeights)
+        suggestDenoise = c.value(.suggestDenoise, or: d.suggestDenoise)
+        exposureBySubject = c.value(.exposureBySubject, or: d.exposureBySubject)
+        protectHighlights = c.value(.protectHighlights, or: d.protectHighlights)
+        protectBlacks = c.value(.protectBlacks, or: d.protectBlacks)
+        sceneRules = c.value(.sceneRules, or: d.sceneRules)
+        doubleCheck = c.value(.doubleCheck, or: d.doubleCheck)
+        consistentScenes = c.value(.consistentScenes, or: d.consistentScenes)
+        alternativeOutput = c.value(.alternativeOutput, or: d.alternativeOutput)
+        recency = c.value(.recency, or: d.recency)
+        cropping = c.value(.cropping, or: d.cropping)
+        copyEventEdits = c.value(.copyEventEdits, or: d.copyEventEdits)
     }
 }
 
@@ -443,9 +443,9 @@ public struct SceneRules: Equatable, Codable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = SceneRules()
-        backstage = (try? c.decodeIfPresent(SceneAction.self, forKey: .backstage)) ?? d.backstage
-        strangeColor = (try? c.decodeIfPresent(SceneAction.self, forKey: .strangeColor)) ?? d.strangeColor
-        monochromePresetID = try c.decodeIfPresent(String.self, forKey: .monochromePresetID)
+        backstage = c.value(.backstage, or: d.backstage)
+        strangeColor = c.value(.strangeColor, or: d.strangeColor)
+        monochromePresetID = c.optional(.monochromePresetID)
     }
 }
 
@@ -493,14 +493,14 @@ public struct NeighborWeights: Equatable, Codable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = NeighborWeights()
-        neighbors = try c.decodeIfPresent(Int.self, forKey: .neighbors) ?? d.neighbors
-        iso = try c.decodeIfPresent(Double.self, forKey: .iso) ?? d.iso
-        luma = try c.decodeIfPresent(Double.self, forKey: .luma) ?? d.luma
-        whiteBalance = try c.decodeIfPresent(Double.self, forKey: .whiteBalance) ?? d.whiteBalance
-        subject = try c.decodeIfPresent(Double.self, forKey: .subject) ?? d.subject
-        color = try c.decodeIfPresent(Double.self, forKey: .color) ?? d.color
-        scene = try c.decodeIfPresent(Double.self, forKey: .scene) ?? d.scene
-        exposureAdaptation = try c.decodeIfPresent(Double.self, forKey: .exposureAdaptation) ?? d.exposureAdaptation
+        neighbors = c.value(.neighbors, or: d.neighbors)
+        iso = c.value(.iso, or: d.iso)
+        luma = c.value(.luma, or: d.luma)
+        whiteBalance = c.value(.whiteBalance, or: d.whiteBalance)
+        subject = c.value(.subject, or: d.subject)
+        color = c.value(.color, or: d.color)
+        scene = c.value(.scene, or: d.scene)
+        exposureAdaptation = c.value(.exposureAdaptation, or: d.exposureAdaptation)
     }
 }
 
@@ -576,15 +576,15 @@ public struct OutputSettings: Equatable, Codable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = OutputSettings()
-        let version = (try? c.decodeIfPresent(Int.self, forKey: .ratingsVersion)) ?? 1
+        let version = c.value(.ratingsVersion, or: 1)
         ratingsVersion = version
         let isCurrent = version >= Self.currentRatingsVersion
-        rejectMarking = (try? c.decodeIfPresent(RejectMarking.self, forKey: .rejectMarking)) ?? d.rejectMarking
+        rejectMarking = c.value(.rejectMarking, or: d.rejectMarking)
         // O que falta num arquivo antigo tem o valor de fábrica daquela época.
-        writeKeywords = (try? c.decodeIfPresent(Bool.self, forKey: .writeKeywords)) ?? (isCurrent ? d.writeKeywords : true)
-        keptRating = (try? c.decodeIfPresent(Int.self, forKey: .keptRating)) ?? (isCurrent ? d.keptRating : 2)
-        highlightRating = (try? c.decodeIfPresent(Int.self, forKey: .highlightRating)) ?? (isCurrent ? d.highlightRating : 3)
-        highlightFraction = (try? c.decodeIfPresent(Double.self, forKey: .highlightFraction)) ?? d.highlightFraction
+        writeKeywords = c.value(.writeKeywords, or: (isCurrent ? d.writeKeywords : true))
+        keptRating = c.value(.keptRating, or: (isCurrent ? d.keptRating : 2))
+        highlightRating = c.value(.highlightRating, or: (isCurrent ? d.highlightRating : 3))
+        highlightFraction = c.value(.highlightFraction, or: d.highlightFraction)
         // Perfis de antes das estrelas, ainda com as notas antigas de fábrica
         // (rejeitada −1, sem estrelas): passam a usar as estrelas.
         if version < 2, rejectMarking == .rejectRating, keptRating == 0, highlightRating == 0 {

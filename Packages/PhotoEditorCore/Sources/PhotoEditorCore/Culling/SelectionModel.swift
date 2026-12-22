@@ -245,7 +245,7 @@ public enum SelectionLearning {
         }
     }
 
-    public enum Outcome: Equatable, Sendable {
+    public enum Outcome: Equatable, Codable, Sendable {
         /// Poucas fotos revisadas (ou quase todas com a mesma escolha).
         case notEnough(labels: Int, kept: Int, rejected: Int)
         /// O aprendido ainda não acerta mais que as regras.
@@ -261,30 +261,7 @@ public enum SelectionLearning {
 
     /// As fotos que você revisou em cada evento (com análise).
     public static func samples(from sessions: [ImportSession]) -> [Sample] {
-        var samples: [Sample] = []
-        var block = 0
-        for session in sessions {
-            let reviewed = session.photos.filter { $0.override != nil && $0.analysis != nil }
-            guard !reviewed.isEmpty else { continue }
-            let features = SelectionFeatures.extract(session.photos.compactMap(\.analysis))
-            let ordered = reviewed.sorted { lhs, rhs in
-                switch (lhs.analysis?.captureDate, rhs.analysis?.captureDate) {
-                case let (a?, b?): return a == b ? lhs.id < rhs.id : a < b
-                case (nil, nil): return lhs.id < rhs.id
-                case (nil, _): return false
-                case (_, nil): return true
-                }
-            }
-            var position = 0
-            for photo in ordered {
-                guard let override = photo.override, let row = features[photo.id] else { continue }
-                if position > 0, position % blockSize == 0 { block += 1 }
-                position += 1
-                samples.append(Sample(features: row, keep: override == .keep, rules: photo.decision?.rulesVerdict ?? .keep, block: block))
-            }
-            block += 1
-        }
-        return samples
+        samples(from: sessions.map { EventReviews($0) })
     }
 
     /// Treina e confere em fotos que ficaram fora do treino. Só devolve um

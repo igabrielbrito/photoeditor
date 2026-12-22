@@ -1,18 +1,40 @@
 import Foundation
 
-/// Guarda perfis, presets e exemplos em disco:
+/// O que há nos exemplos de um perfil, sem abrir todos eles.
+public struct ExamplesInfo: Codable, Equatable, Sendable {
+    public var count: Int
+    public var cameras: [CameraCount]
+
+    public init(_ examples: [ExampleRecord]) {
+        count = examples.count
+        cameras = CameraCount.merged([examples.map { CameraCount(identity: $0.camera, count: 1) }])
+    }
+}
+
+/// Guarda perfis, presets e o que o app aprendeu em disco:
 ///
 ///     <raiz>/
 ///       <id do perfil>/
 ///         profile.json
-///         examples.json
 ///         Presets/*.xmp
-public final class ProfileStore {
+///         examples.json          fotos que você editou
+///         Reviews/<evento>.json  fotos que você revisou
+///         selection.json, model.json, corrector.json, report.json
+///                                resultado dos treinos (dá para refazer)
+///
+/// Um arquivo com defeito nunca é apagado nem gravado por cima: ele é
+/// separado, o que dá para ler é aproveitado, e o que falta vem da cópia de
+/// segurança mais nova.
+public final class ProfileStore: @unchecked Sendable {
     public let root: URL
     private let fileManager: FileManager
+    private let safety: DataSafety?
+    private let lock = NSRecursiveLock()
+    private var recentExamples: (id: UUID, examples: [ExampleRecord])?
 
-    public init(root: URL, fileManager: FileManager = .default) {
+    public init(root: URL, safety: DataSafety? = nil, fileManager: FileManager = .default) {
         self.root = root
+        self.safety = safety
         self.fileManager = fileManager
     }
 
@@ -23,11 +45,7 @@ public final class ProfileStore {
         return encoder
     }
 
-    static func makeDecoder() -> JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }
+    static func makeDecoder() -> JSONDecoder { DataCoding.decoder() }
 
     public func folder(for id: UUID) -> URL {
         root.appendingPathComponent(id.uuidString, isDirectory: true)
@@ -40,26 +58,65 @@ public final class ProfileStore {
     // MARK: - Perfis
 
     public func loadAll() -> [Profile] {
-        guard let folders = try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return [] }
+        profileFolders().compactMap(loadProfile).sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
+    }
+
+    private func profileFolders() -> [URL] {
+        let items = (try? fileManager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        return items.filter { UUID(uuidString: $0.lastPathComponent) != nil }
+    }
+
+    private func loadProfile(_ folder: URL) -> Profile? {
+        guard let id = UUID(uuidString: folder.lastPathComponent) else { return nil }
+        let url = folder.appendingPathComponent("profile.json")
         let decoder = Self.makeDecoder()
-        return folders.compactMap { folder -> Profile? in
-            let url = folder.appendingPathComponent("profile.json")
-            guard let data = try? Data(contentsOf: url) else { return nil }
-            return try? decoder.decode(Profile.self, from: data)
-        }.sorted { $0.createdAt < $1.createdAt }
+        if let data = try? Data(contentsOf: url), var profile = try? decoder.decode(Profile.self, from: data) {
+            profile.id = id
+            return profile
+        }
+        // Com defeito (ou sumiu): a cópia de segurança, senão um perfil novo no
+        // lugar, com os presets e os exemplos que estão na pasta.
+        let hadFile = fileManager.fileExists(atPath: url.path)
+        guard hadFile || fileManager.fileExists(atPath: presetsFolder(for: id).path) || fileManager.fileExists(atPath: folder.appendingPathComponent("examples.json").path) else { return nil }
+        let backup = safety?.latestBackup(of: "\(id.uuidString)/profile.json")
+        var restored = backup.flatMap { try? decoder.decode(Profile.self, from: $0.data) }
+        restored?.id = id
+        let profile = restored ?? Profile(id: id, name: "Perfil recuperado")
+        let kept = hadFile ? safety?.setAside(url) : nil
+        safety?.report(DataProblem(what: "Perfil \(profile.name)", recovered: restored == nil ? 0 : 1, lost: restored == nil ? 1 : 0, restoredFrom: restored == nil ? nil : backup?.date, keptAt: kept))
+        try? save(profile)
+        return profile
     }
 
     public func save(_ profile: Profile) throws {
-        let folder = folder(for: profile.id)
-        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
-        try Self.makeEncoder().encode(profile).write(to: folder.appendingPathComponent("profile.json"), options: .atomic)
+        try write(Self.makeEncoder().encode(profile), "profile.json", for: profile.id)
     }
 
-    public func delete(_ id: UUID) throws {
+    /// Tira o perfil do app. Com `keepingIn`, a pasta dele vai para lá (dá para
+    /// voltar atrás com `restore`).
+    public func delete(_ id: UUID, keepingIn trash: URL? = nil) throws {
+        lock.lock(); defer { lock.unlock() }
+        if recentExamples?.id == id { recentExamples = nil }
         let folder = folder(for: id)
-        if fileManager.fileExists(atPath: folder.path) {
+        guard fileManager.fileExists(atPath: folder.path) else { return }
+        guard let trash else {
             try fileManager.removeItem(at: folder)
+            return
         }
+        try fileManager.createDirectory(at: trash, withIntermediateDirectories: true)
+        let target = trash.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
+        if fileManager.fileExists(atPath: target.path) { try fileManager.removeItem(at: target) }
+        try fileManager.moveItem(at: folder, to: target)
+    }
+
+    /// Traz de volta um perfil tirado com `delete(_:keepingIn:)`.
+    public func restore(_ id: UUID, from trash: URL) throws -> Profile? {
+        lock.lock(); defer { lock.unlock() }
+        let source = trash.appendingPathComponent(id.uuidString, isDirectory: true)
+        guard fileManager.fileExists(atPath: source.path), !fileManager.fileExists(atPath: folder(for: id).path) else { return nil }
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        try fileManager.moveItem(at: source, to: folder(for: id))
+        return loadProfile(folder(for: id))
     }
 
     /// Garante que exista ao menos um perfil.
@@ -70,6 +127,32 @@ public final class ProfileStore {
         try? save(profile)
         return [profile]
     }
+
+    // MARK: - Arquivos
+
+    private func write(_ data: Data, _ name: String, for id: UUID) throws {
+        let folder = folder(for: id)
+        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: folder.appendingPathComponent(name), options: .atomic)
+    }
+
+    private func read<Value: Decodable>(_ type: Value.Type, _ name: String, for id: UUID) -> Value? {
+        guard let data = try? Data(contentsOf: folder(for: id).appendingPathComponent(name)) else { return nil }
+        return try? Self.makeDecoder().decode(type, from: data)
+    }
+
+    /// Grava (ou apaga, com nil) um resultado que dá para refazer.
+    private func writeResult<Value: Encodable>(_ value: Value?, _ name: String, for id: UUID) throws {
+        guard let value else {
+            try? fileManager.removeItem(at: folder(for: id).appendingPathComponent(name))
+            return
+        }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try write(encoder.encode(value), name, for: id)
+    }
+
+    private func name(of id: UUID) -> String { read(Profile.self, "profile.json", for: id)?.name ?? "sem nome" }
 
     // MARK: - Presets
 
@@ -138,93 +221,61 @@ public final class ProfileStore {
 
     // MARK: - Exemplos
 
+    private static let examplesFile = "examples.json"
+    private static let examplesInfoFile = "examples-info.json"
+
     public func loadExamples(for id: UUID) -> [ExampleRecord] {
-        let url = folder(for: id).appendingPathComponent("examples.json")
+        lock.lock(); defer { lock.unlock() }
+        if let recent = recentExamples, recent.id == id { return recent.examples }
+        let url = folder(for: id).appendingPathComponent(Self.examplesFile)
         guard let data = try? Data(contentsOf: url) else { return [] }
-        return (try? Self.makeDecoder().decode([ExampleRecord].self, from: data)) ?? []
+        let decoder = Self.makeDecoder()
+        let result = JSONList.read(ExampleRecord.self, from: data, decoder: decoder)
+        var examples = result.items
+        if result.isDamaged {
+            // O que se perdeu volta da cópia de segurança mais nova.
+            var from: Date?
+            if let backup = safety?.latestBackup(of: "\(id.uuidString)/\(Self.examplesFile)") {
+                let known = Set(examples.map(\.id))
+                let missing = JSONList.read(ExampleRecord.self, from: backup.data, decoder: decoder).items.filter { !known.contains($0.id) }
+                if !missing.isEmpty { from = backup.date }
+                examples += missing
+            }
+            let kept = safety?.setAside(url)
+            safety?.report(DataProblem(what: "Exemplos do perfil \(name(of: id))", recovered: examples.count, lost: result.lost, restoredFrom: from, keptAt: kept))
+            // Só grava por cima se o original ficou guardado.
+            if safety == nil || kept != nil { try? saveExamples(examples, for: id) }
+        }
+        recentExamples = (id, examples)
+        return examples
     }
 
     public func saveExamples(_ examples: [ExampleRecord], for id: UUID) throws {
-        let folder = folder(for: id)
-        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(examples).write(to: folder.appendingPathComponent("examples.json"), options: .atomic)
+        lock.lock(); defer { lock.unlock() }
+        let encoder = DataCoding.encoder()
+        try write(encoder.encode(examples), Self.examplesFile, for: id)
+        recentExamples = (id, examples)
+        try? write(encoder.encode(ExamplesInfo(examples)), Self.examplesInfoFile, for: id)
     }
 
-    // MARK: - Modelo treinado e relatório
-
-    public func loadModel(for id: UUID) -> TrainedModel? {
-        let url = folder(for: id).appendingPathComponent("model.json")
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? Self.makeDecoder().decode(TrainedModel.self, from: data)
+    /// Quantos exemplos o perfil tem e de quais câmeras (sem abrir todos).
+    public func examplesInfo(for id: UUID) -> ExamplesInfo {
+        if let info = read(ExamplesInfo.self, Self.examplesInfoFile, for: id) { return info }
+        let info = ExamplesInfo(loadExamples(for: id))
+        if info.count > 0, let data = try? DataCoding.encoder().encode(info) { try? write(data, Self.examplesInfoFile, for: id) }
+        return info
     }
 
-    public func saveModel(_ model: TrainedModel?, for id: UUID) throws {
-        let url = folder(for: id).appendingPathComponent("model.json")
-        guard let model else {
-            try? fileManager.removeItem(at: url)
-            return
-        }
-        try fileManager.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(model).write(to: url, options: .atomic)
-    }
-
-    // MARK: - Revisões (manter/rejeitar)
-
-    public func loadFeedback(for id: UUID) -> [CullFeedback] {
-        let url = folder(for: id).appendingPathComponent("cull-feedback.json")
-        guard let data = try? Data(contentsOf: url) else { return [] }
-        return (try? Self.makeDecoder().decode([CullFeedback].self, from: data)) ?? []
-    }
-
-    public func saveFeedback(_ feedback: [CullFeedback], for id: UUID) throws {
-        let url = folder(for: id).appendingPathComponent("cull-feedback.json")
-        try fileManager.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(feedback).write(to: url, options: .atomic)
-    }
-
-    public func loadCorrector(for id: UUID) -> ResidualCorrector? {
-        let url = folder(for: id).appendingPathComponent("corrector.json")
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? Self.makeDecoder().decode(ResidualCorrector.self, from: data)
-    }
-
-    public func saveCorrector(_ corrector: ResidualCorrector?, for id: UUID) throws {
-        let url = folder(for: id).appendingPathComponent("corrector.json")
-        guard let corrector else {
-            try? fileManager.removeItem(at: url)
-            return
-        }
-        try fileManager.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        try encoder.encode(corrector).write(to: url, options: .atomic)
-    }
-
-    public func loadReport(for id: UUID) -> LearningReport? {
-        let url = folder(for: id).appendingPathComponent("report.json")
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? Self.makeDecoder().decode(LearningReport.self, from: data)
-    }
-
-    public func saveReport(_ report: LearningReport?, for id: UUID) throws {
-        let url = folder(for: id).appendingPathComponent("report.json")
-        guard let report else {
-            try? fileManager.removeItem(at: url)
-            return
-        }
-        try fileManager.createDirectory(at: folder(for: id), withIntermediateDirectories: true)
-        try Self.makeEncoder().encode(report).write(to: url, options: .atomic)
+    /// Solta a memória dos exemplos abertos há pouco.
+    public func releaseCaches() {
+        lock.lock(); defer { lock.unlock() }
+        recentExamples = nil
     }
 
     /// Acrescenta exemplos, substituindo os que tiverem o mesmo id.
     @discardableResult
     public func addExamples(_ new: [ExampleRecord], to id: UUID) throws -> Int {
+        lock.lock(); defer { lock.unlock() }
         var examples = loadExamples(for: id)
         var index: [String: Int] = [:]
         for (position, example) in examples.enumerated() { index[example.id] = position }
@@ -239,4 +290,99 @@ public final class ProfileStore {
         try saveExamples(examples, for: id)
         return examples.count
     }
+
+    /// Muda para quem valem as correções de um evento. Devolve quantas mudaram.
+    @discardableResult
+    public func setExamplesScope(_ scope: LearningScope, of event: UUID, for id: UUID) throws -> Int {
+        lock.lock(); defer { lock.unlock() }
+        var examples = loadExamples(for: id)
+        var changed = 0
+        for index in examples.indices where examples[index].sessionID == event && (examples[index].scope ?? .profile) != scope {
+            examples[index].scope = scope
+            changed += 1
+        }
+        if changed > 0 { try saveExamples(examples, for: id) }
+        return changed
+    }
+
+    // MARK: - Modelo treinado e relatório
+
+    public func loadModel(for id: UUID) -> TrainedModel? { read(TrainedModel.self, "model.json", for: id) }
+    public func saveModel(_ model: TrainedModel?, for id: UUID) throws { try writeResult(model, "model.json", for: id) }
+
+    public func loadCorrector(for id: UUID) -> ResidualCorrector? { read(ResidualCorrector.self, "corrector.json", for: id) }
+    public func saveCorrector(_ corrector: ResidualCorrector?, for id: UUID) throws { try writeResult(corrector, "corrector.json", for: id) }
+
+    public func loadReport(for id: UUID) -> LearningReport? { read(LearningReport.self, "report.json", for: id) }
+    public func saveReport(_ report: LearningReport?, for id: UUID) throws { try writeResult(report, "report.json", for: id) }
+
+    public func loadSelection(for id: UUID) -> SelectionTraining? { read(SelectionTraining.self, "selection.json", for: id) }
+    public func saveSelection(_ training: SelectionTraining?, for id: UUID) throws { try writeResult(training, "selection.json", for: id) }
+
+    // MARK: - Revisões (manter/rejeitar)
+
+    private func reviewsFolder(_ id: UUID) -> URL { folder(for: id).appendingPathComponent("Reviews", isDirectory: true) }
+    private func reviewsFile(_ event: UUID, _ id: UUID) -> URL { reviewsFolder(id).appendingPathComponent("\(event.uuidString).json") }
+
+    /// As suas revisões de todos os eventos do perfil.
+    public func loadReviews(for id: UUID) -> [EventReviews] {
+        let items = (try? fileManager.contentsOfDirectory(at: reviewsFolder(id), includingPropertiesForKeys: nil)) ?? []
+        let events = items.filter { $0.pathExtension == "json" }.compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) }
+        return events.sorted { $0.uuidString < $1.uuidString }.compactMap { loadReviews(of: $0, for: id) }
+    }
+
+    /// As suas revisões de um evento.
+    public func loadReviews(of event: UUID, for id: UUID) -> EventReviews? {
+        let url = reviewsFile(event, id)
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let reviews = try? Self.makeDecoder().decode(EventReviews.self, from: data) { return reviews }
+        // O evento, se ainda estiver no app, refaz o arquivo.
+        let backup = safety?.latestBackup(of: "\(id.uuidString)/Reviews/\(url.lastPathComponent)")
+        let restored = backup.flatMap { try? Self.makeDecoder().decode(EventReviews.self, from: $0.data) }
+        let kept = safety?.setAside(url)
+        safety?.report(DataProblem(what: "Revisões de um evento do perfil \(name(of: id))", recovered: restored?.photos.count ?? 0, lost: restored == nil ? 1 : 0, restoredFrom: restored == nil ? nil : backup?.date, keptAt: kept))
+        if let restored { try? saveReviews(restored, for: id) }
+        return restored
+    }
+
+    /// Guarda as revisões de um evento (sem nenhuma foto, tira o arquivo).
+    public func saveReviews(_ reviews: EventReviews, for id: UUID) throws {
+        guard !reviews.photos.isEmpty else {
+            removeReviews(of: reviews.id, for: id)
+            return
+        }
+        try fileManager.createDirectory(at: reviewsFolder(id), withIntermediateDirectories: true)
+        try DataCoding.encoder().encode(reviews).write(to: reviewsFile(reviews.id, id), options: .atomic)
+    }
+
+    public func removeReviews(of event: UUID, for id: UUID) {
+        try? fileManager.removeItem(at: reviewsFile(event, id))
+    }
+
+    /// Esquece todas as revisões do perfil e o que foi aprendido com elas.
+    public func removeAllReviews(for id: UUID) {
+        try? fileManager.removeItem(at: reviewsFolder(id))
+        try? fileManager.removeItem(at: folder(for: id).appendingPathComponent("selection.json"))
+        try? fileManager.removeItem(at: legacyFeedbackFile(id))
+    }
+
+    /// As revisões de um evento passam para outro perfil (o evento trocou de perfil).
+    public func moveReviews(of event: UUID, from old: UUID, to new: UUID) {
+        guard old != new, let reviews = loadReviews(of: event, for: old) else { return }
+        guard (try? saveReviews(reviews, for: new)) != nil else { return }
+        removeReviews(of: event, for: old)
+    }
+
+    // MARK: Até a 0.10
+
+    private func legacyFeedbackFile(_ id: UUID) -> URL { folder(for: id).appendingPathComponent("cull-feedback.json") }
+
+    /// Revisões guardadas pelas versões antigas (uma lista só por perfil).
+    public func loadLegacyFeedback(for id: UUID) -> [CullFeedback] {
+        guard let data = try? Data(contentsOf: legacyFeedbackFile(id)) else { return [] }
+        return JSONList.read(CullFeedback.self, from: data, decoder: Self.makeDecoder()).items
+    }
+
+    /// As revisões antigas já foram passadas para o formato novo.
+    public func removeLegacyFeedback(for id: UUID) { try? fileManager.removeItem(at: legacyFeedbackFile(id)) }
 }

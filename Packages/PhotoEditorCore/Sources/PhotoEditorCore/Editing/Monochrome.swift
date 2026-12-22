@@ -28,9 +28,15 @@ public enum Monochrome {
     }
 
     static func nameLooksMonochrome(_ name: String) -> Bool {
+        // Os nomes de perfis e presets se repetem em todas as fotos do evento.
+        if let known = knownNames.value(for: name) { return known }
         let padded = " " + name.lowercased() + " "
-        return nameHints.contains(where: { padded.contains($0) })
+        let result = nameHints.contains(where: { padded.contains($0) })
+        knownNames.set(result, for: name)
+        return result
     }
+
+    private static let knownNames = Remembered<String, Bool>(limit: 500)
 
     /// O preset é de preto e branco (pelo ajuste ou pelo nome).
     public static func isMonochrome(_ preset: LightroomPreset) -> Bool {

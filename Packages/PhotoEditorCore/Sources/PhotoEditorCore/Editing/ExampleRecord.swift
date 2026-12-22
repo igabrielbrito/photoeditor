@@ -5,6 +5,8 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
     public var id: String
     public var fileName: String
     public var featurePrint: [Float]
+    /// Versão da conta do macOS que gerou o vetor (ver `FeaturePrint`).
+    public var printRevision: Int?
     public var iso: Double?
     public var meanLuma: Double
     public var asShotTemperature: Double?
@@ -52,6 +54,8 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
     public var cameraOwner: String?
     /// Evento do app de onde veio (as correções do mesmo evento valem mais).
     public var sessionID: UUID?
+    /// Para quem vale a correção (nil = para o perfil).
+    public var scope: LearningScope?
     /// Como a luz foi medida (2 = no RAW).
     public var meteringVersion: Int?
     /// Tamanho e orientação (para repetir o seu recorte).
@@ -107,6 +111,7 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
             peopleCount: analysis.peopleCount,
             handsRaised: analysis.handsRaised
         )
+        printRevision = analysis.printRevision
         lensModel = analysis.lensModel
         aperture = analysis.aperture
         focalLength = analysis.focalLength
@@ -123,6 +128,109 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         horizonAngle = analysis.horizonAngle
         pixelWidth = analysis.pixelWidth
         pixelHeight = analysis.pixelHeight
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, fileName, featurePrint, printRevision, iso, meanLuma, asShotTemperature, asShotTint, cameraModel, presetID, settings, addedAt
+        case source, usedDenoise, subject, color, sceneLabels, faces, peopleCount, handsRaised, lensModel, aperture, focalLength
+        case shutterSeconds, tone, sharpness, highlightClip, shadowClip, appSettings, appPresetID, capturedAt, editedAt
+        case cameraSerial, cameraOwner, sessionID, scope, meteringVersion, orientation, horizonAngle, intensity, pixelWidth, pixelHeight
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try c.decode(String.self, forKey: .id)
+        self.init(
+            id: id,
+            fileName: c.value(.fileName, or: id),
+            featurePrint: c.floats(.featurePrint) ?? [],
+            iso: c.optional(.iso),
+            meanLuma: c.value(.meanLuma, or: 0.4),
+            asShotTemperature: c.optional(.asShotTemperature),
+            asShotTint: c.optional(.asShotTint),
+            cameraModel: c.optional(.cameraModel),
+            presetID: c.optional(.presetID),
+            // Sem os ajustes não há o que aprender com a foto.
+            settings: try c.decode(DevelopSettings.self, forKey: .settings),
+            addedAt: c.value(.addedAt, or: Date()),
+            source: c.optional(.source),
+            usedDenoise: c.optional(.usedDenoise),
+            subject: c.optional(.subject),
+            color: c.optional(.color),
+            sceneLabels: c.optional(.sceneLabels),
+            faces: c.optional(.faces),
+            peopleCount: c.optional(.peopleCount),
+            handsRaised: c.optional(.handsRaised)
+        )
+        printRevision = c.optional(.printRevision)
+        lensModel = c.optional(.lensModel)
+        aperture = c.optional(.aperture)
+        focalLength = c.optional(.focalLength)
+        shutterSeconds = c.optional(.shutterSeconds)
+        tone = c.optional(.tone)
+        sharpness = c.optional(.sharpness)
+        highlightClip = c.optional(.highlightClip)
+        shadowClip = c.optional(.shadowClip)
+        appSettings = c.optional(.appSettings)
+        appPresetID = c.optional(.appPresetID)
+        capturedAt = c.optional(.capturedAt)
+        editedAt = c.optional(.editedAt)
+        cameraSerial = c.optional(.cameraSerial)
+        cameraOwner = c.optional(.cameraOwner)
+        sessionID = c.optional(.sessionID)
+        scope = c.optional(.scope)
+        meteringVersion = c.optional(.meteringVersion)
+        orientation = c.optional(.orientation)
+        horizonAngle = c.optional(.horizonAngle)
+        intensity = c.optional(.intensity)
+        pixelWidth = c.optional(.pixelWidth)
+        pixelHeight = c.optional(.pixelHeight)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(fileName, forKey: .fileName)
+        try c.encodeFloats(featurePrint, forKey: .featurePrint)
+        try c.encodeIfPresent(printRevision, forKey: .printRevision)
+        try c.encodeIfPresent(iso, forKey: .iso)
+        try c.encode(meanLuma, forKey: .meanLuma)
+        try c.encodeIfPresent(asShotTemperature, forKey: .asShotTemperature)
+        try c.encodeIfPresent(asShotTint, forKey: .asShotTint)
+        try c.encodeIfPresent(cameraModel, forKey: .cameraModel)
+        try c.encodeIfPresent(presetID, forKey: .presetID)
+        try c.encode(settings, forKey: .settings)
+        try c.encode(addedAt, forKey: .addedAt)
+        try c.encodeIfPresent(source, forKey: .source)
+        try c.encodeIfPresent(usedDenoise, forKey: .usedDenoise)
+        try c.encodeIfPresent(subject, forKey: .subject)
+        try c.encodeIfPresent(color, forKey: .color)
+        try c.encodeIfPresent(sceneLabels, forKey: .sceneLabels)
+        try c.encodeIfPresent(faces, forKey: .faces)
+        try c.encodeIfPresent(peopleCount, forKey: .peopleCount)
+        try c.encodeIfPresent(handsRaised, forKey: .handsRaised)
+        try c.encodeIfPresent(lensModel, forKey: .lensModel)
+        try c.encodeIfPresent(aperture, forKey: .aperture)
+        try c.encodeIfPresent(focalLength, forKey: .focalLength)
+        try c.encodeIfPresent(shutterSeconds, forKey: .shutterSeconds)
+        try c.encodeIfPresent(tone, forKey: .tone)
+        try c.encodeIfPresent(sharpness, forKey: .sharpness)
+        try c.encodeIfPresent(highlightClip, forKey: .highlightClip)
+        try c.encodeIfPresent(shadowClip, forKey: .shadowClip)
+        try c.encodeIfPresent(appSettings, forKey: .appSettings)
+        try c.encodeIfPresent(appPresetID, forKey: .appPresetID)
+        try c.encodeIfPresent(capturedAt, forKey: .capturedAt)
+        try c.encodeIfPresent(editedAt, forKey: .editedAt)
+        try c.encodeIfPresent(cameraSerial, forKey: .cameraSerial)
+        try c.encodeIfPresent(cameraOwner, forKey: .cameraOwner)
+        try c.encodeIfPresent(sessionID, forKey: .sessionID)
+        try c.encodeIfPresent(scope, forKey: .scope)
+        try c.encodeIfPresent(meteringVersion, forKey: .meteringVersion)
+        try c.encodeIfPresent(orientation, forKey: .orientation)
+        try c.encodeIfPresent(horizonAngle, forKey: .horizonAngle)
+        try c.encodeIfPresent(intensity, forKey: .intensity)
+        try c.encodeIfPresent(pixelWidth, forKey: .pixelWidth)
+        try c.encodeIfPresent(pixelHeight, forKey: .pixelHeight)
     }
 
     /// Você deixou esta foto em preto e branco.
@@ -159,6 +267,7 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
             handsRaised: handsRaised,
             tone: tone
         )
+        result.printRevision = printRevision
         result.cameraSerial = cameraSerial
         result.cameraOwner = cameraOwner
         result.meteringVersion = meteringVersion
