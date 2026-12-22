@@ -202,7 +202,7 @@ private struct PhotoMenu: View {
         }
         Button("Mostrar no Finder", systemImage: "folder") {
             guard let folder = model.session(event)?.folderURL else { return }
-            Finder.reveal(ids.map { folder.appendingPathComponent($0) })
+            Finder.reveal(ids.map { folder.file($0) })
         }
     }
 }
@@ -224,7 +224,7 @@ private struct PhotoCells<Cell: View>: View, Equatable {
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 16) {
             ForEach(photos) { photo in
-                GridPhoto(photo: photo, thumbnail: thumbnails.appendingPathComponent(photo.id + ".jpg"), screen: screen, cell: cell)
+                GridPhoto(photo: photo, thumbnail: thumbnails.file(photo.id + ".jpg"), screen: screen, cell: cell)
                     .id(photo.id)
             }
         }

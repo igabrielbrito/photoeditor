@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import PhotoEditorCore
 
 /// Pastas no iCloud Drive (inclusive a Mesa e os Documentos, quando estão
 /// sincronizados): com pouco espaço, o macOS tira as fotos do Mac e deixa só
@@ -25,7 +26,7 @@ enum ICloud {
     /// Fotos da lista que estão só na nuvem (fora deste Mac).
     static func cloudOnly(in folder: URL, files: [String]) -> [String] {
         files.filter { name in
-            let url = folder.appendingPathComponent(name)
+            let url = folder.file(name)
             guard let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
                   values.isUbiquitousItem == true else { return false }
             return values.ubiquitousItemDownloadingStatus == .notDownloaded
@@ -47,7 +48,7 @@ enum ICloud {
     static func download(_ folder: URL, files: [String]) {
         let manager = FileManager.default
         for name in files {
-            let image = folder.appendingPathComponent(name)
+            let image = folder.file(name)
             for url in [image, image.deletingPathExtension().appendingPathExtension("xmp")] {
                 guard let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
                       values.isUbiquitousItem == true, values.ubiquitousItemDownloadingStatus == .notDownloaded else { continue }

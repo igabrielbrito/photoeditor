@@ -150,7 +150,7 @@ public extension AppModel {
 
     /// Miniatura de uma foto do evento.
     func thumbnail(_ photoID: String, in id: UUID) -> URL {
-        place.thumbnails(for: id).appendingPathComponent(photoID + ".jpg")
+        place.thumbnails(for: id).file(photoID + ".jpg")
     }
 }
 

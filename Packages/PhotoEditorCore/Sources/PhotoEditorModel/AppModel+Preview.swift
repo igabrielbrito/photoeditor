@@ -8,7 +8,7 @@ public extension AppModel {
     /// Só é calculada quando você pede: a revisão nunca espera por ela.
     func editPreview(of photo: SessionPhoto, in id: UUID) async -> EditPreview? {
         guard let session = session(id) else { return nil }
-        let file = Sidecar.sidecarURL(for: session.folderURL.appendingPathComponent(photo.id))
+        let file = Sidecar.sidecarURL(for: session.folderURL.file(photo.id))
         let isYours = lightroomEdited[id]?.contains(photo.id) == true
         return await Task.detached(priority: .userInitiated) { () -> EditPreview? in
             var settings = photo.plan?.settings ?? .empty

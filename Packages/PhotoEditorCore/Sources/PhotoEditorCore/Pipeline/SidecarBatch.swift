@@ -63,7 +63,7 @@ public enum SidecarBatch {
     }
 
     private static func writeOne(_ photo: inout SessionPhoto, folder: URL, profile: Profile, options: Options, fileManager: FileManager, report: inout Report) {
-        let image = folder.appendingPathComponent(photo.id)
+        let image = folder.file(photo.id)
         let status = SidecarWriter.status(for: image, reference: photo.sidecarReference, fileManager: fileManager)
         // A foto foi apagada da pasta: não deixa um XMP sozinho no lugar dela.
         if status == .missing, !fileManager.fileExists(atPath: image.path) { return }
@@ -115,7 +115,7 @@ public enum SidecarBatch {
     // MARK: - Voltar atrás
 
     private static func backupURL(of id: String, in folder: URL) -> URL {
-        Sidecar.sidecarURL(for: folder.appendingPathComponent(id))
+        Sidecar.sidecarURL(for: folder.file(id))
     }
 
     private static func backUp(_ data: Data, of id: String, to folder: URL?, fileManager: FileManager) throws {
@@ -133,7 +133,7 @@ public enum SidecarBatch {
     public static func restoreEdits(of photos: [SessionPhoto], in eventFolder: URL, from backupFolder: URL, fileManager: FileManager = .default) -> Set<String> {
         var restored = Set<String>()
         for photo in photos {
-            let image = eventFolder.appendingPathComponent(photo.id)
+            let image = eventFolder.file(photo.id)
             guard let data = try? Data(contentsOf: backupURL(of: photo.id, in: backupFolder)),
                   fileManager.fileExists(atPath: image.path),
                   SidecarWriter.status(for: image, reference: photo.sidecarReference, fileManager: fileManager).isAppOwned,
@@ -153,8 +153,8 @@ public enum SidecarBatch {
     private static func writeAlternativeCopy(_ photo: inout SessionPhoto, folder: URL, profile: Profile, options: Options, fileManager: FileManager) {
         guard photo.verdict == .keep, let plan = photo.plan, let alternative = AlternativeFiles.candidate(in: plan) else { return }
         let name = photo.alternativeFile ?? AlternativeFiles.fileName(for: photo.id, tag: AlternativeFiles.tag(for: alternative))
-        let original = folder.appendingPathComponent(photo.id)
-        let copy = folder.appendingPathComponent(name)
+        let original = folder.file(photo.id)
+        let copy = folder.file(name)
         if !fileManager.fileExists(atPath: copy.path) {
             guard (try? fileManager.copyItem(at: original, to: copy)) != nil else { return }
         }
@@ -200,7 +200,7 @@ public enum SidecarBatch {
     public static func check(_ session: ImportSession, fileManager: FileManager = .default) -> [String: Change] {
         var found: [String: Change] = [:]
         for photo in session.photos where photo.analysis != nil {
-            let image = session.folderURL.appendingPathComponent(photo.id)
+            let image = session.folderURL.file(photo.id)
             let reference = photo.sidecarReference
             let status = SidecarWriter.status(for: image, reference: reference, fileManager: fileManager)
             if status == .missing || status == .unchanged { continue }

@@ -160,7 +160,7 @@ public struct LearningPipeline: Sendable {
             func startNext() {
                 guard let id = waiting.popFirst() else { return }
                 group.addTask(priority: plan.priority) {
-                    let result = await HeavyWork.run(timeout: 60, quality: quality) { try? analyzer.analyze(folder.appendingPathComponent(id), id: id) }
+                    let result = await HeavyWork.run(timeout: 60, quality: quality) { try? analyzer.analyze(folder.file(id), id: id) }
                     guard case let .finished(analysis) = result else { return (id, nil) }
                     return (id, analysis)
                 }

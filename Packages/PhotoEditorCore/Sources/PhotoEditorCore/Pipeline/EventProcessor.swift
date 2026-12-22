@@ -119,7 +119,7 @@ public enum EventProcessor {
         for index in session.photos.indices {
             let photo = session.photos[index]
             guard photo.written == nil, let legacyHash = photo.writtenSidecarHash else { continue }
-            let image = session.folderURL.appendingPathComponent(photo.id)
+            let image = session.folderURL.file(photo.id)
             let reference = photo.sidecarReference
             switch SidecarWriter.status(for: image, reference: reference) {
             case .unchanged:

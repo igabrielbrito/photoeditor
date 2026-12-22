@@ -208,7 +208,7 @@ public struct EventAnalysis: Sendable {
         let limit = isInCloud ? environment.cloudTimeout : environment.photoTimeout
         let result = await HeavyWork.run(timeout: limit, quality: HeavyWork.quality(for: priority)) { () -> Outcome in
             do {
-                return .analyzed(try analyzer.analyze(folder.appendingPathComponent(id), id: id))
+                return .analyzed(try analyzer.analyze(folder.file(id), id: id))
             } catch {
                 return .failed(error.localizedDescription)
             }
@@ -243,7 +243,7 @@ public struct EventAnalysis: Sendable {
                 group.addTask(priority: priority) {
                     let analyzer = analyzer
                     return await HeavyWork.run(timeout: environment.photoTimeout, quality: HeavyWork.quality(for: priority)) {
-                        analyzer.refineFocus(folder.appendingPathComponent(photo.id), analysis: photo)
+                        analyzer.refineFocus(folder.file(photo.id), analysis: photo)
                     }
                 }
             }
@@ -305,7 +305,7 @@ struct LivePreview {
         let scene = SceneClassifier.assess(analysis)
         return PhotoActivity(
             id: analysis.id,
-            thumbnail: thumbnails.appendingPathComponent(analysis.id + ".jpg"),
+            thumbnail: thumbnails.file(analysis.id + ".jpg"),
             faces: analysis.faces.count,
             iso: analysis.iso,
             likelyBlurry: likelyBlurry,

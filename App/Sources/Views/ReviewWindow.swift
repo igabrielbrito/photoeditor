@@ -327,7 +327,7 @@ struct ReviewWindow: View {
     private func openAhead() {
         guard let session, let list else { return }
         let folder = session.folderURL
-        PreviewCache.shared.prefetch(list.nearby.map { folder.appendingPathComponent($0) })
+        PreviewCache.shared.prefetch(list.nearby.map { folder.file($0) })
     }
 
     // MARK: - Roda do mouse e trackpad
@@ -444,7 +444,7 @@ private struct Filmstrip: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 6) {
                     ForEach(list.queue, id: \.self) { id in
-                        FilmstripPhoto(id: id, list: list, thumbnail: thumbnails.appendingPathComponent(id + ".jpg"))
+                        FilmstripPhoto(id: id, list: list, thumbnail: thumbnails.file(id + ".jpg"))
                             .id(id)
                     }
                 }

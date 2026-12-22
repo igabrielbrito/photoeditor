@@ -51,7 +51,7 @@ struct PhotoAnalyzer: PhotoAnalyzing {
         }
 
         if let thumbnailsFolder {
-            let target = thumbnailsFolder.appendingPathComponent(id + ".jpg")
+            let target = thumbnailsFolder.file(id + ".jpg")
             if let small = Self.scaled(preview, maxSize: Self.thumbnailSize) {
                 Self.writeJPEG(small, to: target)
             }

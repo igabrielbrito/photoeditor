@@ -194,12 +194,12 @@ struct ReviewStage: View {
                     }
                     .opacity(closeUp ? 0 : 1)
                     if let editOf, !closeUp {
-                        EditedPhoto(photo: photo, event: editOf, url: folder.appendingPathComponent(photo.id), thumbnail: thumbnails.appendingPathComponent(photo.id + ".jpg"))
+                        EditedPhoto(photo: photo, event: editOf, url: folder.file(photo.id), thumbnail: thumbnails.file(photo.id + ".jpg"))
                             .id(photo.id)
                             .padding(Self.padding)
                     }
                     if closeUp {
-                        CloseUp(photo: photo, url: folder.appendingPathComponent(photo.id), motion: motion, stage: size, padding: Self.padding)
+                        CloseUp(photo: photo, url: folder.file(photo.id), motion: motion, stage: size, padding: Self.padding)
                             .transition(.opacity)
                     }
                 }
@@ -362,9 +362,9 @@ private struct ReviewImage: View {
     @State private var image: NSImage?
 
     init(folder: URL, thumbnails: URL, photoID: String) {
-        url = folder.appendingPathComponent(photoID)
-        thumbnail = thumbnails.appendingPathComponent(photoID + ".jpg")
-        _image = State(initialValue: PreviewCache.shared.cached(folder.appendingPathComponent(photoID)))
+        url = folder.file(photoID)
+        thumbnail = thumbnails.file(photoID + ".jpg")
+        _image = State(initialValue: PreviewCache.shared.cached(folder.file(photoID)))
     }
 
     var body: some View {
@@ -524,8 +524,8 @@ private struct FlyingPhoto: View {
     @State private var gone = false
 
     var body: some View {
-        let url = folder.appendingPathComponent(flight.photoID)
-        let image = PreviewCache.shared.cached(url) ?? ThumbnailCache.shared.image(for: thumbnails.appendingPathComponent(flight.photoID + ".jpg"))
+        let url = folder.file(flight.photoID)
+        let image = PreviewCache.shared.cached(url) ?? ThumbnailCache.shared.image(for: thumbnails.file(flight.photoID + ".jpg"))
         Group {
             if let image {
                 Image(nsImage: image)

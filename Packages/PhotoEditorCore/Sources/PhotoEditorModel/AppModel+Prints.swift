@@ -70,7 +70,7 @@ extension AppModel {
         guard !old.isEmpty else { return }
         refreshingPrints.insert(id)
         defer { refreshingPrints.remove(id) }
-        let images = Dictionary(uniqueKeysWithValues: old.map { ($0.id, [thumbnail($0.id, in: id), session.folderURL.appendingPathComponent($0.id)]) })
+        let images = Dictionary(uniqueKeysWithValues: old.map { ($0.id, [thumbnail($0.id, in: id), session.folderURL.file($0.id)]) })
         let fresh = await Self.prints(of: images, with: analyzer)
         log.write("impressão digital refeita em \(fresh.count) de \(old.count) fotos do evento")
         guard !fresh.isEmpty else { return }

@@ -136,7 +136,7 @@ public enum ImportPlanner {
             func attempt(_ candidate: String) -> Bool {
                 let fileName = ext.isEmpty ? candidate : "\(candidate).\(ext)"
                 let key = fileName.lowercased()
-                let item = ImportItem(source: file, destination: destinationFolder.appendingPathComponent(fileName), renamed: candidate != original)
+                let item = ImportItem(source: file, destination: destinationFolder.file(fileName), renamed: candidate != original)
                 if taken.contains(key) {
                     // Já tem um arquivo com esse nome: é a mesma foto?
                     guard !claimed.contains(key), isSamePhoto(file, as: item.destination, fileManager: fileManager) else { return false }
