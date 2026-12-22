@@ -115,7 +115,8 @@ Um evento tem 3.000 fotos ou mais, e cada decisão muda uma delas. O que mantém
 - Perfis, presets e exemplos: `~/Library/Application Support/<id do app>/Profiles`
 - Eventos: `~/Library/Application Support/<id do app>/Sessions`
 - Cópias automáticas: `~/Library/Application Support/<id do app>/Backups`
-- Registro do app (sem fotos nem nomes): `~/Library/Application Support/<id do app>/Logs`
+- Registro do app (sem fotos nem nomes): `~/Library/Application Support/<id do app>/Logs`. Anota também quando a
+  janela para de atender por meio segundo ou mais, e em que tela (`WindowWatch`)
 - Miniaturas: `~/Library/Caches/<id do app>/Thumbnails`
 
 `<id do app>` é `io.github.igabrielbrito.photoeditor` (produção) ou `…photoeditor.dev`.

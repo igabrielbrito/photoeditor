@@ -64,6 +64,7 @@ extension AppModel {
 @MainActor
 enum Launch {
     private static var events: MacEvents?
+    private static var watch: WindowWatch?
 
     static func run(_ model: AppModel) {
         guard events == nil else { return }
@@ -98,6 +99,8 @@ enum Launch {
     private static func open(_ model: AppModel, _ updater: Updater) {
         model.start()
         events?.start()
+        watch = WindowWatch(model)
+        watch?.start()
         #if DEMO
         updater.installFromArgumentIfRequested()
         #endif
