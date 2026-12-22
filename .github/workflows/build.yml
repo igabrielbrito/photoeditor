@@ -144,6 +144,7 @@ jobs:
           echo "$INFO" | grep -q "\"$ICON" || { echo "::error::Ícone $ICON não encontrado no Assets.car"; exit 1; }
 
       - name: Capturas de tela (modo demonstração)
+        id: shots
         # Os comandos de teste só existem no canal Dev.
         if: steps.meta.outputs.config == 'Dev' && !inputs.quick
         run: |
@@ -154,9 +155,9 @@ jobs:
       - name: Testar a atualização pelo app
         # Instala o zip deste build por cima de uma cópia em /Applications,
         # pelo mesmo caminho do botão "Instalar e Reabrir", e confere que o app
-        # foi trocado e abriu de novo. Não impede a publicação se falhar.
+        # foi trocado e abriu de novo. Se falhar, nada é publicado: quem
+        # atualizasse ficaria sem o caminho para a próxima versão.
         if: steps.meta.outputs.config == 'Dev' && !inputs.quick
-        continue-on-error: true
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
           NAME=$(basename "$APP")
@@ -186,11 +187,11 @@ jobs:
           ls -la /Applications | grep -i "photoeditor" || true
           result=ok
           if [[ -z "$new" ]]; then
-            echo "::warning::Atualização pelo app: o app não fechou e abriu de novo"
+            echo "::error::Atualização pelo app: o app não fechou e abriu de novo"
             screencapture -x -o shots/update-test.screen.png || true
             result=falhou
           elif [[ "$AFTER" == "$BEFORE" ]]; then
-            echo "::warning::Atualização pelo app: o app não foi trocado"
+            echo "::error::Atualização pelo app: o app não foi trocado"
             result=falhou
           else
             sleep 3
@@ -206,7 +207,7 @@ jobs:
           [[ "$result" == ok ]]
 
       - name: Publicar capturas
-        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        if: "!cancelled() && steps.shots.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/develop'"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -221,7 +222,7 @@ jobs:
 
       - name: Publicar capturas de prévia (execução manual)
         # Para conferir mudanças visuais (ex.: ícone) antes de publicar um build.
-        if: github.event_name == 'workflow_dispatch' && steps.meta.outputs.config == 'Dev' && !inputs.quick
+        if: "!cancelled() && steps.shots.outcome == 'success' && github.event_name == 'workflow_dispatch'"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -234,7 +235,7 @@ jobs:
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$SHOTS-previa"
 
       - uses: actions/upload-artifact@v4
-        if: steps.meta.outputs.config == 'Dev' && !inputs.quick
+        if: "!cancelled() && steps.shots.outcome == 'success'"
         with:
           name: capturas-build${{ steps.meta.outputs.build }}-${{ env.SUFFIX }}
           path: shots
