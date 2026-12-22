@@ -32,10 +32,14 @@ on:
         type: choice
         options: ["26", "27"]
         default: "26"
+      machine:
+        description: Com "Só compilar", outra máquina (ex. macos-15), se a fila estiver parada
+        type: string
+        default: ""
 
 concurrency:
   # "Só compilar" não derruba um build que vai ser publicado.
-  group: build-${{ github.ref }}${{ inputs.quick && format('-{0}', inputs.sdk) || '' }}
+  group: build-${{ github.ref }}${{ inputs.quick && format('-{0}{1}', inputs.sdk, inputs.machine) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -58,13 +62,20 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ${{ fromJSON(inputs.quick && format('["{0}"]', inputs.sdk) || '["26", "27"]') }}
-    runs-on: ${{ matrix.sdk == '27' && 'xcode-27' || 'macos-26' }}
+    runs-on: ${{ inputs.quick && inputs.machine || (matrix.sdk == '27' && 'xcode-27' || 'macos-26') }}
     timeout-minutes: 40
     env:
       SUFFIX: sdk${{ matrix.sdk }}
       SHOTS: ${{ matrix.sdk == '27' && 'ci/screenshots-27' || 'ci/screenshots' }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Escolher o Xcode
+        # Numa máquina mais antiga, o Xcode 26 está lá, mas não é o padrão.
+        if: inputs.quick && inputs.machine
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_${{ matrix.sdk }}*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
 
       - name: Ambiente
         run: |
