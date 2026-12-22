@@ -174,6 +174,8 @@ struct ReviewStage: View {
     let motion: ReviewMotion
     let mouseGestures: Bool
     let closeUp: Bool
+    /// O evento, enquanto a tecla de ver com a edição está apertada.
+    let editOf: UUID?
     var onDecide: (Verdict) -> Void
 
     private static let padding = EdgeInsets(top: 76, leading: 28, bottom: 44, trailing: 28)
@@ -189,6 +191,11 @@ struct ReviewStage: View {
                             .padding(Self.padding)
                     }
                     .opacity(closeUp ? 0 : 1)
+                    if let editOf, !closeUp {
+                        EditedPhoto(photo: photo, event: editOf, url: folder.appendingPathComponent(photo.id))
+                            .id(photo.id)
+                            .padding(Self.padding)
+                    }
                     if closeUp {
                         CloseUp(photo: photo, url: folder.appendingPathComponent(photo.id), motion: motion, stage: size, padding: Self.padding)
                             .transition(.opacity)
@@ -283,7 +290,7 @@ struct ReviewStage: View {
     }
 
     private var hints: some View {
-        let commands: [PhotoCommand] = [.keep, .reject, .accept, .closeUp, .undo]
+        let commands: [PhotoCommand] = [.keep, .reject, .accept, .closeUp, .edited, .undo]
         let keys = commands.map { $0.hint(in: .review) }
         return Text((keys + [mouseGestures ? "ponteiro para os lados também decide" : "arraste a foto para os lados"]).joined(separator: "  ·  "))
             .font(.caption)
@@ -377,6 +384,54 @@ private struct ReviewImage: View {
         .task(id: url) {
             guard image == nil else { return }
             image = await PreviewCache.shared.load(url)
+        }
+    }
+}
+
+// MARK: - Com a edição
+
+/// A foto com a edição, enquanto a tecla está apertada. A conta é feita só
+/// aqui, em cima da foto que já está aberta: quem não usa não espera por ela.
+private struct EditedPhoto: View {
+    @Environment(AppModel.self) private var model
+    let photo: SessionPhoto
+    let event: UUID
+    let url: URL
+    @State private var image: NSImage?
+    @State private var note = "Preparando a prévia da edição…"
+
+    var body: some View {
+        ZStack {
+            if let image {
+                // Com recorte, a foto da câmera sobraria em volta.
+                Color.black
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) {
+            Text(note)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.black.opacity(0.7), in: Capsule())
+                .padding(.bottom, 14)
+        }
+        .allowsHitTesting(false)
+        .task {
+            guard let edit = await model.editPreview(of: photo, in: event), !edit.isNeutral else {
+                note = "Esta foto não tem pré-edição."
+                return
+            }
+            guard let source = await PreviewCache.shared.load(url), let result = await EditRenderer.image(source, with: edit) else {
+                note = "Não deu para montar a prévia desta foto."
+                return
+            }
+            image = result
+            note = "Prévia aproximada da edição. No Lightroom ela fica um pouco diferente."
         }
     }
 }

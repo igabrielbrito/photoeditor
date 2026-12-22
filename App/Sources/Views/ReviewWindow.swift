@@ -25,6 +25,7 @@ struct ReviewWindow: View {
     @State private var finished = false
     @State private var isReady = false
     @State private var closeUp = false
+    @State private var showsEdit = false
     @State private var motion = ReviewMotion()
     @State private var showingShortcuts = false
     @State private var window: NSWindow?
@@ -61,6 +62,11 @@ struct ReviewWindow: View {
             start(model.reviewRequests.removeValue(forKey: sessionID) ?? ReviewRequest(scope: .remaining))
             isReady = true
             installScrollMonitor()
+            if Demo.showsEdit {
+                try? await Task.sleep(for: .milliseconds(500))
+                showsEdit = true
+                return
+            }
             guard !shortcutsShown || AppInfo.isDemo else { return }
             shortcutsShown = true
             try? await Task.sleep(for: .milliseconds(500))
@@ -84,6 +90,7 @@ struct ReviewWindow: View {
                 motion: motion,
                 mouseGestures: mouseGestures && !showingShortcuts,
                 closeUp: closeUp,
+                editOf: showsEdit ? sessionID : nil,
                 onDecide: decide
             )
             .overlay {
@@ -121,7 +128,11 @@ struct ReviewWindow: View {
         .onChange(of: session.summary.analyzed) { addNewPhotos() }
         .onChange(of: index) { arrived() }
         .onChange(of: queue) { arrived() }
-        .onChange(of: appearsActive) { if !appearsActive { closeUp = false } }
+        .onChange(of: appearsActive) {
+            guard !appearsActive, !Demo.showsEdit else { return }
+            closeUp = false
+            showsEdit = false
+        }
     }
 
     private func subtitle(_ session: ImportSession) -> String {
@@ -294,6 +305,8 @@ struct ReviewWindow: View {
         switch command {
         case .closeUp:
             closeUp = press.phase != .up && current != nil
+        case .edited:
+            showsEdit = press.phase != .up && current != nil
         case .previous, .next:
             // Andar pode repetir com a tecla segurada; decidir, não.
             guard press.phase != .up else { return .ignored }
@@ -381,6 +394,7 @@ struct ReviewWindow: View {
 
     private func arrived() {
         closeUp = false
+        showsEdit = false
         guard let session, !queue.isEmpty else { return }
         let folder = session.folderURL
         PreviewCache.shared.prefetch([1, 2, 3, 4, 5, 6, -1, -2].compactMap { offset in

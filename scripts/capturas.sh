@@ -56,7 +56,7 @@ fi
 
 # Janela pequena: o menor tamanho em que o app precisa funcionar bem.
 for name in home lesson first session several selection edit lightroom progress done import import-options \
-            profiles precision scenes preview review update training training-hud \
+            profiles precision scenes preview review review-edit update training training-hud \
             settings settings-analysis settings-data shortcuts; do
   shoot "$name" --screen "$name"
 done

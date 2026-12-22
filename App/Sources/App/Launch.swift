@@ -108,6 +108,8 @@ enum Demo {
     static var opensPreview = false
     static var opensSelection = false
     static var opensReview = false
+    /// A revisão com a edição aparecendo (a tecla E apertada).
+    static var showsEdit = false
     static var opensEditing = false
     /// "Usar no Perfil…", a partir do Início.
     static var opensLesson = false

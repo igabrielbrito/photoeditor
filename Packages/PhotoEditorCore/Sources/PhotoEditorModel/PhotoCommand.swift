@@ -7,7 +7,7 @@ import PhotoEditorCore
 public enum PhotoCommand: CaseIterable, Sendable {
     case keep, reject, accept, automatic
     case previous, next, open, deselect
-    case closeUp, undo, shortcuts, finish
+    case closeUp, edited, undo, shortcuts, finish
 
     /// Onde as teclas valem.
     public enum Place: CaseIterable, Sendable {
@@ -44,6 +44,7 @@ public enum PhotoCommand: CaseIterable, Sendable {
         case (.previous, .review): return [.up]
         case (.next, .review): return [.down]
         case (.closeUp, .review): return [.letter("f")]
+        case (.edited, .review): return [.letter("e")]
         case (.undo, .review): return [.letter("z")]
         case (.shortcuts, .review): return [.letter("?")]
         case (.finish, .review): return [.escape]
@@ -72,6 +73,7 @@ public enum PhotoCommand: CaseIterable, Sendable {
         case .open: return "Abrir a foto grande (ou só as escolhidas)"
         case .deselect: return "Ficar com uma foto só"
         case .closeUp: return "Ver o rosto de perto, enquanto segura"
+        case .edited: return "Ver com a edição, enquanto segura"
         case .undo: return "Desfazer"
         case .shortcuts: return "Mostrar os atalhos"
         case .finish: return "Concluir"
@@ -90,6 +92,7 @@ public enum PhotoCommand: CaseIterable, Sendable {
         case .open: return "abre a foto grande"
         case .deselect: return "fica com uma foto só"
         case .closeUp: return "mostra o rosto de perto"
+        case .edited: return "mostra a edição"
         case .undo: return "desfaz"
         case .shortcuts: return "mostra os atalhos"
         case .finish: return "conclui"

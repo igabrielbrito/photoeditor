@@ -57,6 +57,7 @@ inclusive o que muda de câmera para câmera e de lente para lente.
 | ↑ | Foto anterior, sem decidir |
 | ↓ | Próxima foto, sem decidir |
 | F | Ver o rosto de perto, enquanto segura |
+| E | Ver com a edição, enquanto segura |
 | Z | Desfazer |
 | ? | Mostrar os atalhos |
 | Esc | Concluir |

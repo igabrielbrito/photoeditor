@@ -160,6 +160,30 @@ final class LightroomFlowTests: XCTestCase {
         XCTAssertTrue(model.safety.backups().contains { $0.url.lastPathComponent.contains("esquecer as revisões") })
     }
 
+    /// Segurar E na revisão: a edição do app ou, depois que você mexeu, a sua.
+    @MainActor
+    func testEditPreviewShowsWhatLightroomReads() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await ready(stage, photos: 6), model = stage.model
+        let photo = try XCTUnwrap(stage.photo("IMG_0001.CR2", of: id))
+        let gray = EditPreview.RGB(0.4, 0.4, 0.4)
+        let planned = await model.editPreview(of: photo, in: id)
+        XCTAssertEqual(planned?.color(gray), EditPreview(try XCTUnwrap(photo.plan).settings, photo: photo.analysis).color(gray))
+
+        try stage.editInLightroom("IMG_0001.CR2", of: id, ["Exposure2012": "+2.00", "ConvertToGrayscale": "True"], rating: 1)
+        await model.checkLightroom(id)
+        let yours = await model.editPreview(of: photo, in: id)
+        XCTAssertEqual(yours?.isMonochrome, true)
+        XCTAssertGreaterThan(try XCTUnwrap(yours).color(gray).red, 0.6)
+
+        var bare = photo
+        bare.id = "OUTRA.CR2"
+        bare.plan = nil
+        let none = await model.editPreview(of: bare, in: id)
+        XCTAssertNil(none)
+    }
+
     @MainActor
     func testReviewsSurviveWithoutTheEvent() async throws {
         let stage = try Stage()

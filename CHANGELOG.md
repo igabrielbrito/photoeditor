@@ -51,6 +51,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 ### Revisão (0.11.0)
 - **Mouse e trackpad sem decisão acidental.** O gesto começa com o ponteiro parado na foto e vale quando é rápido e reto. Ir até um botão ou à tira de miniaturas, voltar ao centro e entrar na janela não decidem mais nada. Segurar uma tecla decide uma foto só.
 - **Segure F para ver o rosto de perto**, em tamanho real, para conferir foco e olhos.
+- **Segure E para ver a foto com a edição**: luz, cor, P&B e recorte, sem abrir o Lightroom. É uma prévia aproximada, feita só na hora em que você pede, então a revisão continua igual de rápida.
 - **"Marcar Todas como Revisadas" só tira as fotos da fila** e não ensina mais o app com a resposta dele mesmo.
 - **Ao fechar a revisão, o app pergunta** se aplica o seu critério às fotos que faltam e diz quantas mudam.
 

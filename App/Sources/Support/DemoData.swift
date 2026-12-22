@@ -115,6 +115,10 @@ enum DemoData {
             // Revisão (janela própria), com a tira de miniaturas e os atalhos.
             model.selection = .session(main)
             Demo.opensReview = true
+        case "review-edit":
+            model.selection = .session(main)
+            Demo.opensReview = true
+            Demo.showsEdit = true
         case "progress":
             model.selection = .session(running)
             // Importação simulada: a tela de análise e o brilho ficam vivos.
