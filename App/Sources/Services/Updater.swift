@@ -349,6 +349,8 @@ final class Updater {
             if isPermissionError(error) { throw UpdateError.blocked }
             throw error
         }
+        // Com a data de agora, o macOS percebe que o app mudou (e troca o ícone).
+        try? fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: newApp.path)
         do {
             try fileManager.moveItem(at: newApp, to: current)
         } catch {
@@ -356,6 +358,7 @@ final class Updater {
             if isPermissionError(error) { throw UpdateError.blocked }
             throw error
         }
+        AppLocation.register(current)
         return backup
     }
 

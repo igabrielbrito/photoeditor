@@ -4,7 +4,7 @@
 # trocado, se abriu de novo e se continua aberto (usado pelo CI).
 # Com [fotos], a versão instalada tem um evento desse tamanho no formato da
 # 0.10.2 (dados inventados), e tudo precisa chegar inteiro na versão nova.
-# Uso: scripts/atualizacao.sh <app ou zip que está instalado> <zip novo> [captura.png] [fotos]
+# Uso: scripts/atualizacao.sh <app ou zip que está instalado> <zip novo> [captura.screen.png] [fotos]
 set -uo pipefail
 FROM="$1"
 ZIP="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
@@ -88,7 +88,17 @@ else
     echo "::warning::Atualização pelo app: a cópia da versão anterior ficou para trás"
   fi
 fi
-[[ -n "$SHOT" ]] && screencapture -x -o "$SHOT"
+if [[ -n "$SHOT" ]]; then
+  screencapture -x -o "$SHOT"
+  # E na abertura seguinte, para conferir o ícone no Dock.
+  if [[ -n "$new" ]]; then
+    pkill -f "$PROCESS" || true
+    sleep 2
+    open "$TARGET"
+    sleep 5
+    screencapture -x -o "${SHOT%.screen.png}-reaberta.screen.png"
+  fi
+fi
 [[ "$result" == ok ]] && echo "Atualização pelo app funcionou: $(number "$TARGET"), pid $old → $new"
 pkill -f "$PROCESS" || true
 sleep 1

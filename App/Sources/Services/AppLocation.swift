@@ -1,4 +1,5 @@
 import AppKit
+import CoreServices
 import Foundation
 import PhotoEditorModel
 
@@ -32,6 +33,29 @@ enum AppLocation {
         let me = NSRunningApplication.current
         func order(_ app: NSRunningApplication) -> (Date, pid_t) { (app.launchDate ?? .distantPast, app.processIdentifier) }
         for app in openCopies where order(app) < (me.launchDate ?? Date(), me.processIdentifier) { _ = app.terminate() }
+    }
+
+    // MARK: - Ícone depois de atualizar
+
+    /// O macOS guarda o ícone de cada app e segue mostrando o da versão
+    /// anterior depois que ela é trocada. Na primeira vez que uma versão abre,
+    /// o app pede para ele olhar de novo.
+    static func refreshIcon() {
+        let key = "iconRefreshedFor"
+        let version = "\(AppInfo.version) (\(AppInfo.build))"
+        guard AppInfo.defaults.string(forKey: key) != version else { return }
+        AppInfo.defaults.set(version, forKey: key)
+        register(current)
+        Task {
+            // O registro leva um instante para chegar ao Dock.
+            try? await Task.sleep(for: .seconds(1))
+            NSApp.applicationIconImage = nil
+        }
+    }
+
+    /// Conta ao macOS que o app deste lugar mudou.
+    static func register(_ app: URL) {
+        LSRegisterURL(app as CFURL, true)
     }
 
     static var isInApplications: Bool {
