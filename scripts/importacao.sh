@@ -57,6 +57,13 @@ await() {
   return 1
 }
 
+# Fotografa a tela quando o app chega a um passo.
+photograph() {
+  await "$1" 300 "${seen:-0}" || return 0
+  sleep "$3"
+  screencapture -x -o "$OUT/$2.screen.png"
+}
+
 closed() {
   for _ in $(seq 1 60); do
     pgrep -f "$PROCESS" >/dev/null || return 0
@@ -74,9 +81,12 @@ part() {
     await "pode ligar o cartão" 60 "${seen:-0}" || problem "$name: o app não chegou a pedir o cartão"
     hdiutil attach -quiet "$card" || problem "$name: o cartão não montou"
     if [[ "$name" == evento-novo ]]; then
-      # A tela de importação e a da análise, com um cartão de verdade.
-      await "novas," 60 "${seen:-0}" && sleep 1 && screencapture -x -o "$OUT/importar.screen.png"
-      await "sugestão do app" 60 "${seen:-0}" && sleep 3 && screencapture -x -o "$OUT/analise.screen.png"
+      photograph "novas," importar 1
+      photograph "sugestão do app" analise 3
+      photograph "pronto:" pronto 0
+      photograph "revisão aberta" revisao 0
+      photograph "revisão com a edição" revisao-edicao 0
+      photograph "revisão de perto" revisao-perto 0
     fi
   fi
   await "$end" 420 "${seen:-0}" || problem "$name: $(grep FALHOU "$NOTES" | tail -1 | sed -E 's/.*FALHOU: //')"

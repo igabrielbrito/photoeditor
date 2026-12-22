@@ -30,9 +30,14 @@ enum WindowTest {
     private static func run(_ note: (String) -> Void) async {
         note("abriu")
         await wait(4000)
-        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && $0.frame.width > 300 }) else {
+        let windows = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain && $0.frame.width > 300 }
+        guard let window = windows.first(where: \.isReview) ?? windows.first else {
             note("nenhuma janela")
             return
+        }
+        if window.isReview {
+            await resizeReview(window, note)
+            return note("fim")
         }
         note("como abriu: \(columns(of: window))")
         for (sidebar, panel) in [(true, true), (true, false), (false, false), (false, true), (true, true)] {
@@ -59,6 +64,19 @@ enum WindowTest {
             await wait(100)
         }
         note("fim")
+    }
+
+    /// A janela de revisão: não tem colunas, só a foto e a tira de miniaturas.
+    private static func resizeReview(_ window: NSWindow, _ note: (String) -> Void) async {
+        for width in Array(stride(from: 900.0, through: 1400, by: 20)) + [1512, 1600, 1920] {
+            resize(window, width: width)
+            await wait(30)
+            note("\(Int(width)): \(Int(window.frame.width)) × \(Int(window.frame.height))")
+        }
+        for height in stride(from: 1000.0, through: 600, by: -40) {
+            window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 960, height: height)), display: true)
+            await wait(30)
+        }
     }
 
     // MARK: - Passos
@@ -158,5 +176,10 @@ enum WindowTest {
         let inside = depth == 0 ? 0 : view.subviews.map { minimumWidth(of: $0, depth: depth - 1) }.max() ?? 0
         return max(own.map(\.constant).max() ?? 0, inside)
     }
+}
+
+extension NSWindow {
+    /// É a janela de revisão?
+    var isReview: Bool { identifier?.rawValue.hasPrefix("review") == true }
 }
 #endif

@@ -113,6 +113,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum MainWindow {
     /// Quem sabe abrir janelas (uma tela do app, enquanto alguma existe).
     static var open: (() -> Void)?
+    /// Abre a revisão de um evento.
+    static var review: ((UUID) -> Void)?
 
     static var isOpen: Bool {
         NSApp.windows.contains { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }
@@ -134,7 +136,10 @@ struct MainWindowOpener: ViewModifier {
     @Environment(\.openWindow) private var openWindow
 
     func body(content: Content) -> some View {
-        content.onAppear { MainWindow.open = { openWindow(id: "main") } }
+        content.onAppear {
+            MainWindow.open = { openWindow(id: "main") }
+            MainWindow.review = { openWindow(id: "review", value: $0) }
+        }
     }
 }
 

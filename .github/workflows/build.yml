@@ -181,11 +181,11 @@ jobs:
       - name: Capturas de tela (modo demonstração)
         id: shots
         # Os comandos de teste só existem no canal Dev.
-        if: steps.meta.outputs.config == 'Dev' && !inputs.quick
+        if: steps.meta.outputs.config == 'Dev' && !(inputs.quick && inputs.machine)
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
-          # As telas todas saem no macOS 27; no 26, só as principais.
-          scripts/capturas.sh "$APP" shots ${{ matrix.sdk == '26' && 'poucas' || '' }}
+          # As telas todas saem no macOS 27; no 26 e no "Só compilar", só as principais.
+          scripts/capturas.sh "$APP" shots ${{ (matrix.sdk == '26' || inputs.quick) && 'poucas' || '' }}
 
       - name: Testar a atualização pelo app
         # Duas vezes, pelo mesmo caminho do botão "Instalar e Reabrir": a versão
@@ -222,10 +222,14 @@ jobs:
 
       - name: Publicar capturas de prévia (execução manual)
         # Para conferir mudanças visuais (ex.: ícone) antes de publicar um build.
-        if: "!cancelled() && steps.shots.outcome == 'success' && github.event_name == 'workflow_dispatch'"
+        # Com o que houver, mesmo que um teste tenha falhado: é aí que mais ajuda.
+        if: "!cancelled() && steps.meta.outputs.config == 'Dev' && github.event_name == 'workflow_dispatch'"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          mkdir -p shots
+          cp -R janelas shots/ 2>/dev/null || true
+          [[ -n "$(ls -A shots)" ]] || exit 0
           cd shots
           rm -rf .git *.log
           git init -q

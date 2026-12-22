@@ -10,7 +10,7 @@ import PhotoEditorModel
 /// mentira quando o app pede, abre o app de novo e confere os arquivos. São
 /// três partes, uma por vez que o app abre:
 /// 1. evento novo: copiar, soltar o cartão, analisar, escolher, gravar os XMP,
-///    desfazer, ver de perto, ver com a edição e salvar o diagnóstico;
+///    desfazer, ver com a edição, revisar com as teclas e salvar o diagnóstico;
 /// 2. o mesmo cartão, agora com mais fotos, vai para o mesmo evento, e o app
 ///    cai no meio da análise;
 /// 3. a análise continua de onde parou.
@@ -105,8 +105,101 @@ enum ImportTest {
         try check(FileManager.default.fileExists(atPath: diagnostics.path), "o diagnóstico não foi salvo: \(model.alert?.message ?? "")")
         model.alert = nil
 
-        // Uma revisão, para conferir na próxima vez que o app abrir.
-        model.setVerdict(.keep, for: [kept.id], in: id)
+        try await review(id)
+    }
+
+    // MARK: - A revisão, com as teclas
+
+    /// O que você faz em todo evento: abre a revisão e decide com as teclas. As
+    /// decisões ficam, para conferir na próxima vez que o app abrir.
+    private static func review(_ id: UUID) async throws {
+        // Sem a janela de atalhos, que aparece na primeira vez.
+        UserDefaults.standard.set(true, forKey: "reviewShortcutsShown")
+        let queue = model.reviewQueue(.all, of: id)
+        try check(queue.count >= 11, "a fila da revisão devia ter todas as fotos, e tem \(queue.count)")
+        model.requestReview(id, scope: .all, startID: queue[0])
+        try unwrap(MainWindow.review, "a janela principal não abriu")(id)
+        try await wait(20, for: "a janela de revisão") { NSApp.windows.contains { $0.isReview && $0.isVisible } }
+        let window = try unwrap(NSApp.windows.first { $0.isReview && $0.isVisible }, "a janela de revisão fechou")
+        window.makeKeyAndOrderFront(nil)
+        await pause(2500)
+        note("revisão aberta")
+        await pause(3000)
+
+        func decision(_ index: Int) -> Verdict? { model.session(id)?.photos.first { $0.id == queue[index] }?.override }
+        press(.x, in: window)
+        try await wait(5, for: "a tecla X rejeitar a 1ª foto") { decision(0) == .reject }
+        press(.z, in: window)
+        try await wait(5, for: "a tecla Z desfazer") { decision(0) == nil }
+        await pause(300)
+        press(.p, in: window)
+        try await wait(5, for: "a tecla P manter a 1ª foto") { decision(0) == .keep }
+        press(.right, in: window)
+        try await wait(5, for: "a tecla → manter a 2ª foto") { decision(1) == .keep }
+        press(.down, in: window)
+        await pause(300)
+        press(.left, in: window)
+        try await wait(5, for: "a tecla ← rejeitar a 4ª foto") { decision(3) == .reject }
+        try check(decision(2) == nil, "a tecla ↓ devia passar da 3ª foto sem decidir")
+        press(.up, in: window)
+        await pause(300)
+        press(.u, in: window)
+        try await wait(5, for: "a tecla U voltar a 4ª foto à decisão do app") { decision(3) == nil }
+
+        // Segurar E mostra a edição, e F mostra o rosto de perto.
+        press(.down, in: window)
+        await pause(1500)
+        for (key, name) in [(Key.e, "com a edição"), (Key.f, "de perto")] {
+            press(key, isDown: true, in: window)
+            await pause(1500)
+            note("revisão \(name)")
+            await pause(3000)
+            press(key, isDown: false, in: window)
+            await pause(500)
+        }
+        press(.escape, in: window)
+        try await wait(5, for: "Esc fechar a revisão") { !NSApp.windows.contains { $0.isReview && $0.isVisible } }
+        let session = try unwrap(model.session(id), "o evento sumiu")
+        try await wait(20, for: "as decisões chegarem ao XMP") { rating(of: queue[0], in: session) != -1 && rating(of: queue[1], in: session) != -1 }
+        note("teclas da revisão: certas")
+    }
+
+    private enum Key: UInt16 {
+        case x = 7, z = 6, p = 35, u = 32, e = 14, f = 3, escape = 53, left = 123, right = 124, down = 125, up = 126
+
+        var characters: String {
+            switch self {
+            case .left: return "\u{F702}"
+            case .right: return "\u{F703}"
+            case .down: return "\u{F701}"
+            case .up: return "\u{F700}"
+            case .escape: return "\u{1B}"
+            default: return "\(self)"
+            }
+        }
+    }
+
+    /// Aperta e solta uma tecla na janela, como o teclado faria.
+    private static func press(_ key: Key, in window: NSWindow) {
+        press(key, isDown: true, in: window)
+        press(key, isDown: false, in: window)
+    }
+
+    private static func press(_ key: Key, isDown: Bool, in window: NSWindow) {
+        let isArrow = [.left, .right, .down, .up].contains(key)
+        guard let event = NSEvent.keyEvent(
+            with: isDown ? .keyDown : .keyUp,
+            location: .zero,
+            modifierFlags: isArrow ? [.function, .numericPad] : [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber,
+            context: nil,
+            characters: key.characters,
+            charactersIgnoringModifiers: key.characters,
+            isARepeat: false,
+            keyCode: key.rawValue
+        ) else { return }
+        NSApp.sendEvent(event)
     }
 
     // MARK: - 2. Mais fotos, e o app cai
