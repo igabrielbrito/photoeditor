@@ -28,6 +28,29 @@ final class EventChangesTests: XCTestCase {
         XCTAssertEqual(event.summary.reviewed, 0)
     }
 
+    /// Sem contar tudo de novo a cada decisão, o resultado é o mesmo.
+    func testCountsAndCoverMatchAFullRecountAfterAnyDecisions() {
+        var event = event(60)
+        for index in event.photos.indices {
+            event.photos[index].decision?.score = Double(index % 7) / 10
+            event.photos[index].decision?.isHighlight = index % 11 == 0
+        }
+        event.photos[4].analysis = nil
+        event.refreshSummary()
+        var random = SplitMix64(seed: 7)
+        for _ in 0..<300 {
+            let count = [1, 1, 1, 5, 30].randomElement(using: &random)!
+            let ids = Set((0..<count).map { _ in "IMG_\(Int.random(in: 0..<60, using: &random)).CR2" })
+            let verdict = [Verdict.keep, .reject, nil].randomElement(using: &random)!
+            event.editPhotos(ids) { $0.override = verdict }
+            XCTAssertEqual(event.summary, EventSummary(event.photos))
+        }
+        event.editPhotos(Set(event.photos.map(\.id))) { $0.override = .reject }
+        XCTAssertEqual(event.summary, EventSummary(event.photos))
+        event.editPhotos(["IMG_9.CR2"]) { $0.override = .keep }
+        XCTAssertEqual(event.summary.cover, "IMG_9.CR2", "a única mantida")
+    }
+
     func testDecisionsMadeDuringTheCalculationStay() {
         var live = event()
         var background = live

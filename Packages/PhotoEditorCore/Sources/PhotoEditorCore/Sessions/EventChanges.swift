@@ -20,7 +20,7 @@ public extension ImportSession {
             // A capa foi rejeitada, ou uma foto melhor voltou.
             if old.verdict != photos[index].verdict, old.id == summary.cover || old.verdict == .reject { coverChanged = true }
         }
-        if coverChanged { refreshSummary() }
+        if coverChanged { summary.cover = EventSummary.cover(of: photos) }
         return before
     }
 

@@ -109,7 +109,6 @@ public struct EventSummary: Equatable, Sendable {
     public init(_ photos: [SessionPhoto]) {
         self.init()
         var cameraCounts: [RawCamera: (count: Int, first: Date?, last: Date?)] = [:]
-        var best: (rank: Int, score: Double, id: String)?
         for photo in photos {
             count(photo, 1)
             guard let analysis = photo.analysis else { continue }
@@ -123,19 +122,24 @@ public struct EventSummary: Equatable, Sendable {
                 lastCapture = lastCapture.map { max($0, date) } ?? date
             }
             cameraCounts[camera] = seen
-            // Capa: um destaque mantido, senão a mantida com a melhor nota.
-            let rank = photo.verdict == .reject ? 0 : (photo.decision?.isHighlight == true ? 2 : 1)
-            let score = photo.decision?.score ?? 0
-            if let current = best {
-                if (rank, score) > (current.rank, current.score) { best = (rank, score, photo.id) }
-            } else {
-                best = (rank, score, photo.id)
-            }
         }
-        cover = best?.id
+        cover = Self.cover(of: photos)
         cameras = CameraCount.merged([cameraCounts.map {
             CameraCount(identity: CameraIdentity(model: $0.key.model, serial: $0.key.serial, owner: $0.key.owner), count: $0.value.count, first: $0.value.first, last: $0.value.last)
         }])
+    }
+
+    /// Um destaque mantido, senão a mantida com a melhor nota (a primeira, no empate).
+    static func cover(of photos: [SessionPhoto]) -> String? {
+        var best: (rank: Int, score: Double, index: Int)?
+        // Pelo índice: copiar cada foto só para olhar a nota pesa numa decisão.
+        for index in photos.indices where photos[index].analysis != nil {
+            let rank = photos[index].verdict == .reject ? 0 : (photos[index].decision?.isHighlight == true ? 2 : 1)
+            let score = photos[index].decision?.score ?? 0
+            if let best, (rank, score) <= (best.rank, best.score) { continue }
+            best = (rank, score, index)
+        }
+        return best.map { photos[$0.index].id }
     }
 
     /// Uma foto mudou (decisão, plano): acerta as contagens sem contar tudo de
