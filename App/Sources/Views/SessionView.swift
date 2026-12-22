@@ -180,18 +180,21 @@ struct SessionView: View {
     /// textos e os botões que também estão no painel; o destaque fica sempre.
     private var barWidth: Double { contentWidth + (showsPanel && !showsStage ? panelWidth : 0) }
     private var isTight: Bool { barWidth > 0 && barWidth < 960 }
+    /// Nem assim cabe tudo: o que mostrar vira um menu, e nada fica atrás do "»".
+    private var isNarrow: Bool { barWidth > 0 && barWidth < 860 }
     private var isRoomy: Bool { barWidth >= 1160 }
 
     @ToolbarContentBuilder
     private func toolbar(_ session: ImportSession, visible: [SessionPhoto]) -> some ToolbarContent {
         let summary = session.summary
         ToolbarItem(placement: .principal) {
-            Picker("Mostrar", selection: Bindable(screen).filter.show) {
-                ForEach(EventFilter.Show.allCases, id: \.self) { show in
-                    Text(isRoomy ? "\(show.label) \(Format.number(show.count(in: summary)))" : show.label).tag(show)
+            Group {
+                if isNarrow {
+                    showPicker(summary).pickerStyle(.menu)
+                } else {
+                    showPicker(summary).pickerStyle(.segmented)
                 }
             }
-            .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
             .disabled(showsStage)
@@ -259,6 +262,14 @@ struct SessionView: View {
             }
             .disabled(showsStage)
             .help(showsPanel ? "Esconder o painel" : "Mostrar o painel")
+        }
+    }
+
+    private func showPicker(_ summary: EventSummary) -> some View {
+        Picker("Mostrar", selection: Bindable(screen).filter.show) {
+            ForEach(EventFilter.Show.allCases, id: \.self) { show in
+                Text(isRoomy || isNarrow ? "\(show.label) \(Format.number(show.count(in: summary)))" : show.label).tag(show)
+            }
         }
     }
 
