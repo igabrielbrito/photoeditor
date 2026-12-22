@@ -277,3 +277,35 @@ final class FeaturePrintTests: XCTestCase {
         XCTAssertFalse(photo.hasPrint(revision: 2))
     }
 }
+
+/// As fotos mais parecidas, achadas sem pôr todas em ordem.
+final class SimilarityTests: XCTestCase {
+    func testSmallestInOrder() {
+        XCTAssertEqual([3.0, 1, 2].indicesOfSmallest(2), [1, 2])
+        // Num empate, a que vem antes.
+        XCTAssertEqual([2.0, 1, 1, 2, 1].indicesOfSmallest(4), [1, 2, 4, 0])
+        XCTAssertEqual([Double.infinity, 5, .nan, 4].indicesOfSmallest(9), [3, 1])
+        XCTAssertEqual([1.0].indicesOfSmallest(0), [])
+        XCTAssertEqual([Double]().indicesOfSmallest(3), [])
+        var generator = SplitMix64(seed: 5)
+        for _ in 0..<50 {
+            let values = (0..<200).map { _ in Double(Int.random(in: 0..<60, using: &generator)) }
+            let sorted = values.enumerated().sorted { ($0.element, $0.offset) < ($1.element, $1.offset) }.map(\.offset)
+            XCTAssertEqual(values.indicesOfSmallest(17), Array(sorted.prefix(17)))
+        }
+    }
+
+    /// O que falta numa das fotos não conta; o resto conta com o peso do perfil.
+    func testMissingInformationDoesNotCount() {
+        let weights = NeighborWeights(iso: 0.1, luma: 1, whiteBalance: 0.01, subject: 1, color: 1, scene: 1)
+        let plain = Fixtures.photo("a", luma: 0.3, iso: nil, asShot: nil), bright = Fixtures.photo("b", luma: 0.5, iso: 800, asShot: 5000)
+        XCTAssertEqual(PhotoTraits(plain, scene: nil).difference(to: PhotoTraits(bright, scene: nil), weights), 0.2, accuracy: 1e-9)
+        let sensitive = Fixtures.photo("c", luma: 0.5, iso: 3200, asShot: 4000)
+        // Dois pontos de ISO e 50 mireds.
+        XCTAssertEqual(PhotoTraits(bright, scene: nil).difference(to: PhotoTraits(sensitive, scene: nil), weights), 0.2 + 0.5, accuracy: 1e-9)
+        let backstage = SceneAssessment(backstage: 0.9, stage: 0.1, strangeColor: 0, categories: [])
+        let stage = SceneAssessment(backstage: 0.1, stage: 0.7, strangeColor: 0, categories: [])
+        XCTAssertEqual(PhotoTraits(plain, scene: backstage).difference(to: PhotoTraits(plain, scene: stage), weights), 0.8 + 0.3, accuracy: 1e-9)
+        XCTAssertEqual(PhotoTraits(plain, scene: backstage).difference(to: PhotoTraits(plain, scene: nil), weights), 0)
+    }
+}

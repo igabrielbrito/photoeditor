@@ -230,6 +230,8 @@ public struct EditPlanner {
     let library: PresetMatcher.Library
     /// Cena de cada exemplo com a análise nova (calculada uma vez).
     let exampleScenes: [String: SceneAssessment]
+    /// Luz, cor e cena de cada exemplo, na ordem de `examples`.
+    let exampleTraits: [PhotoTraits]
     /// Correção por câmera, lente e luz sobre a previsão das fotos parecidas.
     public let corrector: ResidualCorrector?
     /// Estilos, preferência pelo recente e evento.
@@ -264,6 +266,7 @@ public struct EditPlanner {
             scenes[example.id] = SceneClassifier.assess(example.analysis)
         }
         exampleScenes = scenes
+        exampleTraits = self.examples.map { PhotoTraits($0.analysis, scene: scenes[$0.id]) }
     }
 
     /// Cena de um exemplo (da memória, quando possível).
@@ -608,46 +611,15 @@ public struct EditPlanner {
 
     // MARK: Semelhança (vizinhos mais próximos)
 
-    /// - Parameters:
-    ///   - photoScene, exampleScene: cenas já calculadas (evita recalcular em laços grandes).
-    public func distance(_ photo: PhotoAnalysis, _ example: ExampleRecord, featureDistance: Double? = nil, photoScene: SceneAssessment? = nil, exampleScene: SceneAssessment? = nil) -> Double {
-        let weights = settings.neighborWeights
-        var distance = featureDistance ?? photo.featurePrint.flatMap { FeaturePrint.distance($0, photo.printRevision, example.featurePrint, example.printRevision) } ?? .infinity
-        if let iso = photo.iso, let exampleISO = example.iso, iso > 0, exampleISO > 0 {
-            distance += weights.iso * abs(log2(iso / exampleISO))
-        }
-        distance += weights.luma * abs(photo.exposure.meanLuma - example.meanLuma)
-        if let a = photo.asShotTemperature, let b = example.asShotTemperature {
-            distance += weights.whiteBalance * abs(Stats.mired(a) - Stats.mired(b))
-        }
-        if weights.subject > 0, let a = photo.subject, let b = example.subject {
-            distance += weights.subject * (abs(a.keyLuma - b.keyLuma) + 0.5 * abs(a.backgroundLuma - b.backgroundLuma))
-        }
-        if weights.color > 0, let a = photo.color, let b = example.color {
-            distance += weights.color * (abs(a.saturation - b.saturation) * 2 + abs(a.strangeColorScore - b.strangeColorScore))
-        }
-        if weights.scene > 0, photo.sceneLabels != nil, example.sceneLabels != nil {
-            let a = photoScene ?? SceneClassifier.assess(photo)
-            let b = exampleScene ?? cachedScene(example)
-            distance += weights.scene * (abs(a.backstage - b.backstage) + 0.5 * abs(a.stage - b.stage))
-        }
-        return distance
-    }
-
     public func neighbors(of photo: PhotoAnalysis) -> [Neighbor] {
-        guard photo.featurePrint != nil else { return [] }
-        let photoScene = photo.sceneLabels != nil ? SceneClassifier.assess(photo) : nil
-        let scored = examples.map { ($0, distance(photo, $0, photoScene: photoScene)) }
-        return weightedNearest(scored, photo: photo, k: settings.neighborWeights.neighbors)
-    }
-
-    static func nearest(_ scored: [(ExampleRecord, Double)], k: Int) -> [Neighbor] {
-        let count = max(1, k)
-        return scored
-            .filter { $0.1.isFinite }
-            .sorted { $0.1 < $1.1 }
-            .prefix(count)
-            .map { Neighbor(example: $0.0, weight: 1 / ($0.1 + 0.05)) }
+        guard let print = photo.featurePrint else { return [] }
+        let own = PhotoTraits(photo, scene: photo.sceneLabels != nil ? SceneClassifier.assess(photo) : nil)
+        let weights = settings.neighborWeights
+        let distances = examples.indices.map { index -> Double in
+            guard let distance = FeaturePrint.distance(print, photo.printRevision, examples[index].featurePrint, examples[index].printRevision) else { return .infinity }
+            return distance + own.difference(to: exampleTraits[index], weights)
+        }
+        return weightedNearest(distances, among: examples, photo: photo, k: weights.neighbors)
     }
 
     /// As fotos parecidas, pesadas também pelo que importa além da semelhança:
@@ -657,17 +629,16 @@ public struct EditPlanner {
     /// - edições fora do padrão pesam menos.
     /// Entre as mais parecidas (até 4× k), ficam as de maior peso: uma foto
     /// parecida e recente ganha de uma um pouco mais parecida e antiga.
-    func weightedNearest(_ scored: [(ExampleRecord, Double)], photo: PhotoAnalysis, k: Int) -> [Neighbor] {
+    /// - Parameter distances: a distância até cada exemplo (infinita = não vale).
+    func weightedNearest(_ distances: [Double], among examples: [ExampleRecord], photo: PhotoAnalysis, k: Int) -> [Neighbor] {
         let count = max(1, k)
-        let candidates = scored
-            .filter { $0.1.isFinite }
-            .sorted { $0.1 < $1.1 }
-            .prefix(count * 4)
+        let candidates = distances.indicesOfSmallest(count * 4)
         let photoStyle = context.styleBook.isActive ? context.styleID(of: photo) : nil
         var weighted: [Neighbor] = []
         weighted.reserveCapacity(candidates.count)
-        for (example, distance) in candidates {
-            let similarity = 1 / (distance + 0.05)
+        for index in candidates {
+            let example = examples[index]
+            let similarity = 1 / (distances[index] + 0.05)
             var common = ExampleWeighting.recency(example, context: context) * (typicality[example.id] ?? 1)
             if let event = context.eventID, example.sessionID == event { common *= ExampleWeighting.sameEventBoost }
             var look = common

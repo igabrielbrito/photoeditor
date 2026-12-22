@@ -191,15 +191,19 @@ public enum LearningTrainer {
         let typicality = ExampleWeighting.typicality(sample)
         let styleOf: [UUID?] = sample.map { context.styleBook.isActive ? context.styleID(of: $0) : nil }
         let recentFlags = recentEvents(sample)
-        // Tipo de cena calculado uma vez (a calibração compara todas as fotos muitas vezes).
-        let kinds = photos.map { $0.sceneLabels != nil ? SceneClassifier.assess($0) : nil }
+        // Calculado uma vez: a calibração compara todas as fotos muitas vezes.
+        let traits = photos.map { PhotoTraits($0, scene: $0.sceneLabels != nil ? SceneClassifier.assess($0) : nil) }
 
         // As fotos parecidas de cada uma, só entre as que ficaram fora da parte dela.
         func nearest(_ weights: NeighborWeights) -> [[Neighbor]] {
             var plannerSettings = evaluationSettings
             plannerSettings.neighborWeights = weights
             let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings, context: evaluationContext, typicality: typicality)
-            return (0..<n).map { neighbors($0, sample: sample, photos: photos, scenes: kinds, distances: distances, foldOf: foldOf, planner: planner) }
+            return (0..<n).map { i in
+                var own = [Double](repeating: .infinity, count: n)
+                for j in 0..<n where foldOf[j] != foldOf[i] { own[j] = Double(distances[i * n + j]) + traits[i].difference(to: traits[j], weights) }
+                return planner.weightedNearest(own, among: sample, photo: photos[i], k: weights.neighbors)
+            }
         }
         // A primeira etapa da conta: cada foto sozinha, pela semelhança.
         func firstStep(_ weights: NeighborWeights, _ nearby: [[Neighbor]]) -> [EditPlan?] {
@@ -494,16 +498,6 @@ public enum LearningTrainer {
             }
         }
         return result
-    }
-
-    static func neighbors(_ i: Int, sample: [ExampleRecord], photos: [PhotoAnalysis], scenes: [SceneAssessment?], distances: [Float], foldOf: [Int], planner: EditPlanner) -> [Neighbor] {
-        let n = sample.count
-        var scored: [(ExampleRecord, Double)] = []
-        scored.reserveCapacity(n)
-        for j in 0..<n where foldOf[j] != foldOf[i] {
-            scored.append((sample[j], planner.distance(photos[i], sample[j], featureDistance: Double(distances[i * n + j]), photoScene: scenes[i], exampleScene: scenes[j])))
-        }
-        return planner.weightedNearest(scored, photo: photos[i], k: planner.settings.neighborWeights.neighbors)
     }
 
     /// Peso de um exemplo no treino do modelo: recência × quão típico ele é.
