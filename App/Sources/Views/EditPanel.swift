@@ -21,7 +21,7 @@ struct EditPanel: View {
         _choice = State(initialValue: initial)
     }
 
-    private var session: ImportSession? { model.session(sessionID) }
+    private var session: ImportSession? { model.shown(sessionID) }
     private var profile: Profile? { model.profile(choice.profileID) }
 
     var body: some View {

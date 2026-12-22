@@ -19,7 +19,7 @@ struct SelectionPanel: View {
         _settings = State(initialValue: initial)
     }
 
-    private var session: ImportSession? { model.session(sessionID) }
+    private var session: ImportSession? { model.shown(sessionID) }
     private var profileSettings: CullingSettings? { session.flatMap { model.profile($0.profileID) }?.culling }
 
     /// O evento foi analisado com o foco desligado (sem a medida nos olhos).

@@ -46,6 +46,41 @@ final class DataFlowTests: XCTestCase {
     }
 
     @MainActor
+    func testTheWindowsBehindTheReviewWaitForAPause() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let model = await stage.open()
+        try stage.shoot(6)
+        let id = try await stage.importEvent("Culto")
+        try stage.shoot(6, from: 11, folder: "101CANON")
+        let other = try await stage.importEvent("Ensaio")
+        XCTAssertEqual(model.shown, model.sessions)
+        // Na grade, a escolha aparece na hora.
+        model.setVerdict(.reject, for: ["IMG_0001.CR2"], in: id)
+        XCTAssertEqual(model.shown(id)?.summary.reviewed, 1)
+        // Na revisão, só ela mostra na hora; as outras esperam você parar.
+        model.reviewMoved(toFront: true, of: id)
+        model.setVerdict(.reject, for: ["IMG_0002.CR2"], in: id)
+        model.setVerdict(.keep, for: ["IMG_0003.CR2"], in: id)
+        XCTAssertEqual(model.session(id)?.summary.reviewed, 3)
+        XCTAssertEqual(model.shown(id)?.summary.reviewed, 1)
+        try await stage.wait { model.shown == model.sessions }
+        XCTAssertEqual(model.shown(id)?.summary.reviewed, 3)
+        // Outro evento continua aparecendo na hora.
+        model.setVerdict(.keep, for: ["IMG_0011.CR2"], in: other)
+        XCTAssertEqual(model.shown(other)?.summary.reviewed, 1)
+        // Voltou para a outra janela: ela já está em dia.
+        model.setVerdict(.keep, for: ["IMG_0004.CR2"], in: id)
+        XCTAssertEqual(model.shown(id)?.summary.reviewed, 3)
+        model.reviewMoved(toFront: false, of: other)
+        XCTAssertEqual(model.shown(id)?.summary.reviewed, 3, "a revisão da frente é a do outro evento")
+        model.reviewMoved(toFront: false, of: id)
+        XCTAssertEqual(model.shown, model.sessions)
+        model.setVerdict(nil, for: ["IMG_0004.CR2"], in: id)
+        XCTAssertEqual(model.shown(id)?.summary.reviewed, 3)
+    }
+
+    @MainActor
     func testClosingTheAppRightAfterADecision() async throws {
         let stage = try Stage()
         defer { stage.close() }

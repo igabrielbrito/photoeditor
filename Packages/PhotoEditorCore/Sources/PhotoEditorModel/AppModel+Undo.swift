@@ -36,11 +36,6 @@ public struct UndoneStep: Equatable, Sendable {
 }
 
 public extension AppModel {
-    var undoName: String? { history.undoName }
-    var redoName: String? { history.redoName }
-    /// O evento em que o próximo ⌘Z mexe.
-    var nextUndoEvent: UUID? { history.next?.event }
-
     /// Desfaz a última ação (⌘Z). Vários seguidos acontecem um de cada vez.
     func undo() { enqueueUndo { await $0.undoNow() } }
 
@@ -66,6 +61,12 @@ public extension AppModel {
 }
 
 extension AppModel {
+    func historyChanged() {
+        if undoName != history.undoName { undoName = history.undoName }
+        if redoName != history.redoName { redoName = history.redoName }
+        if nextUndoEvent != history.next?.event { nextUndoEvent = history.next?.event }
+    }
+
     func record(_ step: UndoStep) {
         history.record(step) { previous, new in
             guard case let .event(old) = previous, case let .event(newer) = new else { return nil }

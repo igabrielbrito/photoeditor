@@ -167,7 +167,12 @@ public final class AppModel {
     public var reports: [UUID: LearningReport] = [:]
     /// Eventos, do mais novo para o mais antigo. Só os abertos há pouco têm as
     /// fotos na memória (ver `loadPhotos`).
-    public var sessions: [ImportSession] = []
+    public var sessions: [ImportSession] = [] {
+        didSet { showChanges() }
+    }
+    /// Os mesmos eventos, para as janelas que ficam atrás da revisão: enquanto
+    /// você decide nela, eles só mudam aqui numa pausa (ver `showChanges`).
+    public internal(set) var shown: [ImportSession] = []
     public var cards: [CameraCard] = []
     public var selection: SidebarItem? = .home {
         didSet { if selection != oldValue { selectionChanged() } }
@@ -231,7 +236,15 @@ public final class AppModel {
     public internal(set) var isReady = false
 
     /// O que dá para desfazer.
-    public internal(set) var history = UndoHistory<UndoChange>(maximumSteps: 1000)
+    @ObservationIgnored public internal(set) var history = UndoHistory<UndoChange>(maximumSteps: 1000) {
+        didSet { historyChanged() }
+    }
+    /// O nome do próximo ⌘Z e do próximo ⇧⌘Z. Só avisam as telas quando mudam: os
+    /// menus são refeitos inteiros a cada aviso.
+    public internal(set) var undoName: String?
+    public internal(set) var redoName: String?
+    /// O evento em que o próximo ⌘Z mexe.
+    public internal(set) var nextUndoEvent: UUID?
     /// O último passo desfeito ou refeito.
     public internal(set) var lastUndone: UndoneStep?
     /// Depois de uma revisão: o que mudaria com o seu critério nas fotos que faltam.
@@ -263,6 +276,12 @@ public final class AppModel {
     /// Eventos em que a próxima gravação troca também as fotos editadas no Lightroom.
     @ObservationIgnored var replacingAfterJob: [UUID: URL] = [:]
     @ObservationIgnored var askedToNotify = false
+
+    /// O evento da revisão que está na janela da frente.
+    @ObservationIgnored var frontReview: UUID?
+    /// O evento que está mudando agora (ver `update`).
+    @ObservationIgnored var changing: UUID?
+    @ObservationIgnored var showTimer: Task<Void, Never>?
 
     /// Eventos abertos, do último para o primeiro, e quantas janelas seguram cada um.
     @ObservationIgnored var recentlyOpened: [UUID] = []
@@ -345,6 +364,11 @@ public final class AppModel {
 
     public func session(_ id: UUID) -> ImportSession? {
         sessions.first(where: { $0.id == id })
+    }
+
+    /// O evento como as janelas que podem ficar atrás da revisão o mostram.
+    public func shown(_ id: UUID) -> ImportSession? {
+        shown.first(where: { $0.id == id })
     }
 
     public func profile(_ id: UUID) -> Profile? {

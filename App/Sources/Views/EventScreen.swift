@@ -66,7 +66,7 @@ struct EventMenuItems: View {
     let screen: EventScreen?
     @Environment(\.openWindow) private var openWindow
 
-    private var session: ImportSession? { screen.flatMap { model.session($0.sessionID) } }
+    private var session: ImportSession? { screen.flatMap { model.shown($0.sessionID) } }
     private var isBusy: Bool { session.map { model.isBusy($0.id) } ?? false }
     private var isReady: Bool { session?.status == .ready && !isBusy }
 

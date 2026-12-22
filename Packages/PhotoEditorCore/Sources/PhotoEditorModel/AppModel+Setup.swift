@@ -65,7 +65,7 @@ public struct Setup: Equatable, Sendable {
 public extension AppModel {
     /// nil = não é a primeira vez (já há eventos, ou os passos foram concluídos).
     var setup: Setup? {
-        guard isReady, !dataIsNewer, sessions.isEmpty, !preferences.finishedSetup, let profile = profiles.first else { return nil }
+        guard isReady, !dataIsNewer, shown.isEmpty, !preferences.finishedSetup, let profile = profiles.first else { return nil }
         return Setup(
             profileID: profile.id,
             presets: presets[profile.id]?.count ?? 0,

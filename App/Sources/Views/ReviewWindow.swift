@@ -72,9 +72,12 @@ struct ReviewWindow: View {
             try? await Task.sleep(for: .milliseconds(500))
             showingShortcuts = true
         }
+        // Com a revisão na frente, as outras janelas esperam uma pausa sua.
+        .onChange(of: appearsActive, initial: true) { model.reviewMoved(toFront: appearsActive, of: sessionID) }
         .onDisappear {
             if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
             scrollMonitor = nil
+            model.reviewMoved(toFront: false, of: sessionID)
             model.letGo(sessionID)
             model.reviewClosed(sessionID)
         }
@@ -98,10 +101,11 @@ struct ReviewWindow: View {
             }
             Filmstrip(
                 queue: queue,
-                index: finished ? nil : index,
+                current: finished || !queue.indices.contains(index) ? nil : queue[index],
                 thumbnails: model.place.thumbnails(for: sessionID),
                 photo: { photo($0, in: session) }
-            ) { position in
+            ) { id in
+                guard let position = queue.firstIndex(of: id) else { return }
                 finished = false
                 index = position
             }
@@ -476,28 +480,28 @@ private struct ReviewGlow: View {
 private struct Filmstrip: View {
     static let height: CGFloat = 104
     let queue: [String]
-    let index: Int?
+    let current: String?
     let thumbnails: URL
     let photo: (String) -> SessionPhoto?
-    var onSelect: (Int) -> Void
+    var onSelect: (String) -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 6) {
-                    ForEach(Array(queue.enumerated()), id: \.element) { position, id in
+                    ForEach(queue, id: \.self) { id in
                         let photo = self.photo(id)
                         FilmstripCell(
                             description: photo?.spokenDescription ?? id,
                             thumbnail: thumbnails.appendingPathComponent(id + ".jpg"),
                             verdict: photo.flatMap { $0.isDecided ? $0.verdict : nil },
                             isYours: photo?.isReviewedByHand == true,
-                            isCurrent: position == index
+                            isCurrent: id == current
                         )
                         .equatable()
                         .id(id)
-                        .onTapGesture { onSelect(position) }
-                        .accessibilityAction { onSelect(position) }
+                        .onTapGesture { onSelect(id) }
+                        .accessibilityAction { onSelect(id) }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -506,9 +510,9 @@ private struct Filmstrip: View {
             .scrollIndicators(.never)
             .frame(height: Self.height)
             .background(.bar)
-            .onChange(of: index) { _, new in
-                guard let new, queue.indices.contains(new) else { return }
-                withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(queue[new], anchor: .center) }
+            .onChange(of: current) { _, new in
+                guard let new else { return }
+                withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(new, anchor: .center) }
             }
             .onAppear { center(proxy) }
             .onChange(of: queue) { center(proxy) }
@@ -516,7 +520,7 @@ private struct Filmstrip: View {
     }
 
     private func center(_ proxy: ScrollViewProxy) {
-        if let index, queue.indices.contains(index) { proxy.scrollTo(queue[index], anchor: .center) }
+        if let current { proxy.scrollTo(current, anchor: .center) }
     }
 }
 

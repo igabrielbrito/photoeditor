@@ -34,29 +34,26 @@ class Node:
 
 
 def main_thread(text):
-    """A árvore de chamadas da thread da janela."""
-    root, path = None, []
+    """A árvore de chamadas da thread da janela: a que roda o app. O nome dela
+    muda quando ela atende mais de uma fila."""
+    roots, path = [], []
     for line in text.splitlines():
         match = LINE.match(line)
         if not match:
-            if root is not None and not line.strip():
+            if roots and not line.strip():
                 break
             continue
         depth, count, rest = len(match[1]) // 2, int(match[2]), match[3]
-        if depth == 0:
-            if root is not None:
-                break
-            if "main-thread" in rest:
-                root = Node(count, rest, None)
-                path = [root]
-            continue
-        if root is None:
+        node = Node(count, rest, None)
+        if depth == 0 or not path:
+            roots.append(node)
+            path = [node]
             continue
         del path[depth:]
-        node = Node(count, rest, path[-1])
+        node.parent = path[-1]
         path[-1].children.append(node)
         path.append(node)
-    return root
+    return next((root for root in roots if any("NSApplication run" in node.name for node in root.walk())), None)
 
 
 def short(node, width=118):
@@ -69,7 +66,7 @@ def report(path):
     root = main_thread(Path(path).read_text(errors="replace"))
     print(f"\n=== {Path(path).stem}")
     if root is None:
-        return print("sem a thread da janela")
+        return print("sem a thread da janela:", " | ".join(line for line in Path(path).read_text(errors="replace").splitlines() if line.strip())[:600])
     idle = sum(node.own for node in root.walk() if node.name in IDLE)
     busy = root.count - idle
     print(f"ocupada em {busy} de {root.count} amostras ({busy * 100 // max(1, root.count)}%)")

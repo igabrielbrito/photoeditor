@@ -108,7 +108,7 @@ struct RootView: View {
         case .home:
             home
         case let .session(id):
-            if model.session(id) != nil {
+            if model.shown(id) != nil {
                 SessionView(sessionID: id)
                     .id(id)
             } else {
@@ -176,8 +176,8 @@ struct Sidebar: View {
 
     private var filteredSessions: [ImportSession] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return model.sessions }
-        return model.sessions.filter { $0.eventName.localizedStandardContains(query) }
+        guard !query.isEmpty else { return model.shown }
+        return model.shown.filter { $0.eventName.localizedStandardContains(query) }
     }
 
     var body: some View {

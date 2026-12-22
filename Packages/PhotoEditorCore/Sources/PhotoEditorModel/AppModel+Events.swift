@@ -60,6 +60,17 @@ public extension AppModel {
         releaseUnused()
     }
 
+    /// A revisão deste evento veio para a frente ou deixou de ser a janela em uso
+    /// (aí as outras mostram na hora tudo o que mudou).
+    func reviewMoved(toFront: Bool, of id: UUID) {
+        if toFront {
+            frontReview = id
+        } else if frontReview == id {
+            frontReview = nil
+            if showTimer != nil { showChanges() }
+        }
+    }
+
     /// Tira o evento da lista. As fotos e os XMP continuam na pasta; a análise
     /// fica guardada por um tempo, para dar para desfazer.
     func forgetSession(_ id: UUID) {
@@ -98,9 +109,29 @@ extension AppModel {
     @discardableResult
     func update<Value>(_ id: UUID, save: Bool = true, _ change: (inout ImportSession) -> Value) -> Value? {
         guard let index = sessions.firstIndex(where: { $0.id == id }) else { return nil }
+        changing = id
         let value = change(&sessions[index])
+        changing = nil
         if save { saveLater(id) }
         return value
+    }
+
+    /// Passa a mudança para as outras janelas. A grade, a barra lateral e a barra
+    /// de ferramentas de um evento enorme pesam para refazer, e atrás da revisão
+    /// ninguém está olhando: elas esperam uma pausa, e a próxima foto vem na hora.
+    func showChanges() {
+        showTimer?.cancel()
+        showTimer = nil
+        guard let frontReview, changing == frontReview else {
+            shown = sessions
+            return
+        }
+        showTimer = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled, let self else { return }
+            self.showTimer = nil
+            self.shown = self.sessions
+        }
     }
 
     func selectionChanged() {

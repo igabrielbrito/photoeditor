@@ -67,7 +67,7 @@ struct ProfileGallery: View {
 
     private func detail(for profile: Profile) -> String {
         var parts = [model.contentsText(of: profile.id)]
-        let events = model.sessions.filter { $0.profileID == profile.id }.count
+        let events = model.shown.filter { $0.profileID == profile.id }.count
         if events > 0 { parts.append(events == 1 ? "1 evento" : "\(Format.number(events)) eventos") }
         return parts.joined(separator: " · ")
     }

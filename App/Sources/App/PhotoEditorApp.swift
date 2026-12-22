@@ -285,7 +285,7 @@ struct MenuBarContent: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let running = model.sessions.filter { model.jobs[$0.id]?.isRunning == true }
+        let running = model.shown.filter { model.jobs[$0.id]?.isRunning == true }
         if !running.isEmpty {
             Section("Em andamento") {
                 ForEach(running) { session in

@@ -31,7 +31,7 @@ struct LessonRow: View {
         HStack(alignment: .top, spacing: 14) {
             Color.clear
                 .frame(width: 66, height: 44)
-                .overlay { ThumbnailImage(url: model.session(lesson.id).flatMap { model.cover(of: $0) }, contentMode: .fill) }
+                .overlay { ThumbnailImage(url: model.shown(lesson.id).flatMap { model.cover(of: $0) }, contentMode: .fill) }
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {

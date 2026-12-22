@@ -7,7 +7,7 @@ struct HomeView: View {
     /// O evento em que você está escolhendo o que passa para o perfil.
     @State private var choosing: EventLesson?
 
-    private var recent: [ImportSession] { Array(model.sessions.prefix(12)) }
+    private var recent: [ImportSession] { Array(model.shown.prefix(12)) }
 
     /// O primeiro cartão que ainda tem o que importar fica com o botão em destaque.
     private var mainCard: CameraCard.ID? {

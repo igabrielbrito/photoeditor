@@ -29,7 +29,7 @@ struct SessionView: View {
     private var showsStage: Bool { model.showsAnalysis(of: sessionID) }
 
     var body: some View {
-        if let session = model.session(sessionID) {
+        if let session = model.shown(sessionID) {
             let visible = session.photos.filter(screen.filter.matches)
             main(session, visible: visible)
                 .animation(.smooth(duration: 0.5), value: showsStage)
