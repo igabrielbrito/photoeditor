@@ -191,14 +191,16 @@ public final class AppModel {
     public var lightroomEdits: [UUID: Int] = [:]
     /// Todas as fotos do evento que você editou no Lightroom.
     public var lightroomEdited: [UUID: Set<String>] = [:]
-    public internal(set) var lightroomRunning = false
-    public internal(set) var lightroomLaunchedAt: Date?
+    public var lightroomRunning = false
+    public var lightroomLaunchedAt: Date?
     /// "Reabrir o Lightroom" em andamento: o evento que vai abrir de novo.
     public internal(set) var reopeningLightroom: UUID?
     /// O Lightroom não fechou sozinho: o app espera você fechar para abrir de novo.
     public internal(set) var waitingLightroomQuit = false
     /// Gravando o que faltava antes de abrir o Lightroom com este evento.
     public internal(set) var openingLightroom: UUID?
+    /// Fotos que uma versão antiga gravou com a correção da lente do preset.
+    public internal(set) var presetLens: [UUID: Set<String>] = [:]
     /// Eventos que estão num cartão ou disco removível: o app não grava neles.
     public internal(set) var eventsOnCard: Set<UUID> = []
 
@@ -221,7 +223,7 @@ public final class AppModel {
     /// O último passo desfeito ou refeito.
     public internal(set) var lastUndone: UndoneStep?
     /// Depois de uma revisão: o que mudaria com o seu critério nas fotos que faltam.
-    public internal(set) var criterionOffers: [UUID: CriterionOffer] = [:]
+    public var criterionOffers: [UUID: CriterionOffer] = [:]
 
     // Brilho
     /// Brilho da borda depois de um trabalho: assenta colorido e apaga.
@@ -275,6 +277,7 @@ public final class AppModel {
     @ObservationIgnored var undoWork: Task<Void, Never>?
     @ObservationIgnored var cloudWatch: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var waitingAlerts: [AppAlert] = []
+    @ObservationIgnored private var alertClosedAt = Date.distantPast
     @ObservationIgnored var started = false
     @ObservationIgnored var startWork: Task<Void, Never>?
 
@@ -297,21 +300,30 @@ public final class AppModel {
     public var alert: AppAlert? {
         get { shownAlert }
         set {
-            guard let newValue else {
+            if let newValue {
+                waitingAlerts.append(newValue)
+            } else {
                 shownAlert = nil
-                guard !waitingAlerts.isEmpty else { return }
-                // Um instante para a janela do aviso anterior fechar.
-                Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(350))
-                    guard let self, self.shownAlert == nil, !self.waitingAlerts.isEmpty else { return }
-                    self.shownAlert = self.waitingAlerts.removeFirst()
-                }
-                return
+                alertClosedAt = Date()
             }
-            if shownAlert == nil { shownAlert = newValue } else { waitingAlerts.append(newValue) }
+            showNextAlert()
         }
     }
     private var shownAlert: AppAlert?
+
+    private func showNextAlert() {
+        guard shownAlert == nil, !waitingAlerts.isEmpty else { return }
+        // Um instante para a janela do aviso anterior fechar.
+        let wait = 0.35 - Date().timeIntervalSince(alertClosedAt)
+        guard wait > 0 else {
+            shownAlert = waitingAlerts.removeFirst()
+            return
+        }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            self?.showNextAlert()
+        }
+    }
 
     // MARK: - Procurar
 

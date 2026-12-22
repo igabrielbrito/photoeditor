@@ -1,10 +1,10 @@
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 
 /// Janela principal: barra lateral de vidro (macOS 26) + conteúdo.
 struct RootView: View {
     @Environment(AppModel.self) private var model
-    @EnvironmentObject private var preferences: Preferences
     @State private var searchText = ""
 
     /// Com a tela de análise do evento visível, o brilho segue a análise dele.
@@ -36,8 +36,10 @@ struct RootView: View {
         .sheet(item: $model.importRequest) { request in
             ImportSheet(request: request)
         }
-        .alert(item: $model.alert) { alert in
-            Alert(title: Text(alert.title), message: Text(alert.message), dismissButton: .default(Text("OK")))
+        .alert(model.alert?.title ?? "", isPresented: alertIsPresented, presenting: model.alert) { alert in
+            AlertButtons(alert: alert)
+        } message: { alert in
+            Text(alert.message)
         }
         .sheet(isPresented: Bindable(model.updater).isPresented) {
             UpdateSheet()
@@ -63,8 +65,21 @@ struct RootView: View {
         }
     }
 
+    private var alertIsPresented: Binding<Bool> {
+        Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })
+    }
+
     @ViewBuilder
     private var detail: some View {
+        if model.dataIsNewer {
+            NewerDataView()
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         switch model.selection ?? .home {
         case .home:
             HomeView()
@@ -78,6 +93,50 @@ struct RootView: View {
         case .profiles:
             ProfilesView()
         }
+    }
+}
+
+/// Os botões de um aviso (só "OK", se ele não pede uma escolha).
+private struct AlertButtons: View {
+    let alert: AppAlert
+
+    var body: some View {
+        if alert.buttons.isEmpty {
+            Button("OK") {}
+        } else {
+            ForEach(alert.buttons) { button in
+                Button(button.title, role: role(of: button), action: button.action)
+                    .keyboardShortcut(button.role == .main ? .defaultAction : nil)
+            }
+        }
+    }
+
+    private func role(of button: AppAlert.Button) -> ButtonRole? {
+        switch button.role {
+        case .normal, .main: return nil
+        case .cancel: return .cancel
+        case .destructive: return .destructive
+        }
+    }
+}
+
+/// Os dados foram abertos por uma versão mais nova: esta não mexe em nada.
+private struct NewerDataView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Atualize o app para continuar", systemImage: "arrow.down.app")
+        } description: {
+            Text("Os seus eventos e perfis já foram abertos por uma versão mais nova do \(AppInfo.displayName). Para não estragar nada, esta versão não abre nem grava esses dados.")
+        } actions: {
+            Button("Verificar Atualizações…") {
+                Task { await model.updater.check(userInitiated: true) }
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+        }
+        .navigationTitle(AppInfo.displayName)
     }
 }
 
@@ -112,9 +171,14 @@ struct Sidebar: View {
                             Button("Abrir no Lightroom", systemImage: "arrow.up.forward.app") { model.openInLightroom(session) }
                                 .disabled(session.status != .ready)
                             Button("Mostrar no Finder", systemImage: "folder") { Finder.reveal(session.folderURL) }
+                            if model.isBusy(session.id) {
+                                Button("Pausar", systemImage: "pause") { model.pause(session.id) }
+                            } else if session.status == .paused || session.status == .failed || session.summary.waiting > 0 {
+                                Button("Continuar", systemImage: "play") { model.resume(session.id) }
+                            }
                             Divider()
-                            Button("Remover da Lista", systemImage: "minus.circle", role: .destructive) { model.forgetSession(session.id) }
-                                .disabled(model.jobs[session.id]?.isRunning == true)
+                            Button("Remover da Lista", systemImage: "minus.circle") { model.forgetSession(session.id) }
+                                .disabled(model.isBusy(session.id))
                         }
                 }
                 if filteredSessions.isEmpty {
@@ -152,21 +216,40 @@ private struct SessionRow: View {
 
     private var symbol: String {
         if isRunning { return "arrow.down.circle" }
-        if session.status == .failed { return "exclamationmark.triangle" }
-        return "photo.on.rectangle"
+        switch session.status {
+        case .failed: return "exclamationmark.triangle"
+        case .paused: return "pause.circle"
+        default: return "photo.on.rectangle"
+        }
     }
 
     private var badge: Text? {
         if let progress, progress.isRunning {
-            return Text("\(Int((progress.fraction * 100).rounded()))%")
+            return Text(Format.percent(progress.fraction))
         }
-        return session.photos.isEmpty ? nil : Text("\(session.photos.count)")
+        return session.summary.photos == 0 ? nil : Text(Format.number(session.summary.photos))
     }
 
     private var help: String {
         if let progress, progress.isRunning { return progress.title }
-        if session.status == .failed { return "Importação interrompida" }
-        return "\(Format.day(session.eventDate)) · \(session.keptCount) mantidas · \(session.rejectedCount) rejeitadas"
+        return "\(Format.day(session.eventDate)) · \(SessionStatusText.detail(session))"
+    }
+}
+
+/// Uma linha sobre o evento, igual na barra lateral e no Início.
+enum SessionStatusText {
+    static func detail(_ session: ImportSession) -> String {
+        switch session.status {
+        case .paused: return "Pausado, \(left(session))"
+        case .failed: return "Parou no meio, \(left(session))"
+        default: return "\(Format.kept(session.keptCount)) · \(Format.rejected(session.rejectedCount))"
+        }
+    }
+
+    private static func left(_ session: ImportSession) -> String {
+        let waiting = session.summary.waiting
+        if waiting == 0 { return "falta terminar" }
+        return waiting == 1 ? "falta 1 foto" : "faltam \(Format.photos(waiting))"
     }
 }
 
@@ -180,7 +263,7 @@ private struct LearningStatus: View {
                 .font(.subheadline.weight(.medium))
             ProgressView(value: state.total > 0 ? Double(state.completed) / Double(state.total) : 0)
                 .controlSize(.small)
-            Text(state.total > 0 ? "\(state.completed) de \(state.total) fotos" : "Procurando fotos…")
+            Text(state.total > 0 ? "\(Format.number(state.completed)) de \(Format.photos(state.total))" : "Procurando fotos…")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
@@ -248,7 +331,7 @@ struct BackgroundWorkHUD: View {
             parts.append(Format.percent(training.fraction))
             if let left = Remaining.estimate(fraction: training.fraction, startedAt: training.startedAt, now: now) { parts.append(left) }
         } else if let learning = model.learning {
-            parts.append(learning.total > 0 ? "\(learning.completed) de \(learning.total) fotos" : "Procurando fotos")
+            parts.append(learning.total > 0 ? "\(Format.number(learning.completed)) de \(Format.photos(learning.total))" : "Procurando fotos")
             if let left = Remaining.estimate(fraction: fraction, startedAt: learning.startedAt, now: now) { parts.append(left) }
         }
         return parts.joined(separator: " · ")

@@ -1,4 +1,5 @@
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 
 struct HomeView: View {
@@ -6,9 +7,14 @@ struct HomeView: View {
 
     private var recent: [ImportSession] { Array(model.sessions.prefix(12)) }
 
+    /// O primeiro cartão que ainda tem o que importar fica com o botão em destaque.
+    private var mainCard: CameraCard.ID? {
+        model.cards.first { ($0.contents?.newPhotos ?? 1) > 0 }?.id
+    }
+
     var body: some View {
         Group {
-            if model.cards.isEmpty && recent.isEmpty {
+            if model.cards.isEmpty && recent.isEmpty && model.preparing == nil {
                 ContentUnavailableView {
                     Label("Conecte um cartão", systemImage: "sdcard")
                 } description: {
@@ -21,6 +27,9 @@ struct HomeView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 36) {
+                        if let preparing = model.preparing, preparing.total > 0 {
+                            PreparingRow(preparing: preparing)
+                        }
                         cardsSection
                         if !recent.isEmpty { recentSection }
                     }
@@ -51,6 +60,7 @@ struct HomeView: View {
                 Image(systemName: "sdcard")
                     .font(.title2)
                     .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Nenhum cartão conectado")
                         .font(.headline)
@@ -67,7 +77,7 @@ struct HomeView: View {
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(model.cards) { card in
-                    CardRow(card: card)
+                    CardRow(card: card, isMain: card.id == mainCard)
                 }
             }
         }
@@ -88,10 +98,31 @@ struct HomeView: View {
     }
 }
 
+/// Os eventos das versões antigas passando para o formato novo (uma vez só).
+private struct PreparingRow: View {
+    let preparing: Preparation
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Preparando os seus eventos para a versão nova…")
+                .font(.headline)
+            ProgressView(value: Double(preparing.done), total: Double(max(preparing.total, 1)))
+                .accessibilityLabel("Eventos preparados")
+            Text("\(Format.number(min(preparing.done + 1, preparing.total))) de \(Format.number(preparing.total)). Uma cópia de tudo ficou guardada antes.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+        .padding(18)
+        .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
 /// Um cartão conectado: o ponto de partida do fluxo.
 private struct CardRow: View {
     @Environment(AppModel.self) private var model
     let card: CameraCard
+    let isMain: Bool
 
     var body: some View {
         HStack(alignment: .center, spacing: 18) {
@@ -100,13 +131,13 @@ private struct CardRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(card.name)
                     .font(.title2.weight(.semibold))
-                if let count = card.photoCount {
-                    Text(summary(count: count))
+                if let contents = card.contents {
+                    Text(summary(contents))
                         .foregroundStyle(.secondary)
-                    if card.previouslyImportedCount > 0 {
-                        Label(previousSummary, systemImage: "clock.arrow.circlepath")
+                    if let previous = previousSummary(contents) {
+                        Text(previous)
                             .font(.subheadline)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.secondary)
                     }
                 } else {
                     HStack(spacing: 8) {
@@ -125,27 +156,38 @@ private struct CardRow: View {
                 .controlSize(.extraLarge)
                 .help("Ejetar \(card.name)")
 
-            Button("Importar…") { model.requestImport(card: card) }
-                .buttonStyle(.glassProminent)
-                .controlSize(.extraLarge)
-                .keyboardShortcut(.defaultAction)
-                .disabled(card.photoCount == 0)
+            if isMain {
+                Button("Importar…") { model.requestImport(card: card) }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.extraLarge)
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                Button("Importar…") { model.requestImport(card: card) }
+                    .buttonStyle(.glass)
+                    .controlSize(.extraLarge)
+                    .disabled(card.contents?.photos == 0)
+            }
         }
         .padding(20)
         .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
-    private func summary(count: Int) -> String {
-        guard count > 0 else { return "Nenhuma foto RAW" }
-        var parts = [Format.photos(count)]
-        if let bytes = card.totalBytes { parts.append(Format.size(bytes)) }
-        if let newest = card.newestDate { parts.append("última foto \(Format.relative(newest))") }
+    /// O que ainda falta importar.
+    private func summary(_ contents: SourceContents) -> String {
+        guard contents.photos > 0 else { return "Nenhuma foto RAW" }
+        guard contents.newPhotos > 0 else { return "Todas as \(Format.photos(contents.photos)) já foram importadas" }
+        var parts = [Format.photos(contents.newPhotos) + (contents.importedPhotos > 0 ? " para importar" : ""), Format.size(contents.newBytes)]
+        if let newest = contents.lastDate { parts.append("última foto \(Format.relative(newest))") }
         return parts.joined(separator: " · ")
     }
 
-    private var previousSummary: String {
-        let names = card.previouslyImported.prefix(2).map(\.eventName).joined(separator: ", ")
-        return "\(Format.photos(card.previouslyImportedCount)) já importadas (\(names))"
+    /// O que já foi importado, e para onde.
+    private func previousSummary(_ contents: SourceContents) -> String? {
+        guard contents.importedPhotos > 0 else { return nil }
+        var names = contents.imported.prefix(2).map(\.eventName).joined(separator: ", ")
+        if contents.imported.count > 2 { names += " e mais \(contents.imported.count - 2)" }
+        guard contents.newPhotos > 0 else { return names }
+        return contents.importedPhotos == 1 ? "1 foto já está em \(names)" : "\(Format.photos(contents.importedPhotos)) já estão em \(names)"
     }
 }
 
@@ -155,13 +197,6 @@ private struct SessionTile: View {
     let session: ImportSession
     let progress: JobProgress?
 
-    private var cover: URL? {
-        let photo = session.photos.first(where: { $0.decision?.isSequencePick == true && $0.verdict == .keep })
-            ?? session.photos.first(where: { $0.verdict == .keep && $0.analysis != nil })
-        guard let photo else { return nil }
-        return AppInfo.thumbnailsDirectory(for: session.id).appendingPathComponent(photo.id + ".jpg")
-    }
-
     var body: some View {
         Button {
             model.selection = .session(session.id)
@@ -169,7 +204,7 @@ private struct SessionTile: View {
             VStack(alignment: .leading, spacing: 9) {
                 Color.clear
                     .aspectRatio(3 / 2, contentMode: .fit)
-                    .overlay { ThumbnailImage(url: cover, contentMode: .fill) }
+                    .overlay { ThumbnailImage(url: model.cover(of: session), contentMode: .fill) }
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(alignment: .bottom) {
                         if let progress, progress.isRunning {
@@ -201,7 +236,6 @@ private struct SessionTile: View {
 
     private var detail: String {
         if let progress, progress.isRunning { return progress.title }
-        if session.status == .failed { return "Importação interrompida" }
-        return "\(Format.shortDay(session.eventDate)) · \(session.keptCount) mantidas · \(session.rejectedCount) rejeitadas"
+        return "\(Format.shortDay(session.eventDate)) · \(SessionStatusText.detail(session))"
     }
 }

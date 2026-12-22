@@ -1,9 +1,7 @@
 import AppKit
 import Foundation
-import PhotoEditorCore
 import ServiceManagement
 import UniformTypeIdentifiers
-import UserNotifications
 
 /// Integração com o Lightroom instalado no Mac.
 enum Lightroom {
@@ -90,20 +88,18 @@ enum Finder {
         if let startingAt { panel.directoryURL = startingAt }
         return panel.runModal() == .OK ? panel.urls : []
     }
-}
 
-enum Notifications {
-    static func requestAuthorization() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
-    }
-
-    static func post(title: String, body: String) {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(request)
+    /// Pergunta onde salvar um arquivo (nil = desistiu).
+    @MainActor
+    static func saveFile(title: String, message: String? = nil, name: String, type: UTType) -> URL? {
+        let panel = NSSavePanel()
+        panel.title = title
+        panel.message = message ?? ""
+        panel.prompt = "Salvar"
+        panel.nameFieldStringValue = name
+        panel.allowedContentTypes = [type]
+        panel.canCreateDirectories = true
+        return panel.runModal() == .OK ? panel.url : nil
     }
 }
 
@@ -116,56 +112,5 @@ enum LaunchAtLogin {
         } else {
             try SMAppService.mainApp.unregister()
         }
-    }
-}
-
-/// Um cartão de câmera conectado.
-struct CameraCard: Identifiable, Equatable {
-    var volume: URL
-    var name: String
-    var photoCount: Int?
-    var totalBytes: Int64?
-    var newestDate: Date?
-    var oldestDate: Date?
-    /// Fotos que já foram importadas antes (cartão não formatado).
-    var previouslyImported: [(eventName: String, count: Int)] = []
-
-    var id: String { volume.path }
-    var dcim: URL { volume.appendingPathComponent("DCIM", isDirectory: true) }
-    var isScanned: Bool { photoCount != nil }
-    var previouslyImportedCount: Int { previouslyImported.reduce(0) { $0 + $1.count } }
-
-    static func == (lhs: CameraCard, rhs: CameraCard) -> Bool {
-        lhs.volume == rhs.volume && lhs.photoCount == rhs.photoCount && lhs.totalBytes == rhs.totalBytes
-            && lhs.previouslyImportedCount == rhs.previouslyImportedCount
-    }
-}
-
-/// Avisa quando um cartão com pasta DCIM é conectado ou removido.
-@MainActor
-final class VolumeMonitor {
-    var onChange: (() -> Void)?
-    private var observers: [NSObjectProtocol] = []
-
-    func start() {
-        let center = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.onChange?() }
-            })
-        }
-    }
-
-    static func connectedCards() -> [URL] {
-        let keys: [URLResourceKey] = [.volumeIsRemovableKey, .volumeIsEjectableKey, .volumeIsInternalKey]
-        let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
-        return volumes.filter { volume in
-            guard volume.path != "/" else { return false }
-            return ImportScanner.looksLikeCameraCard(volume)
-        }
-    }
-
-    static func eject(_ volume: URL) throws {
-        try NSWorkspace.shared.unmountAndEjectDevice(at: volume)
     }
 }

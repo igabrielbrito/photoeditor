@@ -95,11 +95,15 @@ extension AppModel {
     func checkLightroom(_ id: UUID) async {
         guard let session = session(id), session.isLoaded, session.status == .ready, !isBusy(id) else { return }
         let onCard = tools.isOnCard, folder = session.folderURL
-        let (found, isOnCard) = await Disk.run { (SidecarBatch.check(session), onCard(folder)) }
+        let (found, isOnCard, oldLens) = await Disk.run {
+            (SidecarBatch.check(session), onCard(folder), Set(session.photos.filter(\.usesPresetLens).map(\.id)))
+        }
         guard self.session(id) != nil else { return }
         if isOnCard { eventsOnCard.insert(id) } else { eventsOnCard.remove(id) }
         lightroomEdits[id] = found.values.reduce(0) { $0 + ($1.isNewEdit ? 1 : 0) }
-        lightroomEdited[id] = Set(found.filter { !$0.value.status.isAppOwned }.keys)
+        let edited = Set(found.filter { !$0.value.status.isAppOwned }.keys)
+        lightroomEdited[id] = edited
+        presetLens[id] = oldLens.subtracting(edited)
         // Uma gravação está para acontecer: ela mesma traz as notas.
         guard !found.isEmpty, !hasSidecarWork(id), !isBusy(id), let now = self.session(id), now.isLoaded, let output = profile(of: now)?.output else { return }
         let decisions = update(id) { $0.merge(lightroom: found, output: output) } ?? []

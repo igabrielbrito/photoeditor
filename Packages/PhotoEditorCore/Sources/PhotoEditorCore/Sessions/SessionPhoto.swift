@@ -75,6 +75,14 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
         SidecarWriter.Reference(written: written, legacyHash: writtenSidecarHash, legacySettings: plan?.settings ?? .empty)
     }
 
+    /// O XMP foi gravado por uma versão antiga do app com a correção da lente
+    /// em que o preset foi feito (hoje o Lightroom escolhe pela lente da foto).
+    public var usesPresetLens: Bool {
+        guard let plan, plan.settings.hasLensSpecificProfile else { return false }
+        if let written { return written.develop["LensProfileSetup"] == nil }
+        return writtenSidecarHash != nil
+    }
+
     /// Guarda o que foi gravado no XMP da foto.
     public mutating func recordWritten(_ record: WrittenSidecar) {
         written = record

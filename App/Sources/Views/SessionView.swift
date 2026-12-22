@@ -1,4 +1,5 @@
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 import TipKit
 
@@ -30,10 +31,18 @@ enum EditFilter: Hashable, CaseIterable {
         }
     }
 
+    func count(in summary: EventSummary) -> Int {
+        switch self {
+        case .suggestions: return summary.withSuggestions
+        case .review: return summary.editToCheck
+        case .monochrome: return summary.monochrome
+        }
+    }
+
     func matches(_ photo: SessionPhoto) -> Bool {
         guard let plan = photo.plan else { return false }
         switch self {
-        case .suggestions: return !plan.suggestions.isEmpty
+        case .suggestions: return plan.hasSuggestions
         case .review: return plan.needsReview == true
         case .monochrome: return plan.isMonochrome
         }
@@ -44,8 +53,8 @@ enum EditFilter: Hashable, CaseIterable {
 /// ferramentas de vidro com filtros e a ação principal, e um painel de
 /// progresso flutuante enquanto a importação roda.
 ///
-/// Atalhos iguais aos do Lightroom: P mantém, X rejeita, U desfaz, Espaço
-/// abre a foto grande.
+/// Atalhos iguais aos do Lightroom: P mantém, X rejeita, U volta à decisão do
+/// app, Espaço abre a foto grande.
 struct SessionView: View {
     @Environment(AppModel.self) private var model
     let sessionID: UUID
@@ -63,6 +72,8 @@ struct SessionView: View {
     @State private var showingTuner = false
     @State private var showingEditTuner = false
     @State private var confirmingReopen = false
+    /// O que refazer, se você editou fotos do evento no Lightroom (pergunta antes).
+    @State private var redoing: Redo?
     @State private var columns = 4
     @FocusState private var gridFocused: Bool
 
@@ -102,7 +113,7 @@ struct SessionView: View {
                         eventName: session.eventName.isEmpty ? "Sem nome" : session.eventName,
                         progress: progress,
                         live: model.live[sessionID] ?? LiveAnalysis(),
-                        onCancel: { model.cancelImport(sessionID) },
+                        onPause: { model.pause(sessionID) },
                         onReview: { withAnimation(.smooth(duration: 0.5)) { model.dismissJob(sessionID) } },
                         onOpenLightroom: session.status == .ready ? { model.openInLightroom(session) } : nil
                     )
@@ -110,8 +121,8 @@ struct SessionView: View {
                 } else {
                     content(session)
                         .overlay(alignment: .bottom) {
-                            if let progress, !progress.isRunning, progress.phase != .done {
-                                ProgressHUD(sessionID: sessionID, session: session, progress: progress)
+                            if case let .failed(reason)? = progress?.phase {
+                                FailureHUD(sessionID: sessionID, reason: reason)
                                     .padding(.horizontal, 20)
                                     .padding(.bottom, 22)
                                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -132,25 +143,28 @@ struct SessionView: View {
                 .sheet(isPresented: $showingSummary) {
                     SessionSummarySheet(session: session)
                 }
+                .redoDialog($redoing, edited: model.editedCount(sessionID)) { redo, replacing in
+                    run(redo, replacingEdits: replacing)
+                }
                 .task(id: sessionID) {
                     // Notas que você deu no Lightroom e fotos que estão só no iCloud.
                     model.refreshSession(sessionID)
                 }
                 .onAppear {
-                    if model.demoOpensEditTuner {
-                        model.demoOpensEditTuner = false
+                    if Demo.opensEditing {
+                        Demo.opensEditing = false
                         showingEditTuner = true
                     }
-                    if model.demoOpensSelection {
-                        model.demoOpensSelection = false
+                    if Demo.opensSelection {
+                        Demo.opensSelection = false
                         showingTuner = true
                     }
-                    if model.demoOpensReview {
-                        model.demoOpensReview = false
+                    if Demo.opensReview {
+                        Demo.opensReview = false
                         openReview(.all, start: visiblePhotos.dropFirst(14).first?.id)
                     }
-                    if model.demoOpensPreview {
-                        model.demoOpensPreview = false
+                    if Demo.opensPreview {
+                        Demo.opensPreview = false
                         selectedID = visiblePhotos.dropFirst(5).first?.id
                         openReview(.all, start: selectedID)
                     }
@@ -164,13 +178,27 @@ struct SessionView: View {
         openWindow(id: "review", value: sessionID)
     }
 
+    /// Refaz o evento. Com fotos editadas no Lightroom, pergunta antes o que fazer com elas.
+    private func ask(_ redo: Redo) {
+        if model.editedCount(sessionID) > 0 { redoing = redo } else { run(redo, replacingEdits: false) }
+    }
+
+    private func run(_ redo: Redo, replacingEdits: Bool) {
+        switch redo {
+        case .plan: model.reprocess(sessionID, replacingEdits: replacingEdits)
+        case .analysis: model.reanalyze(sessionID, all: true, replacingEdits: replacingEdits)
+        }
+    }
+
     private func subtitle(_ session: ImportSession) -> String {
+        let summary = session.summary
         var parts = [Format.shortDay(session.eventDate)]
-        if session.status == .ready {
-            parts.append("\(session.keptCount) mantidas")
-            parts.append("\(session.rejectedCount) rejeitadas")
+        if summary.analyzed == 0 {
+            if summary.photos > 0 { parts.append(Format.photos(summary.photos)) }
+        } else if summary.toReview == 0 {
+            parts.append(summary.analyzed == 1 ? "1 foto revisada" : "todas as \(Format.photos(summary.analyzed)) revisadas")
         } else {
-            parts.append(Format.photos(session.photos.count))
+            parts.append("\(Format.number(summary.reviewed)) de \(Format.number(summary.analyzed)) revisadas")
         }
         return parts.joined(separator: " · ")
     }
@@ -179,37 +207,28 @@ struct SessionView: View {
 
     @ViewBuilder
     private func content(_ session: ImportSession) -> some View {
-        let analyzed = session.photos.contains(where: { $0.analysis != nil })
-        if !analyzed {
-            if progress?.isRunning == true {
-                ContentUnavailableView {
-                    Label(progress?.phase == .copying ? "Copiando fotos" : "Preparando", systemImage: progress?.phase == .copying ? "sdcard" : "sparkle.magnifyingglass")
-                } description: {
-                    Text("As fotos aparecem aqui assim que forem analisadas.")
-                }
-            } else {
-                ContentUnavailableView {
-                    Label("Sem fotos analisadas", systemImage: "photo.on.rectangle")
-                } description: {
-                    Text("A importação foi interrompida antes da análise.")
-                } actions: {
-                    if model.pendingAnalysisCount(session) > 0 {
-                        Button("Continuar Análise") { model.resumeAnalysis(session.id) }
-                            .buttonStyle(.glassProminent)
-                    }
-                }
-            }
+        if !session.isLoaded {
+            ProgressView("Abrindo o evento…")
+                .controlSize(.large)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if session.summary.analyzed == 0 {
+            stopped(session)
         } else if visiblePhotos.isEmpty {
-            ContentUnavailableView {
-                Label("Nenhuma foto", systemImage: "line.3.horizontal.decrease.circle")
-            } description: {
-                Text("Nenhuma foto corresponde a este filtro.")
-            } actions: {
-                Button("Mostrar Todas") {
-                    filter = .all
-                    reason = nil
-                    editFilter = nil
-                    onlyUnreviewed = false
+            VStack(spacing: 0) {
+                EventNotices(session: session)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                ContentUnavailableView {
+                    Label("Nenhuma foto", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("Nenhuma foto corresponde a este filtro.")
+                } actions: {
+                    Button("Mostrar Todas") {
+                        filter = .all
+                        reason = nil
+                        editFilter = nil
+                        onlyUnreviewed = false
+                    }
                 }
             }
         } else {
@@ -217,33 +236,45 @@ struct SessionView: View {
         }
     }
 
+    /// Nenhuma foto analisada ainda: diz por quê e o que fazer.
+    private func stopped(_ session: ImportSession) -> some View {
+        let summary = session.summary
+        return ContentUnavailableView {
+            Label(session.status == .failed ? "A importação parou" : (summary.waiting > 0 ? "Importação pausada" : "Sem fotos analisadas"), systemImage: summary.waiting > 0 ? "pause.circle" : "photo.on.rectangle")
+        } description: {
+            if summary.waiting > 0 {
+                Text("\(Format.photos(summary.waiting)) já \(summary.waiting == 1 ? "está" : "estão") no Mac, esperando a análise. Dá para continuar de onde parou.")
+            } else if summary.failed > 0 {
+                Text("\(Format.photos(summary.failed)) não \(summary.failed == 1 ? "abriu" : "abriram") na análise. \(session.photos.compactMap(\.error).first.map { "Motivo: \($0)" } ?? "")")
+            } else {
+                Text("A pasta deste evento não tem fotos RAW.")
+            }
+        } actions: {
+            if summary.waiting > 0 || session.status == .paused {
+                Button("Continuar") { model.resume(session.id) }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+            } else if summary.failed > 0 {
+                Button("Tentar de Novo") { model.retryFailed(session.id) }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+            }
+            Button("Mostrar no Finder") { Finder.reveal(session.folderURL) }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+        }
+    }
+
     private func grid(_ session: ImportSession) -> some View {
         let photos = visiblePhotos
-        let thumbnails = AppInfo.thumbnailsDirectory(for: session.id)
+        let thumbnails = model.place.thumbnails(for: session.id)
         return GeometryReader { geometry in
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        if model.reopeningLightroom == sessionID || model.lightroomNeedsReopen(session) {
-                            LightroomReopenBanner(sessionID: sessionID)
-                        }
-                        if let missing = model.cloudOnly[sessionID], missing > 0 {
-                            CloudOnlyBanner(session: session, count: missing)
-                        }
-                        if let edits = model.lightroomEdits[sessionID], edits > 0 {
-                            LearnFromLightroomBanner(count: edits) { model.learn(fromSession: sessionID) }
-                                .disabled(model.learning != nil)
-                        }
+                        EventNotices(session: session)
                         TipView(keysTip)
                             .tipBackground(.fill.quinary)
-                        if session.status == .ready {
-                            ReviewProgressBar(
-                                reviewed: model.reviewedCount(session),
-                                total: session.photos.filter { $0.analysis != nil }.count,
-                                onReviewRemaining: { openReview(.remaining, start: nil) },
-                                onReviewAll: { openReview(scopeForFilter, start: selectedID) }
-                            )
-                        }
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 18) {
                             ForEach(photos) { photo in
                                 PhotoCell(
@@ -331,7 +362,7 @@ struct SessionView: View {
         switch key {
         case "p": model.setVerdict(.keep, for: [photo.id], in: sessionID)
         case "x": model.setVerdict(.reject, for: [photo.id], in: sessionID)
-        case "u": model.setVerdict(photo.decision?.verdict, for: [photo.id], in: sessionID)
+        case "u": model.setVerdict(nil, for: [photo.id], in: sessionID)
         default: return .ignored
         }
         keysTip.invalidate(reason: .actionPerformed)
@@ -396,13 +427,13 @@ struct SessionView: View {
 
         ToolbarItem {
             Menu {
-                Toggle("Só as que Faltam Revisar (\(model.photosLeftToReview(session)))", systemImage: "hand.raised.slash", isOn: $onlyUnreviewed)
+                Toggle("Só as que Faltam Revisar (\(Format.number(session.summary.toReview)))", systemImage: "hand.raised.slash", isOn: $onlyUnreviewed)
                 Divider()
                 Picker("Motivo", selection: $reason) {
                     Label("Qualquer motivo", systemImage: "circle.dashed").tag(CullReason?.none)
                     Divider()
                     ForEach(CullReason.allCases, id: \.self) { reason in
-                        Label("\(reason.pluralLabel) (\(session.count(of: reason)))", systemImage: reason.symbol)
+                        Label("\(reason.pluralLabel) (\(Format.number(session.summary.count(of: reason))))", systemImage: reason.symbol)
                             .tag(Optional(reason))
                     }
                 }
@@ -411,7 +442,7 @@ struct SessionView: View {
                     Label("Qualquer edição", systemImage: "circle.dashed").tag(EditFilter?.none)
                     Divider()
                     ForEach(EditFilter.allCases, id: \.self) { item in
-                        Label("\(item.label) (\(session.photos.filter(item.matches).count))", systemImage: item.symbol)
+                        Label("\(item.label) (\(Format.number(item.count(in: session.summary))))", systemImage: item.symbol)
                             .tag(Optional(item))
                     }
                 }
@@ -421,16 +452,6 @@ struct SessionView: View {
             }
             .disabled(showsStage)
             .help(onlyUnreviewed ? "Mostrando: só as que faltam revisar" : (reason.map { "Mostrando: \($0.pluralLabel.lowercased())" } ?? editFilter.map { "Mostrando: \($0.label.lowercased())" } ?? "Filtrar por motivo, pela pré-edição ou pelo que falta revisar"))
-        }
-
-        ToolbarItem {
-            Button {
-                openReview(.remaining, start: nil)
-            } label: {
-                Label("Revisar", systemImage: "rectangle.stack")
-            }
-            .disabled(showsStage || session.status != .ready)
-            .help("Revisar uma a uma as fotos que faltam (→ mantém, ← rejeita)")
         }
 
         ToolbarItem {
@@ -462,26 +483,21 @@ struct SessionView: View {
         ToolbarSpacer(.fixed)
 
         ToolbarItem {
-            Button {
-                lightroomTip.invalidate(reason: .actionPerformed)
-                if model.lightroomNeedsReopen(session) {
-                    confirmingReopen = true
-                } else {
-                    model.openInLightroom(session)
+            lightroomButton(session)
+        }
+
+        // Um botão em destaque por vez: revisar; depois, abrir no Lightroom.
+        if session.summary.toReview > 0 {
+            ToolbarItem {
+                Button {
+                    openReview(.remaining, start: nil)
+                } label: {
+                    Label("Revisar \(Format.number(session.summary.toReview))", systemImage: "rectangle.stack")
+                        .labelStyle(.titleAndIcon)
                 }
-            } label: {
-                Label("Abrir no Lightroom", systemImage: "arrow.up.forward.app")
-                    .labelStyle(.titleAndIcon)
-            }
-            .buttonStyle(.glassProminent)
-            .disabled(session.status != .ready || model.reopeningLightroom != nil)
-            .popoverTip(lightroomTip)
-            .help("Abre o Lightroom e mostra a pasta do evento (o caminho fica copiado)")
-            .confirmationDialog("Reabrir o Lightroom?", isPresented: $confirmingReopen) {
-                Button("Reabrir o Lightroom") { model.reopenLightroom(sessionID) }
-                Button("Só Mostrar o Lightroom") { model.openInLightroom(session) }
-            } message: {
-                Text("O Lightroom ainda mostra os ajustes anteriores: ele só lê o que mudou aqui quando é aberto de novo. Reabrir fecha o Lightroom (como o ⌘Q) e abre de novo neste evento.")
+                .buttonStyle(.glassProminent)
+                .disabled(showsStage || session.status != .ready)
+                .help("Revisar uma a uma as fotos que faltam (→ mantém, ← rejeita)")
             }
         }
 
@@ -495,21 +511,20 @@ struct SessionView: View {
                 }
                 Divider()
                 Button("Resumo do Evento", systemImage: "chart.bar.doc.horizontal") { showingSummary = true }
-                if model.pendingAnalysisCount(session) > 0 && progress?.isRunning != true {
-                    Button("Continuar Análise (\(model.pendingAnalysisCount(session)))", systemImage: "play.circle") { model.resumeAnalysis(session.id) }
-                }
-                if model.outdatedAnalysisCount(session) > 0 && progress?.isRunning != true {
-                    Button("Atualizar Análise (\(model.outdatedAnalysisCount(session)))", systemImage: "sparkle.magnifyingglass") { model.reanalyze(session.id) }
-                        .help("Analisa de novo só as fotos importadas por uma versão anterior: foco nos olhos, tons, rosto, cor, cena e expressão")
-                }
-                Button("Analisar Tudo de Novo", systemImage: "sparkles.rectangle.stack") { model.reanalyze(session.id, all: true) }
-                    .disabled(session.status != .ready || progress?.isRunning == true)
-                    .help("Refaz a análise de todas as fotos, a seleção e a pré-edição. Suas escolhas manuais e as fotos já editadas no Lightroom continuam como estão.")
+                Button("Revisar Todas as Fotos", systemImage: "rectangle.stack") { openReview(.all, start: selectedID) }
+                    .disabled(session.status != .ready || showsStage)
                 Divider()
+                if session.summary.waiting > 0 && !model.isBusy(session.id) {
+                    Button("Continuar Importação (\(Format.number(session.summary.waiting)))", systemImage: "play.circle") { model.resume(session.id) }
+                }
+                Button("Refazer com o Perfil Atual…", systemImage: "arrow.clockwise") { ask(.plan) }
+                    .disabled(!canRedo(session) || model.replanning.contains(session.id))
+                    .help("Refaz a seleção e a edição com a análise que já existe. O que você decidiu continua.")
+                Button("Analisar Tudo de Novo…", systemImage: "sparkles.rectangle.stack") { ask(.analysis) }
+                    .disabled(!canRedo(session))
+                    .help("Lê todas as fotos outra vez e refaz a seleção e a edição. O que você decidiu continua.")
                 Button("Aprender com as Correções no Lightroom", systemImage: "sparkles") { model.learn(fromSession: session.id) }
-                    .disabled(session.status != .ready || model.learning != nil)
-                Button("Refazer com o Perfil Atual", systemImage: "arrow.clockwise") { model.reprocess(session.id) }
-                    .disabled(session.status != .ready || model.replanning.contains(session.id))
+                    .disabled(!canRedo(session) || model.learning != nil)
                 if model.lightroomRunning, session.openedInLightroomAt != nil {
                     Button("Reabrir o Lightroom", systemImage: "arrow.triangle.2.circlepath") { model.reopenLightroom(session.id) }
                         .disabled(model.reopeningLightroom != nil)
@@ -525,8 +540,9 @@ struct SessionView: View {
                     }
                 }
                 Divider()
-                Button("Remover da Lista", systemImage: "minus.circle", role: .destructive) { model.forgetSession(session.id) }
-                    .disabled(progress?.isRunning == true)
+                Button("Remover da Lista", systemImage: "minus.circle") { model.forgetSession(session.id) }
+                    .disabled(model.isBusy(session.id))
+                    .help("As fotos e os ajustes continuam na pasta. Dá para desfazer com ⌘Z.")
             } label: {
                 Label("Mais", systemImage: "ellipsis")
             }
@@ -542,113 +558,108 @@ struct SessionView: View {
             .help(showInspector ? "Ocultar inspetor" : "Mostrar inspetor")
         }
     }
+
+    private func canRedo(_ session: ImportSession) -> Bool {
+        session.status == .ready && !model.isBusy(session.id)
+    }
+
+    @ViewBuilder
+    private func lightroomButton(_ session: ImportSession) -> some View {
+        let button = Button {
+            lightroomTip.invalidate(reason: .actionPerformed)
+            if model.lightroomNeedsReopen(session) {
+                confirmingReopen = true
+            } else {
+                model.openInLightroom(session)
+            }
+        } label: {
+            Label("Abrir no Lightroom", systemImage: "arrow.up.forward.app")
+                .labelStyle(.titleAndIcon)
+        }
+        .disabled(session.status != .ready || model.isBusy(session.id) || model.reopeningLightroom != nil || model.openingLightroom != nil)
+        .popoverTip(lightroomTip)
+        .help("Abre o Lightroom e mostra a pasta do evento. O caminho da pasta fica copiado, no lugar do que você tinha copiado antes.")
+        .confirmationDialog("Reabrir o Lightroom?", isPresented: $confirmingReopen) {
+            Button("Reabrir o Lightroom") { model.reopenLightroom(sessionID) }
+            Button("Só Mostrar o Lightroom") { model.openInLightroom(session) }
+        } message: {
+            Text("O Lightroom ainda mostra os ajustes anteriores: ele só lê o que mudou aqui quando é aberto de novo. Reabrir fecha o Lightroom (como o ⌘Q) e abre de novo neste evento.")
+        }
+        if session.summary.toReview == 0 {
+            button.buttonStyle(.glassProminent)
+        } else {
+            button.buttonStyle(.glass)
+        }
+    }
 }
 
-// MARK: - Progresso (vidro flutuante sobre o conteúdo)
+// MARK: - Refazer
 
-private struct ProgressHUD: View {
+/// O que refazer no evento.
+enum Redo: Identifiable {
+    /// A seleção e a edição, com a análise que já existe.
+    case plan
+    /// Tudo, desde a análise.
+    case analysis
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .plan: return "Refazer com o perfil atual"
+        case .analysis: return "Analisar tudo de novo"
+        }
+    }
+}
+
+extension View {
+    /// "Atualizar também as fotos que você editou no Lightroom?"
+    func redoDialog(_ redo: Binding<Redo?>, edited: Int, perform: @escaping (Redo, _ replacingEdits: Bool) -> Void) -> some View {
+        alert(redo.wrappedValue?.title ?? "", isPresented: Binding(get: { redo.wrappedValue != nil }, set: { if !$0 { redo.wrappedValue = nil } }), presenting: redo.wrappedValue) { item in
+            Button("Manter as Minhas Edições") { perform(item, false) }
+                .keyboardShortcut(.defaultAction)
+            Button("Atualizar Também") { perform(item, true) }
+            Button("Cancelar", role: .cancel) {}
+        } message: { _ in
+            Text(edited == 1
+                 ? "Você editou 1 foto deste evento no Lightroom. Atualizar ela também? A sua edição fica guardada e volta com ⌘Z."
+                 : "Você editou \(Format.photos(edited)) deste evento no Lightroom. Atualizar elas também? As suas edições ficam guardadas e voltam com ⌘Z.")
+        }
+    }
+}
+
+// MARK: - Falha (vidro flutuante sobre o conteúdo)
+
+/// Por que o trabalho parou.
+private struct FailureHUD: View {
     @Environment(AppModel.self) private var model
     let sessionID: UUID
-    let session: ImportSession
-    let progress: JobProgress
+    let reason: String
 
     var body: some View {
         HStack(spacing: 16) {
-            Image(systemName: symbol)
+            Image(systemName: "exclamationmark.triangle.fill")
                 .font(.title2)
-                .foregroundStyle(tint)
-                .symbolEffect(.pulse, isActive: progress.isRunning)
+                .foregroundStyle(.orange)
                 .frame(width: 30)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(title).font(.headline)
-                    Spacer(minLength: 16)
-                    if progress.isRunning, let remaining = progress.remainingSeconds {
-                        Text(Format.duration(remaining))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                    }
-                }
-                if progress.isRunning {
-                    ProgressView(value: progress.fraction)
-                }
-                if !detail.isEmpty {
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("O trabalho parou no meio")
+                    .font(.headline)
+                Text(reason)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(minWidth: 180, idealWidth: 340, maxWidth: 360)
-
-            if progress.isRunning {
-                Button("Cancelar") { model.cancelImport(sessionID) }
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.capsule)
-                    .fixedSize()
-            } else {
-                Button("Fechar", systemImage: "xmark") { model.dismissJob(sessionID) }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.bordered)
-                    .buttonBorderShape(.circle)
-            }
+            .frame(minWidth: 180, idealWidth: 340, maxWidth: 360, alignment: .leading)
+            Button("Fechar", systemImage: "xmark") { model.dismissJob(sessionID) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 16)
         .glassEffect(.regular, in: .rect(cornerRadius: 26))
-        .task(id: progress.phase) {
-            // "Pronto" some sozinho depois de alguns segundos.
-            guard progress.phase == .done else { return }
-            try? await Task.sleep(for: .seconds(8))
-            model.dismissJob(sessionID)
-        }
-    }
-
-    private var title: String {
-        if progress.phase == .done { return "\(session.eventName) está pronto" }
-        return progress.title
-    }
-
-    private var symbol: String {
-        switch progress.phase {
-        case .scanning: return "magnifyingglass"
-        case .copying: return "sdcard"
-        case .analyzing: return "sparkle.magnifyingglass"
-        case .refining: return "scope"
-        case .deciding: return "square.stack.3d.up"
-        case .writing: return "square.and.pencil"
-        case .done: return "checkmark.circle.fill"
-        case .failed: return "exclamationmark.triangle.fill"
-        case .cancelled: return "xmark.circle"
-        }
-    }
-
-    private var tint: Color {
-        switch progress.phase {
-        case .done: return .green
-        case .failed: return .orange
-        case .cancelled: return .secondary
-        default: return .accentColor
-        }
-    }
-
-    private var detail: String {
-        switch progress.phase {
-        case .copying:
-            return "\(Format.size(progress.bytesDone)) de \(Format.size(progress.bytesTotal)) · cada arquivo é conferido"
-        case .analyzing:
-            return "Nitidez, exposição, rostos e cenas parecidas, tudo neste Mac"
-        case .writing:
-            return "Gravando preset, ajustes e marcações nos XMP"
-        case .done:
-            return "\(session.keptCount) mantidas · \(session.rejectedCount) rejeitadas · já pode abrir no Lightroom"
-        case .cancelled:
-            return "As fotos copiadas até aqui continuam na pasta do evento."
-        default:
-            return ""
-        }
     }
 }
 
@@ -745,71 +756,5 @@ private struct PhotoCell: View {
             .background(color, in: Circle())
             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
             .padding(7)
-    }
-}
-
-/// Quantas fotos você já revisou e o atalho para revisar as que faltam.
-struct ReviewProgressBar: View {
-    let reviewed: Int
-    let total: Int
-    var onReviewRemaining: () -> Void
-    var onReviewAll: () -> Void
-
-    private var left: Int { max(total - reviewed, 0) }
-
-    var body: some View {
-        // Larga: tudo numa linha. Estreita: os botões descem.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) {
-                icon
-                summary
-                Spacer(minLength: 12)
-                buttons
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 14) {
-                    icon
-                    summary
-                }
-                buttons
-            }
-        }
-        .padding(14)
-        .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-    }
-
-    private var icon: some View {
-        Image(systemName: left == 0 ? "checkmark.circle.fill" : "rectangle.stack")
-            .font(.title2)
-            .foregroundStyle(left == 0 ? Color.green : Color.secondary)
-            .accessibilityHidden(true)
-    }
-
-    private var summary: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(left == 0 ? "Todas as \(total.formatted()) fotos revisadas" : "\(reviewed.formatted()) de \(total.formatted()) revisadas · faltam \(left.formatted())")
-                .font(.headline)
-                .monospacedDigit()
-            ProgressView(value: Double(reviewed), total: Double(max(total, 1)))
-                .frame(maxWidth: 360)
-            Text("→ mantém, ← rejeita e já passa para a próxima. As fotos revisadas ficam como você deixou e ensinam o app.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(minWidth: 260, alignment: .leading)
-    }
-
-    private var buttons: some View {
-        HStack {
-            if left > 0 {
-                Button("Revisar as que Faltam", systemImage: "play.fill", action: onReviewRemaining)
-                    .controlSize(.large)
-                    .fixedSize()
-            }
-            Button(left > 0 ? "Revisar Todas" : "Revisar de Novo", action: onReviewAll)
-                .controlSize(.large)
-                .fixedSize()
-        }
     }
 }

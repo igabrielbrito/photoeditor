@@ -337,7 +337,7 @@ final class UpdateCatalogTests: XCTestCase {
         let json = """
         {"name": "PhotoEditor Dev 0.4.0 (build 25)", "assets": [
           {"name": "PhotoEditor-Dev-0.4.0-build25-sdk26.zip", "browser_download_url": "https://example.com/a26.zip", "size": 10},
-          {"name": "PhotoEditor-Dev-0.4.0-build25-sdk27.zip", "browser_download_url": "https://example.com/a27.zip", "url": "https://api.github.com/repos/o/r/releases/assets/27", "size": 11},
+          {"name": "PhotoEditor-Dev-0.4.0-build25-sdk27.zip", "browser_download_url": "https://example.com/a27.zip", "size": 11, "digest": "sha256:\(String(repeating: "Ab", count: 32))"},
           {"name": "PhotoEditor-Dev-0.3.0-build18-sdk27.zip", "browser_download_url": "https://example.com/old.zip"},
           {"name": "PhotoEditor-0.4.0-build25-sdk27.zip", "browser_download_url": "https://example.com/prod.zip"}
         ]}
@@ -346,11 +346,52 @@ final class UpdateCatalogTests: XCTestCase {
         XCTAssertEqual(release.assetName, "PhotoEditor-Dev-0.4.0-build25-sdk27.zip")
         XCTAssertEqual(release.build, 25)
         XCTAssertEqual(release.size, 11)
-        XCTAssertEqual(release.apiURL?.absoluteString, "https://api.github.com/repos/o/r/releases/assets/27")
-        XCTAssertNil(UpdateCatalog.release(fromGitHubJSON: Data(json.utf8), appName: "PhotoEditor")?.apiURL)
+        XCTAssertEqual(release.checksum, String(repeating: "ab", count: 32))
+        XCTAssertNil(UpdateCatalog.release(fromGitHubJSON: Data(json.utf8), appName: "PhotoEditor")?.checksum)
         XCTAssertEqual(UpdateCatalog.release(fromGitHubJSON: Data(json.utf8), appName: "PhotoEditor")?.downloadURL.absoluteString, "https://example.com/prod.zip")
         XCTAssertEqual(UpdateCatalog.release(fromGitHubJSON: Data(json.utf8), appName: "PhotoEditor-Dev", preferredVariants: ["sdk26"])?.downloadURL.absoluteString, "https://example.com/a26.zip")
         XCTAssertNil(UpdateCatalog.release(fromGitHubJSON: Data("{}".utf8), appName: "PhotoEditor-Dev"))
+    }
+
+    /// Sem o código do GitHub, ou com um diferente, o app não instala.
+    func testOnlyAcceptsThePublishedFile() {
+        let code = String(repeating: "0f", count: 32)
+        var release = AppRelease(version: "1.0.0", build: 1, assetName: "a.zip", downloadURL: URL(fileURLWithPath: "/a.zip"), checksum: code)
+        XCTAssertTrue(release.accepts(sha256: code.uppercased()))
+        XCTAssertFalse(release.accepts(sha256: String(repeating: "00", count: 32)))
+        release.checksum = nil
+        XCTAssertFalse(release.accepts(sha256: code))
+        XCTAssertNil(UpdateCatalog.checksum(nil))
+        XCTAssertNil(UpdateCatalog.checksum("md5:\(code)"))
+        XCTAssertNil(UpdateCatalog.checksum("sha256:123"))
+        XCTAssertNil(UpdateCatalog.checksum("sha256:" + String(repeating: "zz", count: 32)))
+    }
+
+    func testReadsWhatIsNew() {
+        let body = """
+        ## O que mudou
+
+        ### Nada se perde
+        - **Espaço conferido antes.** O app avisa
+          quando as fotos não cabem.
+        - Segundo item.
+
+        ### Sem itens
+
+        ### Lightroom
+        - Só um.
+
+        ---
+        Última versão de desenvolvimento.
+        - isto não é novidade
+        """
+        XCTAssertEqual(ReleaseNote.read(body), [
+            ReleaseNote(title: "Nada se perde", items: ["**Espaço conferido antes.** O app avisa quando as fotos não cabem.", "Segundo item."]),
+            ReleaseNote(title: "Lightroom", items: ["Só um."]),
+        ])
+        XCTAssertEqual(ReleaseNote.read("## O que mudou\r\n- Direto\r\n## Outra coisa\r\n- fora"), [ReleaseNote(title: "", items: ["Direto"])])
+        XCTAssertEqual(ReleaseNote.read("Última versão de desenvolvimento."), [])
+        XCTAssertEqual(ReleaseNote.read(nil), [])
     }
 }
 

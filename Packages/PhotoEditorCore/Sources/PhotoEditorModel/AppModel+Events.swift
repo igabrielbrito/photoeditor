@@ -259,6 +259,7 @@ extension AppModel {
         live[id] = nil
         lightroomEdits[id] = nil
         lightroomEdited[id] = nil
+        presetLens[id] = nil
         eventsOnCard.remove(id)
         cloudOnly[id] = nil
         cloudDownloads.remove(id)

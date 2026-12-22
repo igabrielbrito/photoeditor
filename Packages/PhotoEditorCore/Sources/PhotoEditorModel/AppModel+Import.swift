@@ -48,6 +48,13 @@ struct EventJobHost: JobHost {
 }
 
 public extension AppModel {
+    /// Fotos que ainda vão ser copiadas do cartão (nil = nenhuma cópia em andamento).
+    var photosLeftToCopy: Int? {
+        let copies = running.values.flatMap(\.copyProgress).map(\.progress)
+        guard !copies.isEmpty else { return nil }
+        return copies.reduce(0) { $0 + max(0, $1.total - $1.completed) }
+    }
+
     // MARK: - Cartões
 
     /// Um cartão foi conectado ou removido.
@@ -237,6 +244,16 @@ public extension AppModel {
                 session.lastActivityAt = Date()
             }
             if replacingEdits { self.replacingAfterJob[id] = self.newEditBackup(for: id) }
+            self.startAnalysis(id)
+        }
+    }
+
+    /// Tenta de novo as fotos que não abriram na análise.
+    func retryFailed(_ id: UUID) {
+        guard !isBusy(id), let session = session(id), folderExists(session) else { return }
+        Task { [weak self] in
+            guard let self, await self.loadPhotos(of: id), !self.isBusy(id) else { return }
+            self.update(id) { session in session.requestAnalysis { $0.analysis == nil && $0.error != nil } }
             self.startAnalysis(id)
         }
     }

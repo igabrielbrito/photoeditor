@@ -25,12 +25,13 @@ public extension AppModel {
         }
         let format = safety.storedFormat()
         profiles = profileStore.loadOrCreateDefault()
-        for profile in profiles { loadKnowledge(of: profile.id) }
         if let prepareDemo {
+            // O exemplo preenche tudo por conta própria (sem ler nada do disco depois).
             prepareDemo(self)
             isReady = true
             return
         }
+        for profile in profiles { loadKnowledge(of: profile.id) }
         sessions = sessionStore.loadIndex().map(Self.afterRestart)
         refreshCards(announce: false)
         refreshLightroomState()

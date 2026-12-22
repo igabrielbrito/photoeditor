@@ -127,8 +127,13 @@ final class ImportFlowTests: XCTestCase {
         let model = await stage.open()
         let id = try XCTUnwrap(model.startImport(stage.order()))
         try await stage.wait { model.jobs[id]?.phase == .copying && (model.jobs[id]?.completed ?? 0) > 20 }
+        // É o que o app pergunta antes de encerrar.
+        let left = try XCTUnwrap(model.photosLeftToCopy)
+        XCTAssertGreaterThan(left, 0)
+        XCTAssertLessThan(left, 280)
         model.pause(id)
         try await stage.wait { !model.isBusy(id) }
+        XCTAssertNil(model.photosLeftToCopy)
         let copied = model.session(id)?.summary.photos ?? 0
         XCTAssertGreaterThan(copied, 20)
         XCTAssertLessThan(copied, 300)

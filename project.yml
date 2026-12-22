@@ -32,6 +32,9 @@ targets:
       - path: App/Resources
     dependencies:
       - package: PhotoEditorCore
+        product: PhotoEditorCore
+      - package: PhotoEditorCore
+        product: PhotoEditorModel
     settings:
       base:
         ENABLE_PREVIEWS: YES

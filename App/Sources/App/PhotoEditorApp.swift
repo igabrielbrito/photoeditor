@@ -1,11 +1,12 @@
 import AppKit
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 
 @main
 struct PhotoEditorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model = AppModel()
+    private let model = AppModel.live
 
     init() {
         TipsSetup.configure()
@@ -15,9 +16,9 @@ struct PhotoEditorApp: App {
         Window(AppInfo.displayName, id: "main") {
             RootView()
                 .environment(model)
-                .environmentObject(model.preferences)
+                .environment(model.preferences)
                 .frame(minWidth: 960, minHeight: 620)
-                .task { model.start() }
+                .task { Launch.run(model) }
         }
         .defaultSize(width: 1320, height: 860)
         .commands { AppCommands(model: model) }
@@ -26,7 +27,7 @@ struct PhotoEditorApp: App {
             if let sessionID {
                 ReviewWindow(sessionID: sessionID)
                     .environment(model)
-                    .environmentObject(model.preferences)
+                    .environment(model.preferences)
                     .frame(minWidth: 900, minHeight: 600)
             }
         }
@@ -37,7 +38,7 @@ struct PhotoEditorApp: App {
         Window("Prévia da Análise", id: "analysis-preview") {
             AnalysisPreviewView()
                 .environment(model)
-                .environmentObject(model.preferences)
+                .environment(model.preferences)
         }
         .defaultSize(width: 1040, height: 720)
         .windowResizability(.contentMinSize)
@@ -45,7 +46,7 @@ struct PhotoEditorApp: App {
         Settings {
             SettingsView()
                 .environment(model)
-                .environmentObject(model.preferences)
+                .environment(model.preferences)
         }
 
         MenuBarExtra {
@@ -54,7 +55,7 @@ struct PhotoEditorApp: App {
         } label: {
             MenuBarLabel()
                 .environment(model)
-                .task { model.start() }
+                .task { Launch.run(model) }
         }
     }
 }
@@ -73,6 +74,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
+
+    /// Só pergunta se ainda há fotos que não saíram do cartão: a análise é
+    /// salva enquanto acontece e continua de onde parou.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !Updater.shared.isRelaunching, !AppInfo.isDemo, let left = AppModel.live.photosLeftToCopy else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Encerrar no meio da cópia?"
+        alert.informativeText = (left > 0 ? "\(Format.photos(left)) ainda não \(left == 1 ? "foi copiada" : "foram copiadas")." : "As fotos ainda estão sendo copiadas.")
+            + " Elas continuam no cartão, e dá para importar o resto depois."
+        alert.addButton(withTitle: "Continuar Copiando")
+        alert.addButton(withTitle: "Encerrar").hasDestructiveAction = true
+        NSApp.activate()
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+    }
 }
 
 // MARK: - Menus
@@ -83,6 +98,12 @@ struct AppCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .appInfo) {
             CheckForUpdatesButton(model: model)
+        }
+        CommandGroup(replacing: .undoRedo) {
+            UndoCommands(model: model)
+        }
+        CommandGroup(replacing: .help) {
+            Button("Salvar Diagnóstico…", systemImage: "stethoscope") { model.chooseWhereToSaveDiagnostics() }
         }
         CommandGroup(replacing: .newItem) {
             ForEach(model.cards) { card in
@@ -105,6 +126,37 @@ struct AppCommands: Commands {
                 .keyboardShortcut("2", modifiers: .command)
             Divider()
         }
+    }
+}
+
+/// Desfazer e Refazer, com o nome do que vai voltar. Enquanto você digita num
+/// campo, os dois valem para o texto.
+struct UndoCommands: View {
+    let model: AppModel
+
+    var body: some View {
+        Button(model.undoName.map { "Desfazer \($0)" } ?? "Desfazer", systemImage: "arrow.uturn.backward") {
+            if let field = Self.textUndo {
+                if field.canUndo { field.undo() } else { NSSound.beep() }
+            } else {
+                model.undo()
+            }
+        }
+        .keyboardShortcut("z", modifiers: .command)
+        Button(model.redoName.map { "Refazer \($0)" } ?? "Refazer", systemImage: "arrow.uturn.forward") {
+            if let field = Self.textUndo {
+                if field.canRedo { field.redo() } else { NSSound.beep() }
+            } else {
+                model.redo()
+            }
+        }
+        .keyboardShortcut("z", modifiers: [.command, .shift])
+    }
+
+    /// O desfazer do campo de texto em uso, se houver um.
+    private static var textUndo: UndoManager? {
+        guard let text = NSApp.keyWindow?.firstResponder as? NSTextView, text.isEditable else { return nil }
+        return text.undoManager
     }
 }
 

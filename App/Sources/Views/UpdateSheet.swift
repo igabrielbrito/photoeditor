@@ -1,5 +1,6 @@
 import AppKit
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 
 /// Procura e instala a versão nova do app.
@@ -8,7 +9,6 @@ struct UpdateSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var updater: Updater { model.updater }
-    private var importing: Bool { model.jobs.values.contains(where: \.isRunning) || model.learning != nil || model.training != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -23,13 +23,21 @@ struct UpdateSheet: View {
                     content
                 }
             }
+            if case let .available(release) = updater.state, !release.notes.isEmpty {
+                ReleaseNotesView(notes: release.notes)
+            }
             HStack {
+                if case let .available(release) = updater.state, let size = release.size {
+                    Text(Format.size(Int64(size)))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 buttons
             }
         }
         .padding(24)
-        .frame(width: 460)
+        .frame(width: 480)
     }
 
     private var title: String {
@@ -53,14 +61,12 @@ struct UpdateSheet: View {
             Text("Você está com a versão \(AppInfo.versionDescription), a mais nova.")
                 .foregroundStyle(.secondary)
         case let .available(release):
-            Text("Build \(release.build). Você está com a \(AppInfo.versionDescription).")
-                .foregroundStyle(.secondary)
-            Text("O app fecha, troca de versão e abre de novo sozinho. Perfis, eventos e exemplos continuam como estão.")
+            Text("Build \(release.build). Você está com a \(AppInfo.versionDescription). O app instala e abre de novo sozinho; seus perfis e eventos continuam como estão.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            if importing {
+            if model.isWorking {
                 Label("Espere a importação ou o treino terminar.", systemImage: "hourglass")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.secondary)
             }
         case let .downloading(_, fraction):
             ProgressView(value: fraction)
@@ -85,34 +91,68 @@ struct UpdateSheet: View {
                 Task { await updater.install(release) }
             }
             .keyboardShortcut(.defaultAction)
-            .disabled(importing)
+            .disabled(model.isWorking)
         case .downloading, .installing:
             EmptyView()
         case .failed:
             Button("Fechar") { dismiss() }
                 .keyboardShortcut(.cancelAction)
-            switch updater.failure {
-            case .needsToken?, .badToken?, .tokenNoAccess?:
+            if updater.failure?.offersDownloadsPage == true {
                 Button("Página de Downloads") { updater.openDownloadsPage() }
-                SettingsLink {
-                    Text("Abrir Ajustes…")
-                }
-                .keyboardShortcut(.defaultAction)
-            case .blocked?:
+            } else if case .blocked? = updater.failure {
                 Button("Abrir Ajustes do Sistema") { updater.openPermissionSettings() }
-                Button("Tentar de Novo") {
-                    Task { await updater.check(userInitiated: true) }
-                }
-                .keyboardShortcut(.defaultAction)
-            default:
-                Button("Tentar de Novo") {
-                    Task { await updater.check(userInitiated: true) }
-                }
-                .keyboardShortcut(.defaultAction)
             }
+            Button("Tentar de Novo") {
+                Task { await updater.check(userInitiated: true) }
+            }
+            .keyboardShortcut(.defaultAction)
         default:
             Button("OK") { dismiss() }
                 .keyboardShortcut(.defaultAction)
         }
+    }
+}
+
+/// O que mudou na versão nova.
+private struct ReleaseNotesView: View {
+    let notes: [ReleaseNote]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("O que mudou")
+                .font(.headline)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(notes) { note in
+                        VStack(alignment: .leading, spacing: 5) {
+                            if !note.title.isEmpty {
+                                Text(note.title)
+                                    .font(.subheadline.weight(.semibold))
+                            }
+                            ForEach(Array(note.items.enumerated()), id: \.offset) { _, item in
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                    Text("•")
+                                        .foregroundStyle(.secondary)
+                                        .accessibilityHidden(true)
+                                    Text(Self.styled(item))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                .font(.subheadline)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+            }
+            .frame(maxHeight: 260)
+            .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+
+    /// O negrito do changelog (`**assim**`).
+    private static func styled(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 }

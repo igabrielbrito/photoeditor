@@ -1,0 +1,190 @@
+import Foundation
+import PhotoEditorCore
+
+/// Um aviso do evento: aparece numa linha só, acima das fotos.
+public enum EventNotice: Equatable, Sendable, Identifiable {
+    /// Gravando o que faltava antes de abrir o Lightroom.
+    case openingLightroom
+    /// Fechando o Lightroom para abrir de novo (ou esperando você fechar).
+    case reopeningLightroom(waitsForYou: Bool)
+    /// A importação parou antes do fim.
+    case stopped(left: Int)
+    /// O evento está num cartão: o app não grava nele.
+    case onCard
+    /// O que o seu critério mudaria nas fotos que você não revisou.
+    case criterion(CriterionOffer)
+    /// O Lightroom aberto ainda não leu os ajustes novos.
+    case reopenLightroom
+    case downloading(Int)
+    case onlyInCloud(Int)
+    case missingFiles([MissingFile])
+    /// Fotos que não abriram na análise.
+    case failed(Int)
+    /// Gravadas por uma versão antiga com a lente em que o preset foi feito.
+    case presetLens(Int)
+    case lightroomEdits(Int)
+    /// Analisadas por uma versão antiga do app.
+    case outdated(Int)
+
+    public var id: String {
+        switch self {
+        case .openingLightroom: return "openingLightroom"
+        case .reopeningLightroom: return "reopeningLightroom"
+        case .stopped: return "stopped"
+        case .onCard: return "onCard"
+        case .criterion: return "criterion"
+        case .reopenLightroom: return "reopenLightroom"
+        case .downloading: return "downloading"
+        case .onlyInCloud: return "onlyInCloud"
+        case .missingFiles: return "missingFiles"
+        case .failed: return "failed"
+        case .presetLens: return "presetLens"
+        case .lightroomEdits: return "lightroomEdits"
+        case .outdated: return "outdated"
+        }
+    }
+
+    /// O app está trabalhando nisso agora.
+    public var isWorking: Bool {
+        switch self {
+        case .openingLightroom, .downloading: return true
+        case let .reopeningLightroom(waitsForYou): return !waitsForYou
+        default: return false
+        }
+    }
+
+    public var symbol: String {
+        switch self {
+        case .openingLightroom, .reopeningLightroom, .reopenLightroom: return "arrow.triangle.2.circlepath"
+        case .stopped: return "pause.circle"
+        case .onCard, .missingFiles: return "sdcard"
+        case .criterion, .lightroomEdits: return "sparkles"
+        case .downloading, .onlyInCloud: return "icloud.and.arrow.down"
+        case .failed: return "exclamationmark.triangle"
+        case .presetLens: return "camera.aperture"
+        case .outdated: return "sparkle.magnifyingglass"
+        }
+    }
+
+    public var text: String {
+        switch self {
+        case .openingLightroom:
+            return "Gravando os últimos ajustes antes de abrir o Lightroom…"
+        case let .reopeningLightroom(waitsForYou):
+            return waitsForYou
+                ? "O Lightroom não fechou. Feche ele, e o app abre de novo neste evento."
+                : "Fechando o Lightroom para ele ler os ajustes novos…"
+        case let .stopped(left):
+            guard left > 0 else { return "A importação parou antes do fim. Falta terminar a seleção e a edição." }
+            return "A importação parou antes do fim. \(left == 1 ? "Falta" : "Faltam") \(Format.photos(left))."
+        case .onCard:
+            return "As fotos deste evento estão num cartão, e o app não grava nele. Copie para o Mac para ter os ajustes no Lightroom."
+        case let .criterion(offer):
+            return "Pelo que você revisou, \(Self.changes(offer))."
+        case .reopenLightroom:
+            return "Reabra o Lightroom para ver os ajustes novos."
+        case let .downloading(count):
+            return "Baixando \(Format.photos(count)) do iCloud…"
+        case let .onlyInCloud(count):
+            return "\(Format.photos(count)) \(count == 1 ? "está só" : "estão só") no iCloud, e o Lightroom espera o download para mostrar."
+        case let .missingFiles(files):
+            return files.count == 1 ? "1 foto do cartão não foi copiada." : "\(Format.photos(files.count)) do cartão não foram copiadas."
+        case let .failed(count):
+            return count == 1 ? "1 foto não abriu e ficou sem análise." : "\(Format.photos(count)) não abriram e ficaram sem análise."
+        case let .presetLens(count):
+            return "\(Format.photos(count)) ainda \(count == 1 ? "usa" : "usam") a correção da lente do preset, e não a da lente da foto."
+        case let .lightroomEdits(count):
+            return "Você editou \(Format.photos(count)) no Lightroom. O app pode aprender com \(count == 1 ? "ela" : "elas")."
+        case let .outdated(count):
+            return count == 1 ? "1 foto foi analisada por uma versão antiga do app." : "\(Format.photos(count)) foram analisadas por uma versão antiga do app."
+        }
+    }
+
+    /// O botão do aviso (nil = só informa).
+    public var action: String? {
+        switch self {
+        case .openingLightroom, .downloading: return nil
+        case let .reopeningLightroom(waitsForYou): return waitsForYou ? "Cancelar" : nil
+        case .stopped: return "Continuar"
+        case .onCard: return "Copiar para o Mac…"
+        case .criterion: return "Aplicar"
+        case .reopenLightroom: return "Reabrir"
+        case .onlyInCloud: return "Manter neste Mac"
+        case .missingFiles: return "Ver Quais"
+        case .failed: return "Tentar de Novo"
+        case .presetLens: return "Corrigir"
+        case .lightroomEdits: return "Aprender"
+        case .outdated: return "Analisar de Novo"
+        }
+    }
+
+    /// O botão para tirar o aviso sem fazer nada.
+    public var dismissal: String? {
+        switch self {
+        case .criterion: return "Agora Não"
+        case .missingFiles: return "Entendi"
+        default: return nil
+        }
+    }
+
+    /// Mais sobre o aviso, ao parar o ponteiro nele.
+    public var help: String {
+        switch self {
+        case .reopenLightroom: return "O Lightroom só lê o que mudou aqui quando é aberto de novo. Reabrir fecha o Lightroom (como o ⌘Q) e abre de novo neste evento."
+        case .criterion: return "As fotos que você já revisou não mudam, e dá para desfazer com ⌘Z."
+        case .onlyInCloud: return "Baixa as fotos e não deixa o macOS tirá-las do Mac enquanto você trabalha."
+        case .presetLens: return "O Lightroom passa a escolher a correção pela lente de cada foto. O resto da edição não muda."
+        case .lightroomEdits: return "Nas próximas fotos parecidas, o app chega mais perto do seu resultado."
+        case .outdated: return "Analisa só essas fotos e refaz a seleção e a edição. O que você decidiu e editou continua."
+        case .failed: return "As fotos continuam na pasta do evento."
+        default: return text
+        }
+    }
+
+    /// "14 das 120 fotos que faltam mudariam: 10 rejeitadas e 4 mantidas"
+    private static func changes(_ offer: CriterionOffer) -> String {
+        let few = offer.changes == 1
+        var parts: [String] = []
+        if offer.toReject > 0 { parts.append(Format.rejected(offer.toReject)) }
+        if offer.toKeep > 0 { parts.append(Format.kept(offer.toKeep)) }
+        return "\(Format.number(offer.changes)) das \(Format.photos(offer.remaining)) que faltam \(few ? "mudaria" : "mudariam"): \(parts.joined(separator: " e "))"
+    }
+}
+
+public extension AppModel {
+    /// Os avisos do evento, do mais importante para o menos.
+    func notices(for session: ImportSession) -> [EventNotice] {
+        let id = session.id, summary = session.summary
+        var notices: [EventNotice] = []
+        if reopeningLightroom == id {
+            notices.append(.reopeningLightroom(waitsForYou: waitingLightroomQuit))
+        } else if openingLightroom == id {
+            notices.append(.openingLightroom)
+        }
+        guard !isBusy(id) else { return notices }
+        if session.status == .paused || session.status == .failed || (session.status == .ready && summary.waiting > 0) {
+            notices.append(.stopped(left: summary.waiting))
+        }
+        if eventsOnCard.contains(id) { notices.append(.onCard) }
+        if let offer = criterionOffers[id], offer.changes > 0 { notices.append(.criterion(offer)) }
+        if reopeningLightroom != id, lightroomNeedsReopen(session) { notices.append(.reopenLightroom) }
+        if let missing = cloudOnly[id], missing > 0 {
+            notices.append(cloudDownloads.contains(id) ? .downloading(missing) : .onlyInCloud(missing))
+        }
+        if let files = session.missingFiles, !files.isEmpty { notices.append(.missingFiles(files)) }
+        guard session.status == .ready else { return notices }
+        if summary.failed > 0 { notices.append(.failed(summary.failed)) }
+        if let photos = presetLens[id], !photos.isEmpty { notices.append(.presetLens(photos.count)) }
+        if let edits = lightroomEdits[id], edits > 0, learning == nil { notices.append(.lightroomEdits(edits)) }
+        if summary.outdated > 0 { notices.append(.outdated(summary.outdated)) }
+        return notices
+    }
+
+    /// Troca a correção da lente do preset pela da lente de cada foto (só nas
+    /// que uma versão antiga do app gravou assim).
+    func fixPresetLens(_ id: UUID) {
+        guard let photos = presetLens.removeValue(forKey: id), !photos.isEmpty else { return }
+        log.write("\(ActivityLog.label(id)): correção de lente em \(photos.count) fotos")
+        queueSidecars(id, ids: photos, delay: .zero) { [weak self] _ in self?.checkLightroomEdits(id) }
+    }
+}

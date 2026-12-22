@@ -5,21 +5,69 @@ public struct AppRelease: Equatable, Sendable {
     public var version: String
     public var build: Int
     public var assetName: String
-    /// Link público do arquivo (funciona sem login só em repositório público).
+    /// Link público do arquivo.
     public var downloadURL: URL
-    /// Endereço do arquivo na API do GitHub (baixa com token, em repositório privado).
-    public var apiURL: URL?
     public var size: Int?
-    public var title: String?
+    /// SHA-256 que o GitHub calculou quando o arquivo foi publicado (64 dígitos em hexadecimal).
+    public var checksum: String?
+    /// O que mudou nesta versão.
+    public var notes: [ReleaseNote]
 
-    public init(version: String, build: Int, assetName: String, downloadURL: URL, apiURL: URL? = nil, size: Int? = nil, title: String? = nil) {
+    public init(version: String, build: Int, assetName: String, downloadURL: URL, size: Int? = nil, checksum: String? = nil, notes: [ReleaseNote] = []) {
         self.version = version
         self.build = build
         self.assetName = assetName
         self.downloadURL = downloadURL
-        self.apiURL = apiURL
         self.size = size
+        self.checksum = checksum
+        self.notes = notes
+    }
+
+    /// O arquivo baixado é exatamente o que foi publicado? Sem o código do
+    /// GitHub para comparar, a resposta é não.
+    public func accepts(sha256: String) -> Bool {
+        guard let checksum else { return false }
+        return checksum == sha256.lowercased()
+    }
+}
+
+/// Uma parte das novidades: um título e os itens dele.
+public struct ReleaseNote: Equatable, Sendable, Identifiable {
+    public var title: String
+    /// Um texto por item, ainda com o negrito do Markdown (`**assim**`).
+    public var items: [String]
+
+    public init(title: String, items: [String] = []) {
         self.title = title
+        self.items = items
+    }
+
+    public var id: String { title }
+
+    /// Título da parte da página da versão que o app mostra.
+    static let heading = "## O que mudou"
+
+    /// Lê as novidades do texto da release: o que vem depois de "## O que
+    /// mudou", até o próximo título desse nível ou uma linha divisória.
+    public static func read(_ body: String?) -> [ReleaseNote] {
+        guard let body else { return [] }
+        var notes: [ReleaseNote] = []
+        var isInside = false
+        for raw in body.split(whereSeparator: \.isNewline) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line == heading { isInside = true; continue }
+            guard isInside, !line.isEmpty else { continue }
+            if line.hasPrefix("## ") || line == "---" { break }
+            if line.hasPrefix("### ") {
+                notes.append(ReleaseNote(title: String(line.dropFirst(4))))
+            } else if line.hasPrefix("- ") {
+                if notes.isEmpty { notes.append(ReleaseNote(title: "")) }
+                notes[notes.count - 1].items.append(String(line.dropFirst(2)))
+            } else if let last = notes.last?.items.last, !notes.isEmpty {
+                notes[notes.count - 1].items[notes[notes.count - 1].items.count - 1] = last + " " + line
+            }
+        }
+        return notes.filter { !$0.items.isEmpty }
     }
 }
 
@@ -67,12 +115,20 @@ public enum UpdateCatalog {
         struct Asset: Decodable {
             var name: String
             var browser_download_url: URL
-            var url: URL?
             var size: Int?
+            var digest: String?
         }
 
-        var name: String?
+        var body: String?
         var assets: [Asset]
+    }
+
+    /// "sha256:ABC…" → "abc…". nil se não for um SHA-256.
+    static func checksum(_ digest: String?) -> String? {
+        guard let digest = digest?.lowercased(), digest.hasPrefix("sha256:") else { return nil }
+        let code = String(digest.dropFirst(7))
+        guard code.count == 64, code.allSatisfy(\.isHexDigit) else { return nil }
+        return code
     }
 
     /// Escolhe o arquivo do app numa release do GitHub (resposta da API).
@@ -92,6 +148,14 @@ public enum UpdateCatalog {
             return rank(lhs.1.variant) < rank(rhs.1.variant)
         }
         guard let (asset, parsed) = best else { return nil }
-        return AppRelease(version: parsed.version, build: parsed.build, assetName: asset.name, downloadURL: asset.browser_download_url, apiURL: asset.url, size: asset.size, title: release.name)
+        return AppRelease(
+            version: parsed.version,
+            build: parsed.build,
+            assetName: asset.name,
+            downloadURL: asset.browser_download_url,
+            size: asset.size,
+            checksum: checksum(asset.digest),
+            notes: ReleaseNote.read(release.body)
+        )
     }
 }

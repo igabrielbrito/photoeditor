@@ -1,0 +1,85 @@
+import AppKit
+import PhotoEditorCore
+import PhotoEditorModel
+
+extension AppModel {
+    /// O app que as janelas mostram.
+    static let live = AppModel(
+        place: AppInfo.place,
+        mac: Mac(),
+        tools: .live,
+        preferences: Preferences(defaults: AppInfo.isDemo ? UserDefaults(suiteName: AppInfo.bundleIdentifier + ".demo") ?? .standard : .standard)
+    )
+
+    var updater: Updater { .shared }
+
+    /// "Importar Pasta…": escolhe a pasta e abre a importação.
+    func requestImportFromFolder() {
+        guard let folder = Finder.chooseFolder(
+            title: "Escolher pasta com fotos",
+            message: "Escolha uma pasta com fotos RAW. O app pode copiar as fotos para uma pasta de evento ou trabalhar na própria pasta.",
+            prompt: "Continuar"
+        ).first else { return }
+        requestImport(folder: folder)
+    }
+
+    /// "Salvar Diagnóstico…": pergunta onde salvar o arquivo.
+    func chooseWhereToSaveDiagnostics() {
+        guard let file = Finder.saveFile(
+            title: "Salvar Diagnóstico",
+            message: "O arquivo leva o registro do app e as versões. Não leva fotos, nomes de eventos nem de pessoas.",
+            name: diagnosticsName,
+            type: .zip
+        ) else { return }
+        saveDiagnostics(to: file)
+    }
+}
+
+/// O que acontece uma vez, quando o app abre.
+@MainActor
+enum Launch {
+    private static var events: MacEvents?
+
+    static func run(_ model: AppModel) {
+        guard events == nil else { return }
+        let events = MacEvents(model)
+        self.events = events
+        events.readPower()
+        guard !AppInfo.isDemo else {
+            model.start(prepareDemo: DemoData.install)
+            return
+        }
+        model.start()
+        events.start()
+
+        let updater = Updater.shared
+        updater.prepareForQuit = { model.flushPendingWrites() }
+        Updater.removeLeftovers()
+        updater.installFromArgumentIfRequested()
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            AppLocation.checkAtLaunch()
+        }
+        Task {
+            // A cada 3 horas, vê se já passou um dia da última procura. Nunca
+            // no meio de uma importação.
+            while true {
+                try? await Task.sleep(for: .seconds(20))
+                while model.isWorking { try? await Task.sleep(for: .seconds(300)) }
+                if model.preferences.checkForUpdates { updater.checkIfDue() }
+                try? await Task.sleep(for: .seconds(3 * 3600))
+            }
+        }
+    }
+}
+
+/// O que as capturas de tela do CI pedem para abrir (`--demo --screen …`).
+@MainActor
+enum Demo {
+    static var opensPreview = false
+    static var opensSelection = false
+    static var opensReview = false
+    static var opensEditing = false
+    static var importStep = 0
+    static var scrollTarget: String?
+}

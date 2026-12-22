@@ -23,7 +23,7 @@ enum AnalyzerError: LocalizedError {
 ///
 /// Usa a prévia JPEG que a câmera embute no RAW, então não precisa revelar o
 /// arquivo inteiro.
-struct PhotoAnalyzer: Sendable {
+struct PhotoAnalyzer: PhotoAnalyzing {
     /// Onde gravar as miniaturas da grade (nil = não grava).
     var thumbnailsFolder: URL?
     /// Mede o foco nos olhos e no rosto numa imagem maior. Com o foco
