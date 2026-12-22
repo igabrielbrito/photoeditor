@@ -1,0 +1,78 @@
+import Foundation
+
+/// O que dá para desfazer (⌘Z) e refazer (⇧⌘Z), do mais antigo ao mais novo.
+///
+/// Quem usa aplica cada passo e devolve o contrário dele, que vai para o outro
+/// lado da história.
+public struct UndoHistory<Change: Sendable>: Sendable {
+    public struct Step: Sendable {
+        /// O que foi feito ("Rejeitar 3 Fotos").
+        public var name: String
+        /// Evento a que o passo pertence.
+        public var event: UUID?
+        /// Quantas fotos ele guarda (o que ocupa memória).
+        public var weight: Int
+        public var change: Change
+
+        public init(name: String, event: UUID? = nil, weight: Int = 1, change: Change) {
+            self.name = name
+            self.event = event
+            self.weight = weight
+            self.change = change
+        }
+    }
+
+    public let maximumSteps: Int
+    public let maximumWeight: Int
+    private var done: [Step] = []
+    private var undone: [Step] = []
+
+    public init(maximumSteps: Int = 300, maximumWeight: Int = 15_000) {
+        self.maximumSteps = maximumSteps
+        self.maximumWeight = maximumWeight
+    }
+
+    public var undoName: String? { done.last?.name }
+    public var redoName: String? { undone.last?.name }
+    public var canUndo: Bool { !done.isEmpty }
+    public var canRedo: Bool { !undone.isEmpty }
+    public var next: Step? { done.last }
+    public var nextRedo: Step? { undone.last }
+
+    /// Uma ação nova: o que tinha sido desfeito não volta mais.
+    public mutating func record(_ step: Step) {
+        undone = []
+        done.append(step)
+        trim()
+    }
+
+    /// - Parameter apply: aplica o passo e devolve o contrário (nil = não deu para aplicar: o passo sai da história).
+    /// - Returns: o passo que foi desfeito.
+    @discardableResult
+    public mutating func undo(_ apply: (Step) -> Change?) -> Step? {
+        guard let step = done.popLast(), let inverse = apply(step) else { return nil }
+        undone.append(Step(name: step.name, event: step.event, weight: step.weight, change: inverse))
+        return step
+    }
+
+    @discardableResult
+    public mutating func redo(_ apply: (Step) -> Change?) -> Step? {
+        guard let step = undone.popLast(), let inverse = apply(step) else { return nil }
+        done.append(Step(name: step.name, event: step.event, weight: step.weight, change: inverse))
+        return step
+    }
+
+    /// As fotos do evento foram analisadas de novo: voltar às decisões de
+    /// antes não faz mais sentido.
+    public mutating func forget(event: UUID) {
+        done.removeAll { $0.event == event }
+        undone.removeAll { $0.event == event }
+    }
+
+    private mutating func trim() {
+        if done.count > maximumSteps { done.removeFirst(done.count - maximumSteps) }
+        var weight = done.reduce(0) { $0 + $1.weight }
+        // O último passo fica sempre, por maior que seja.
+        while weight > maximumWeight, done.count > 1 { weight -= done.removeFirst().weight }
+    }
+}

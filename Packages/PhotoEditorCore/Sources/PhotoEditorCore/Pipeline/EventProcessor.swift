@@ -93,7 +93,7 @@ public enum EventProcessor {
     /// vista (consistência por cena). O que você escolheu em cada foto fica.
     /// - Parameter profile: o perfil que vale no evento (ver `ImportSession.effectiveProfile`).
     public static func decide(_ session: inout ImportSession, profile: Profile, knowledge: ProfileKnowledge, now: Date = Date()) {
-        adoptLegacySidecars(&session)
+        adoptLegacySidecars(&session, output: profile.output)
         let analyses = session.photos.compactMap(\.analysis)
         let decisions = select(analyses, settings: culling(for: session, profile: profile), output: profile.output, learned: knowledge.selection)
         let plans = planner(for: session, profile: profile, knowledge: knowledge, now: now).planAll(analyses, batch: BatchStats(photos: analyses))
@@ -109,26 +109,25 @@ public enum EventProcessor {
     /// Antes de trocar a pré-edição, o app lê o arquivo e guarda o que ele
     /// tem (com o plano que foi gravado nele), para reconhecer o arquivo
     /// depois, mesmo que o Lightroom tenha mudado a nota.
-    static func adoptLegacySidecars(_ session: inout ImportSession) {
+    static func adoptLegacySidecars(_ session: inout ImportSession, output: OutputSettings) {
         for index in session.photos.indices {
             let photo = session.photos[index]
             guard photo.written == nil, let legacyHash = photo.writtenSidecarHash else { continue }
             let image = session.folderURL.appendingPathComponent(photo.id)
             let reference = photo.sidecarReference
-            var found: (file: Sidecar, hash: String)?
             switch SidecarWriter.status(for: image, reference: reference) {
             case .unchanged:
-                if let data = try? Data(contentsOf: Sidecar.sidecarURL(for: image)),
-                   let xml = String(data: data, encoding: .utf8), let file = try? Sidecar.parse(xml) {
-                    found = (file, legacyHash)
-                }
-            case let .appSettings(file, hash):
-                found = (file, hash)
-            default:
-                break
-            }
-            if let found, let adopted = reference.adopting(found.file, hash: found.hash) {
+                guard let data = try? Data(contentsOf: Sidecar.sidecarURL(for: image)), let xml = String(data: data, encoding: .utf8),
+                      let file = try? Sidecar.parse(xml), let adopted = reference.adopting(file, hash: legacyHash) else { continue }
                 session.photos[index].recordWritten(adopted)
+            case let .appSettings(file, hash):
+                guard var adopted = reference.adopting(file, hash: hash) else { continue }
+                // Você classificou esta foto no Lightroom: enquanto o app não
+                // mudar de ideia sobre ela, vale a nota do arquivo.
+                adopted.appMarks = SidecarComposer.compose(decision: photo.effectiveDecision, plan: nil, output: output, creatorTool: "").marks
+                session.photos[index].recordWritten(adopted)
+            default:
+                continue
             }
         }
     }
