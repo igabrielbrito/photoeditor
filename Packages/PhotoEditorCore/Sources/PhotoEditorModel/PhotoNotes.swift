@@ -39,6 +39,7 @@ public extension SessionPhoto {
     /// De quem é a decisão: "Sua, travada".
     var decisionText: String {
         if override != nil { return isReviewedByHand ? "Sua, travada" : "Do app, travada" }
+        guard isDecided else { return "Ainda não escolhida" }
         return decision?.changedByLearning == true ? "Do app, pelo seu critério" : "Do app"
     }
 
@@ -51,6 +52,10 @@ public extension SessionPhoto {
         }
         guard analysis != nil else {
             parts.append("esperando a análise")
+            return parts.joined(separator: ", ")
+        }
+        guard isDecided else {
+            parts.append("esperando a seleção")
             return parts.joined(separator: ", ")
         }
         parts.append(verdict == .keep ? "mantida" : "rejeitada")

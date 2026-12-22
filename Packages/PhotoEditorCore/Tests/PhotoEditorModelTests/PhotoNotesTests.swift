@@ -47,6 +47,10 @@ final class PhotoNotesTests: XCTestCase {
     func testPhotosThatDidNotOpen() {
         var broken = SessionPhoto(id: "IMG_1.CR3")
         XCTAssertEqual(broken.spokenDescription, "IMG_1, esperando a análise")
+        broken.analysis = PhotoAnalysis(id: "IMG_1.CR3", sharpness: 100, exposure: ExposureStats(meanLuma: 0.4, highlightClip: 0, shadowClip: 0))
+        XCTAssertEqual(broken.spokenDescription, "IMG_1, esperando a seleção")
+        XCTAssertEqual(broken.decisionText, "Ainda não escolhida")
+        broken.analysis = nil
         broken.error = "arquivo com defeito"
         XCTAssertEqual(broken.note, "Não abriu")
         XCTAssertEqual(broken.spokenDescription, "IMG_1, não abriu: arquivo com defeito")

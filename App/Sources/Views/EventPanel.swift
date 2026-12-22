@@ -69,7 +69,7 @@ struct EventPanel: View {
         if session.isLoaded, session.status == .ready, !model.isBusy(session.id) {
             panel()
         } else {
-            ContentUnavailableView("Ainda não dá para ajustar", systemImage: symbol, description: Text("Espere a análise deste evento terminar."))
+            ContentUnavailableView("Ainda não dá para ajustar", systemImage: symbol, description: Text(model.isBusy(session.id) ? "Espere a análise deste evento terminar." : "Falta terminar a análise deste evento."))
         }
     }
 }
@@ -111,7 +111,7 @@ private struct PhotoPanel: View {
             }
 
             Section {
-                VerdictPicker(verdict: photo.verdict) { model.setVerdict($0, for: [photo.id], in: session.id) }
+                VerdictPicker(verdict: photo.isDecided ? photo.verdict : nil) { model.setVerdict($0, for: [photo.id], in: session.id) }
                 if let reason = photo.reasonText {
                     LabeledContent(photo.verdict == .reject ? "Motivo" : "Observação", value: reason)
                 }
@@ -219,7 +219,7 @@ private struct PhotoPanel: View {
     }
 }
 
-/// Manter ou rejeitar (nil = há das duas entre as escolhidas).
+/// Manter ou rejeitar (nil = ainda não escolhida, ou há das duas entre as escolhidas).
 private struct VerdictPicker: View {
     let verdict: Verdict?
     let choose: (Verdict) -> Void
