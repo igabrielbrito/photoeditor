@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate()
         }
         Snapshot.scheduleIfRequested()
+        WindowTest.startIfRequested()
         #endif
         Launch.run(.shared)
         Task {

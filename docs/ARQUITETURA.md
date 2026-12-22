@@ -61,8 +61,8 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
   expressão são regras simples sobre o que o Vision reconhece; o histórico do
   usuário (exemplos parecidos) tem prioridade sobre as regras.
 - **Sugerir em vez de decidir quando há dúvida.** Versões alternativas ficam no
-  plano da foto (`EditAlternative`), viram palavra-chave no XMP e podem ser
-  trocadas no app; a escolha do usuário é lembrada ao reprocessar.
+  plano da foto (`EditAlternative`) e podem ser trocadas no app; a escolha do
+  usuário é lembrada ao reprocessar.
 - **Correção sobre as fotos parecidas (stacking).** As fotos parecidas dão a
   base; um corretor treinado nas diferenças entre essa previsão (sem olhar a
   resposta) e o que o usuário fez aprende o efeito de câmera, lente, abertura e

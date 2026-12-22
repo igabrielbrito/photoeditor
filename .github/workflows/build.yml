@@ -24,7 +24,7 @@ on:
         options: [Dev, Release]
         default: Dev
       quick:
-        description: Só compilar (sem testes nem capturas)
+        description: Só compilar e testar as janelas (sem os outros testes nem capturas)
         type: boolean
         default: false
       sdk:
@@ -153,6 +153,22 @@ jobs:
           INFO=$(xcrun --sdk macosx assetutil --info "$APP/Contents/Resources/Assets.car")
           echo "$INFO" | grep -E '"(Name|AssetType|Appearance)"' | sort | uniq -c | head -30
           echo "$INFO" | grep -q "\"$ICON" || { echo "::error::Ícone $ICON não encontrado no Assets.car"; exit 1; }
+
+      - name: Testar os tamanhos de janela
+        # Em cada tela, a janela passa por dezenas de larguras. Se o app fechar
+        # sozinho em alguma, nada é publicado.
+        id: windows
+        if: steps.meta.outputs.config == 'Dev' && !(inputs.quick && inputs.machine)
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          scripts/janelas.sh "$APP" janelas
+
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled() && (steps.windows.outcome == 'success' || steps.windows.outcome == 'failure')"
+        with:
+          name: janelas-build${{ steps.meta.outputs.build }}-${{ env.SUFFIX }}
+          path: janelas
+          retention-days: 14
 
       - name: Capturas de tela (modo demonstração)
         id: shots
