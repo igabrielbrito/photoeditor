@@ -12,10 +12,13 @@ enum Snapshot {
     static func scheduleIfRequested() {
         guard let path = AppInfo.argument("--snapshot") else { return }
         let delay = Double(AppInfo.argument("--snapshot-delay") ?? "") ?? 6
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+        // Cada espera devolve a vez ao app: com a janela em outro tamanho, a
+        // barra se ajusta e as miniaturas novas carregam, como no uso normal.
+        Task {
+            try? await Task.sleep(for: .seconds(delay))
             let url = URL(fileURLWithPath: path)
-            capture(to: url)
-            waitForCI(url)
+            await capture(to: url)
+            await waitForCI(url)
             exit(0)
         }
     }
@@ -29,7 +32,7 @@ enum Snapshot {
         }
     }
 
-    private static func capture(to url: URL) {
+    private static func capture(to url: URL) async {
         let windows = NSApp.windows.filter { $0.isVisible && $0.frame.width > 300 && $0.frame.height > 200 }
         // A janela da revisão, quando aberta, é o que a captura quer mostrar.
         let review = windows.first(where: { $0.title.hasPrefix("Revisão") })
@@ -37,7 +40,7 @@ enum Snapshot {
         // Ajustes e atalhos têm janela própria, na frente da principal.
         if Demo.opensWindow, let front = windows.filter({ $0 !== main }).max(by: { $0.frame.width < $1.frame.width }) {
             front.makeKeyAndOrderFront(nil)
-            RunLoop.main.run(until: Date().addingTimeInterval(1))
+            try? await Task.sleep(for: .seconds(1))
             render(front, to: url)
             return
         }
@@ -51,7 +54,7 @@ enum Snapshot {
         if let screen = main.screen ?? NSScreen.main {
             main.setFrame(requestedFrame(in: screen) ?? screen.visibleFrame, display: true)
         }
-        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        try? await Task.sleep(for: .seconds(1.5))
 
         render(main, to: url)
         if let sheet = main.attachedSheet {
@@ -67,13 +70,13 @@ enum Snapshot {
         return NSRect(x: area.minX, y: area.maxY - numbers[1], width: numbers[0], height: numbers[1])
     }
 
-    private static func waitForCI(_ url: URL) {
+    private static func waitForCI(_ url: URL) async {
         let ready = URL(fileURLWithPath: url.path + ".ready")
         let done = URL(fileURLWithPath: url.path + ".done")
         FileManager.default.createFile(atPath: ready.path, contents: Data())
         let deadline = Date().addingTimeInterval(10)
         while Date() < deadline && !FileManager.default.fileExists(atPath: done.path) {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+            try? await Task.sleep(for: .milliseconds(200))
         }
         try? FileManager.default.removeItem(at: ready)
         try? FileManager.default.removeItem(at: done)

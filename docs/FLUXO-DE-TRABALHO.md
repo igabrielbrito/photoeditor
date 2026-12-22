@@ -43,8 +43,9 @@ O número de build é o número da execução do CI.
    Se algum desses testes falhar, nada é publicado.
 4. Publica.
 
-Para só conferir se compila e se passa nos dois primeiros testes: em Actions ›
-Build macOS › Run workflow, marque "Só compilar".
+Para só conferir se compila e se passa nos três primeiros testes: em Actions ›
+Build macOS › Run workflow, marque "Só compilar". Com "só medir a velocidade",
+ele mostra também em que funções o tempo foi gasto (`scripts/amostra.py`).
 
 ## Lançar uma versão
 

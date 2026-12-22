@@ -101,5 +101,6 @@ for look in RegularLight RegularDark ClearLight ClearDark TintedLight TintedDark
   screencapture -x -o -R 360,860,1200,220 "$OUT/dock-$look.screen.png" || true
 done
 defaults delete -g AppleIconAppearanceTheme
+killall Dock
 pkill -f "$PROCESS" || true
 ls -la "$OUT"
