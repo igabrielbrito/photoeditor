@@ -307,6 +307,10 @@ enum ImportTest {
             try check(photo.isDecided, "\(photo.id): ficou sem decisão")
             try check(FileManager.default.fileExists(atPath: model.place.thumbnails(for: session.id).appendingPathComponent(photo.id + ".jpg").path), "\(photo.id): sem miniatura")
         }
+        // Nem a quase preta nem a estourada são das melhores do evento.
+        for photo in session.photos where ["19:40:00.0", "19:33:00.0"].contains(photo.analysis?.captureDate.map(clock)) {
+            try check(photo.decision?.isHighlight != true, "\(photo.id): virou destaque com essa luz")
+        }
     }
 
     /// De cada sequência fica a nítida, em cada câmera.

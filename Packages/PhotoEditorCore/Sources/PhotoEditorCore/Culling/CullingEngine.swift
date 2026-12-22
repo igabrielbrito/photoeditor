@@ -289,11 +289,15 @@ public enum CullingEngine {
             }
         }
 
-        // Destaques: as melhores fotos mantidas.
+        // Destaques: as melhores fotos mantidas, entre as que têm uma luz boa.
         if output.highlightRating > 0 {
-            let kept = decisions.filter { $0.value.verdict == .keep }.sorted { ($1.value.score, $0.key) < ($0.value.score, $1.key) }
+            let kept = decisions.filter { $0.value.verdict == .keep }
+            let typicalLight = Stats.median(kept.keys.compactMap { byID[$0].map { ExposureStats.linear($0.keyLuma) } })
+            let best = kept
+                .filter { id, _ in byID[id].map { isWellLit($0, typicalLight: typicalLight) } ?? false }
+                .sorted { ($1.value.score, $0.key) < ($0.value.score, $1.key) }
             let count = Int((Double(kept.count) * output.highlightFraction).rounded())
-            for (id, _) in kept.prefix(count) { decisions[id]?.isHighlight = true }
+            for (id, _) in best.prefix(count) { decisions[id]?.isHighlight = true }
         }
 
         if !settings.enabled {
@@ -378,26 +382,35 @@ public enum CullingEngine {
             return expressions.map(\.score).reduce(0, +) / Double(expressions.count)
         }()
         let aesthetic = photo.aestheticScore.map { ($0 + 1) / 2 } ?? 0.5
-        let exposure: Double = {
-            if let subject = photo.subject {
-                let clipPenalty = Stats.clamp(subject.highlightClip * 4, 0, 1)
-                let key = subject.keyLuma
-                let darkPenalty = key < 0.12 ? (0.12 - key) / 0.12 : 0
-                let brightPenalty = key > 0.85 ? (key - 0.85) / 0.15 : 0
-                return Stats.clamp(1 - clipPenalty - darkPenalty - brightPenalty, 0, 1)
-            }
-            let e = photo.exposure
-            let clipPenalty = Stats.clamp(e.highlightClip * 3, 0, 1)
-            let darkPenalty = e.meanLuma < 0.08 ? (0.08 - e.meanLuma) / 0.08 : 0
-            return Stats.clamp(1 - clipPenalty - darkPenalty, 0, 1)
-        }()
 
-        var score = 0.34 * focus + 0.26 * expression + 0.24 * aesthetic + 0.16 * exposure
+        var score = 0.34 * focus + 0.26 * expression + 0.24 * aesthetic + 0.16 * exposureScore(photo)
         if expressions.contains(where: \.smiling) { score += 0.03 }
         if (photo.handsRaised ?? 0) > 0 { score += 0.04 }
         if photo.isUtility == true { score -= 0.2 }
         score -= 0.1 * Double(problems.count)
         return Stats.clamp(score, 0, 1)
+    }
+
+    /// Nota de 0 a 1 da luz: cai quando o assunto está estourado ou quase preto.
+    static func exposureScore(_ photo: PhotoAnalysis) -> Double {
+        guard let subject = photo.subject else {
+            let e = photo.exposure
+            let clipPenalty = Stats.clamp(e.highlightClip * 3, 0, 1)
+            let darkPenalty = e.meanLuma < 0.08 ? (0.08 - e.meanLuma) / 0.08 : 0
+            return Stats.clamp(1 - clipPenalty - darkPenalty, 0, 1)
+        }
+        let clipPenalty = Stats.clamp(subject.highlightClip * 4, 0, 1)
+        let key = subject.keyLuma
+        let darkPenalty = key < 0.12 ? (0.12 - key) / 0.12 : 0
+        let brightPenalty = key > 0.85 ? (key - 0.85) / 0.15 : 0
+        return Stats.clamp(1 - clipPenalty - darkPenalty - brightPenalty, 0, 1)
+    }
+
+    /// A luz serve para estar entre as melhores do evento: o assunto não está
+    /// estourado nem dois pontos mais escuro que nas outras fotos. Uma foto
+    /// assim pode ficar (nítida, com um sorriso), mas não é destaque.
+    static func isWellLit(_ photo: PhotoAnalysis, typicalLight: Double) -> Bool {
+        exposureScore(photo) >= 0.5 && ExposureStats.linear(photo.keyLuma) >= typicalLight / 4
     }
 }
 

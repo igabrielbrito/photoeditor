@@ -27,6 +27,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **Rajadas certas com mais de um fotógrafo.** Cada câmera é vista à parte: antes, duas câmeras ao mesmo tempo escondiam as fotos repetidas. Uma cena longa não vira mais uma sequência só, e fechar o app não muda mais as rajadas.
 - **Em foto de grupo, um olho fechado não pesa contra a foto inteira.** E foto com o rosto em foco e o fundo liso não conta mais como desfocada.
 - **Na dúvida, manter.** Ao aprender com as suas revisões, perder uma foto boa agora pesa mais do que deixar passar uma ruim.
+- **Destaque só com luz boa.** Uma foto quase preta ou com o assunto estourado pode ficar, mas não entra mais entre as melhores do evento.
 - O app avisa quando as horas das câmeras não combinam.
 
 ### Edição (0.11.0)
