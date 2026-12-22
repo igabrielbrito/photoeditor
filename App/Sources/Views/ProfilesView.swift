@@ -222,10 +222,6 @@ struct ProfileEditor: View {
 extension AppModel {
     /// "5 presets · 412 fotos de exemplo"
     func contentsText(of profileID: UUID) -> String {
-        let presets = presets[profileID]?.count ?? 0, examples = exampleCounts[profileID] ?? 0
-        return [
-            presets == 1 ? "1 preset" : "\(Format.number(presets)) presets",
-            examples == 1 ? "1 foto de exemplo" : "\(Format.number(examples)) fotos de exemplo"
-        ].joined(separator: " · ")
+        Format.contents(presets: presets[profileID]?.count ?? 0, examples: exampleCounts[profileID] ?? 0)
     }
 }

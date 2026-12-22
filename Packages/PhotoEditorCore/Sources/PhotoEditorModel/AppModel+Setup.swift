@@ -39,7 +39,7 @@ public struct Setup: Equatable, Sendable {
         case .presets:
             return presets == 0
                 ? "Os que você usa no Lightroom. O app escolhe um para cada foto."
-                : (presets == 1 ? "1 preset" : "\(Format.number(presets)) presets")
+                : Format.presets(presets)
         case .examples:
             if let learning {
                 return learning.total == 0 ? "Procurando fotos…" : "\(Format.number(learning.completed)) de \(Format.photos(learning.total))"

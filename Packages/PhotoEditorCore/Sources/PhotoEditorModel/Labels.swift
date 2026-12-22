@@ -418,6 +418,17 @@ public extension Format {
     static func photos(_ count: Int) -> String { count == 1 ? "1 foto" : "\(number(count)) fotos" }
     static func kept(_ count: Int) -> String { count == 1 ? "1 mantida" : "\(number(count)) mantidas" }
     static func rejected(_ count: Int) -> String { count == 1 ? "1 rejeitada" : "\(number(count)) rejeitadas" }
+    static func presets(_ count: Int) -> String { count == 1 ? "1 preset" : "\(number(count)) presets" }
+
+    /// O que um perfil tem: "5 presets · 412 fotos de exemplo".
+    static func contents(presets: Int, examples: Int) -> String {
+        switch (presets, examples) {
+        case (0, 0): return "Sem presets nem fotos de exemplo"
+        case (0, _): return "Sem presets · \(photos(examples)) de exemplo"
+        case (_, 0): return "\(self.presets(presets)) · sem fotos de exemplo"
+        default: return "\(self.presets(presets)) · \(photos(examples)) de exemplo"
+        }
+    }
 
     static func day(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(portuguese))
