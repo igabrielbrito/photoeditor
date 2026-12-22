@@ -20,3 +20,17 @@ jobs:
       - uses: actions/checkout@v4
       - name: Testar
         run: swift test --package-path Packages/PhotoEditorCore
+
+  threads:
+    # Os mesmos testes vigiando os acessos à memória: duas partes do app mexendo
+    # no mesmo dado ao mesmo tempo é um erro raro, que fecha o app sem explicação.
+    name: Disputa entre threads
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.1
+      # O detector precisa escolher onde fica a memória do processo.
+      options: --security-opt seccomp=unconfined
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testar com o ThreadSanitizer
+        run: swift test --parallel --sanitize=thread --package-path Packages/PhotoEditorCore

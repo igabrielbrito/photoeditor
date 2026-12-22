@@ -22,7 +22,9 @@ O número de build é o número da execução do CI.
 
 ## O que o CI faz
 
-1. Roda os testes. Se algum falhar, nada é compilado nem publicado.
+1. Roda os testes, e outra vez com o ThreadSanitizer, que acusa duas partes do
+   app mexendo no mesmo dado ao mesmo tempo. Se algum falhar, nada é compilado
+   nem publicado.
 2. Tira as novidades do `CHANGELOG.md` (`scripts/novidades.sh <versão>`): os
    blocos `### Título (versão)` de "Não lançado", ou a seção `## [versão]`. Elas
    vão para a página da release, e o app mostra ao oferecer a atualização. Uma
