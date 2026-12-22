@@ -10,10 +10,12 @@ antes do fim.
    copiar** ligado.
 2. Tire o cartão quando o app avisar. A análise tem que continuar.
 3. No meio da análise, encerre o app (⌘Q) e abra de novo.
+4. Se tiver outro cartão, importe no mesmo evento. Enquanto ele é analisado,
+   clique em **Revisar**.
 
 - [ ] O número de fotos bate com o do cartão.
 - [ ] A análise continuou de onde parou.
-- [ ] Dá para revisar o que já está pronto enquanto o resto é analisado.
+- [ ] Com dois cartões, dá para revisar o primeiro enquanto o segundo é analisado.
 
 ## 2. Revisão
 
