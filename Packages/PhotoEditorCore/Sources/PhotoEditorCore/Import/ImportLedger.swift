@@ -15,16 +15,27 @@ public struct ImportLedger: Codable, Equatable, Sendable {
         }
     }
 
-    /// fingerprint → evento em que a foto foi importada.
+    /// Foto (ver `key`) → evento em que ela foi importada.
     public private(set) var entries: [String: Entry]
 
     public init(entries: [String: Entry] = [:]) {
-        self.entries = entries
+        self.entries = [:]
+        for (fingerprint, entry) in entries { self.entries[Self.key(fingerprint)] = entry }
     }
 
     public mutating func record(_ files: [SourceFile], eventName: String, folder: URL, at date: Date = Date()) {
         let entry = Entry(eventName: eventName, folderPath: folder.path, importedAt: date)
-        for file in files { entries[file.fingerprint] = entry }
+        for file in files { entries[Self.key(file.fingerprint)] = entry }
+    }
+
+    /// A identidade da foto sem o fuso. Os cartões guardam a hora local, e num
+    /// Mac com outro fuso a mesma foto aparece com horas a mais ou a menos (os
+    /// fusos andam de 15 em 15 minutos). Com o nome, o tamanho e o que sobra da
+    /// hora, um cartão que viajou não volta como se fosse novo.
+    static func key(_ fingerprint: String) -> String {
+        guard let bar = fingerprint.lastIndex(of: "|"), let seconds = Int64(fingerprint[fingerprint.index(after: bar)...]) else { return fingerprint }
+        let quarter: Int64 = 15 * 60
+        return "\(fingerprint[...bar])\(((seconds % quarter) + quarter) % quarter)"
     }
 
     /// Agrupa os arquivos que já foram importados, por evento.
@@ -34,7 +45,7 @@ public struct ImportLedger: Codable, Equatable, Sendable {
         var groups: [String: (Entry, [SourceFile])] = [:]
         var known: [String: Bool] = [:]
         for file in files {
-            guard let entry = entries[file.fingerprint] else { continue }
+            guard let entry = entries[Self.key(file.fingerprint)] else { continue }
             let exists = known[entry.folderPath] ?? isThere(entry.folderPath)
             known[entry.folderPath] = exists
             guard exists else { continue }
@@ -54,13 +65,15 @@ public struct ImportLedger: Codable, Equatable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         entries = [:]
         // Até a 0.10, o evento era repetido em cada foto.
-        if let old: [String: Lossy<Entry>] = c.optional(.entries) { entries = old.compactMapValues(\.value) }
+        if let old: [String: Lossy<Entry>] = c.optional(.entries) {
+            for (fingerprint, entry) in old { entries[Self.key(fingerprint)] = entry.value }
+        }
         guard let events: [Lossy<Entry>] = c.optional(.events), let photos: [String: Int] = c.optional(.photos) else {
             if entries.isEmpty, !c.contains(.entries) { throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Registro sem fotos")) }
             return
         }
         for (fingerprint, index) in photos where events.indices.contains(index) {
-            if let entry = events[index].value { entries[fingerprint] = entry }
+            if let entry = events[index].value { entries[Self.key(fingerprint)] = entry }
         }
     }
 

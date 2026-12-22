@@ -93,6 +93,26 @@ final class ImportTests: XCTestCase {
         XCTAssertTrue(loaded.previouslyImported([SourceFile(url: file.url, size: 11, modificationDate: file.modificationDate)]).isEmpty)
     }
 
+    func testACardReadInAnotherTimeZoneIsNotNew() throws {
+        let taken = Date(timeIntervalSince1970: 1_790_000_123)
+        func file(_ date: Date) -> SourceFile { SourceFile(url: URL(fileURLWithPath: "/card/IMG_0001.CR2"), size: 24_310_552, modificationDate: date) }
+        var ledger = ImportLedger()
+        ledger.record([file(taken)], eventName: "Casamento", folder: URL(fileURLWithPath: "/fotos/casamento"))
+        // Manaus, Fernando de Noronha, Índia e Nepal.
+        for hours in [-1, 1, 8.5, 8.75] {
+            XCTAssertEqual(ledger.previouslyImported([file(taken.addingTimeInterval(hours * 3600))]).count, 1, "\(hours) h")
+        }
+        XCTAssertTrue(ledger.previouslyImported([file(taken.addingTimeInterval(7))]).isEmpty, "outra foto, 7 segundos depois")
+
+        // O registro das versões anteriores, com a hora inteira, vale igual.
+        let entry = #"{"eventName":"Casamento","folderPath":"/fotos/casamento","importedAt":800000000}"#
+        for old in [#"{"entries":{"IMG_0001.CR2|24310552|1790000123":\#(entry)}}"#, #"{"events":[\#(entry)],"photos":{"IMG_0001.CR2|24310552|1790000123":0}}"#] {
+            let url = folder.appendingPathComponent("\(old.count).json")
+            try Data(old.utf8).write(to: url)
+            XCTAssertEqual(ImportLedger.load(from: url).previouslyImported([file(taken.addingTimeInterval(-3600))]).count, 1)
+        }
+    }
+
     func testEventNaming() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/Sao_Paulo")!
