@@ -19,7 +19,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **Um arquivo com defeito não para mais a importação.** O app copia o resto e mostra o que ficou de fora. Se não couber no Mac, ele avisa antes de começar.
 - **Dois eventos com o mesmo nome e a mesma data não se misturam mais**: o app pergunta se é para juntar ou criar outra pasta. Duas fotos com o mesmo número ganham nomes diferentes.
 - **"Cancelar" virou "Pausar".** A análise é salva a cada 50 fotos e continua de onde parou, mesmo se o app fechar no meio.
-- **Dá para revisar um cartão enquanto o outro é analisado.** As fotos novas entram na revisão quando ficam prontas.
+- **Dá para revisar um cartão enquanto o outro é analisado.** O botão "Revisar" continua na barra, e as fotos novas entram na fila quando ficam prontas.
 
 ### Seleção (0.11.0)
 - **Nenhum momento fica sem foto.** Se todas as fotos de um momento têm problema, a melhor fica, marcada como "Única do momento", com o problema à vista. Há um filtro só para elas, e dá para desligar em Seleção.
@@ -42,7 +42,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **O perfil diz como um evento novo começa** também na intensidade e no preto e branco. A última importação não muda mais a próxima.
 
 ### Evento (0.11.0)
-- **As fotos primeiro.** Os avisos cabem numa linha, e só um botão fica em destaque por vez: "Revisar" e, quando não falta nenhuma, "Abrir no Lightroom".
+- **As fotos primeiro.** Os avisos cabem numa linha, e só um botão fica em destaque por vez: "Revisar" e, quando não falta nenhuma, "Abrir no Lightroom". No fim da análise, "Revisar" já está no meio da tela.
 - **Painel ao lado das fotos** com três partes: Foto (decisão, motivo e edição), Seleção e Edição. Você muda os ajustes do evento e vê as fotos mudarem.
 - **Várias fotos de uma vez**: escolha com ⇧, ⌘ ou ⌘A e mantenha ou rejeite todas.
 - **Um único "Refazer o Evento…"**, e o app avisa quando ele é preciso. Se houver fotos que você editou no Lightroom, ele pergunta antes; se você refizer essas também, ⌘Z devolve a sua edição.

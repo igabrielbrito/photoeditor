@@ -513,6 +513,8 @@ extension AppModel {
         if session.summary.failed > 0 { body += " \(Format.photos(session.summary.failed)) com erro." }
         mac.notify(title: "\(session.eventName) está pronto", body: body + " Já pode abrir no Lightroom.")
         checkLightroomEdits(id)
+        // Você revisou enquanto o app analisava: o seu critério pode mudar as que faltam.
+        Task { await offerCriterion(id) }
     }
 
     /// Pede para mandar notificações só quando há uma análise longa pela frente.

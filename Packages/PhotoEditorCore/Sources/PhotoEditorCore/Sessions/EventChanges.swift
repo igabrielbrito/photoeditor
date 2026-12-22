@@ -134,7 +134,7 @@ public extension ImportSession {
     /// ficam travadas, mas não ensinam a seleção. Devolve como eram.
     @discardableResult
     mutating func markRestReviewed() -> [SessionPhoto] {
-        let ids = Set(photos.filter { $0.override == nil && $0.analysis != nil }.map(\.id))
+        let ids = Set(photos.filter { $0.override == nil && $0.isDecided }.map(\.id))
         return editPhotos(ids) { photo in
             photo.override = photo.verdict
             photo.reviewedInBulk = true

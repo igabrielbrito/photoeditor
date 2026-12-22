@@ -232,7 +232,7 @@ struct ReviewStage: View {
     /// Qual é a foto: nome, hora e câmera (com mais de um fotógrafo).
     private func name(_ photo: SessionPhoto) -> some View {
         var details: [String] = []
-        if let date = photo.analysis?.captureDate { details.append(date.formatted(.dateTime.hour().minute().second())) }
+        if let date = photo.analysis?.captureDate { details.append(Format.exactTime(date)) }
         if showsCamera, let camera = photo.analysis?.cameraModel { details.append(CameraNames.displayName(camera)) }
         if photo.plan?.isMonochrome == true { details.append("edição em P&B") }
         return HStack(spacing: 7) {

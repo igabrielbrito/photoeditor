@@ -44,6 +44,9 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
     /// Falta analisar (nunca analisada, ou marcada para analisar de novo).
     public var isWaitingForAnalysis: Bool { (analysis == nil && error == nil) || needsAnalysis == true }
 
+    /// Já foi escolhida: pelo app ou por você.
+    public var isDecided: Bool { analysis != nil && (decision != nil || override != nil) }
+
     /// Revisada por você uma a uma (ensina a seleção).
     public var isReviewedByHand: Bool { override != nil && reviewedInBulk != true }
 

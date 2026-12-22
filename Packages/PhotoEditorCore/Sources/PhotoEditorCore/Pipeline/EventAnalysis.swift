@@ -34,7 +34,10 @@ public struct EventAnalysis: Sendable {
     @discardableResult
     public func run() async throws -> SidecarBatch.Report {
         guard let session = await host.current() else { throw JobError.eventGone }
-        await host.change { $0.status = .analyzing }
+        await host.change { session in
+            session.status = .analyzing
+            session.isUnfinished = true
+        }
         try await analyzeMissing(session)
         try await refineBursts()
 
@@ -69,6 +72,7 @@ public struct EventAnalysis: Sendable {
                 $0.finishedAt = Date()
             }
             session.status = .ready
+            session.isUnfinished = nil
         }
         await host.saveProgress()
         return report

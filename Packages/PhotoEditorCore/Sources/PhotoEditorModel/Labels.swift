@@ -420,15 +420,20 @@ public extension Format {
     static func rejected(_ count: Int) -> String { count == 1 ? "1 rejeitada" : "\(number(count)) rejeitadas" }
 
     static func day(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "pt_BR")))
+        date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(portuguese))
     }
 
     static func shortDay(_ date: Date) -> String {
-        date.formatted(.dateTime.day().month(.abbreviated).year().locale(Locale(identifier: "pt_BR")))
+        date.formatted(.dateTime.day().month(.abbreviated).year().locale(portuguese))
     }
 
     static func time(_ date: Date) -> String {
-        date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "pt_BR")))
+        date.formatted(.dateTime.hour().minute().locale(portuguese))
+    }
+
+    /// "19:32:15", para comparar fotos da mesma sequência.
+    static func exactTime(_ date: Date) -> String {
+        date.formatted(.dateTime.hour().minute().second().locale(portuguese))
     }
 
     static func relative(_ date: Date) -> String {

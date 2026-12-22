@@ -184,9 +184,7 @@ public extension AppModel {
             notices.append(.openingLightroom)
         }
         guard !isBusy(id) else { return notices }
-        if session.status == .paused || session.status == .failed || (session.status == .ready && summary.waiting > 0) {
-            notices.append(.stopped(left: summary.waiting))
-        }
+        if session.canContinue { notices.append(.stopped(left: summary.waiting)) }
         if eventsOnCard.contains(id) { notices.append(.onCard) }
         if let offer = criterionOffers[id], offer.changes > 0 { notices.append(.criterion(offer)) }
         if reopeningLightroom != id, lightroomNeedsReopen(session) { notices.append(.reopenLightroom) }

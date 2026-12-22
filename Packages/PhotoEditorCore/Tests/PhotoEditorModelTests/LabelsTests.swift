@@ -15,6 +15,14 @@ final class LabelsTests: XCTestCase {
         XCTAssertEqual(Format.speed(112_000_000), "112 MB/s")
     }
 
+    func testTimesReadLikeInBrazil() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 19, minute: 32, second: 5)))
+        XCTAssertEqual(Format.time(date), "19:32")
+        XCTAssertEqual(Format.exactTime(date), "19:32:05")
+    }
+
     func testNumbersInPortuguese() {
         XCTAssertEqual(Format.number(0), "0")
         XCTAssertEqual(Format.number(999), "999")

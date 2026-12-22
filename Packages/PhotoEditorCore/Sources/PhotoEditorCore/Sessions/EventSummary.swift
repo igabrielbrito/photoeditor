@@ -62,6 +62,9 @@ public struct ClockGap: Equatable, Sendable {
 public struct EventSummary: Equatable, Sendable {
     public var photos = 0
     public var analyzed = 0
+    /// Já escolhidas pelo app (ou por você). As fotos de um cartão que está
+    /// sendo analisado só contam no fim, quando o app olha o evento inteiro.
+    public var decided = 0
     public var kept = 0
     public var rejected = 0
     /// Já revisadas por você (uma a uma ou em bloco).
@@ -92,8 +95,8 @@ public struct EventSummary: Equatable, Sendable {
 
     public init() {}
 
-    /// Fotos analisadas que você ainda não revisou.
-    public var toReview: Int { max(0, analyzed - reviewed) }
+    /// Fotos que o app já escolheu e você ainda não revisou.
+    public var toReview: Int { max(0, decided - reviewed) }
 
     public func count(of reason: CullReason) -> Int { reasons[reason.rawValue] ?? 0 }
 
@@ -146,8 +149,11 @@ public struct EventSummary: Equatable, Sendable {
     private mutating func count(_ photo: SessionPhoto, _ step: Int) {
         photos += step
         let isKept = photo.verdict == .keep
-        // Só conta como mantida ou rejeitada a foto que o app já viu.
-        if photo.analysis != nil { if isKept { kept += step } else { rejected += step } }
+        // Só conta como mantida ou rejeitada a foto que já foi escolhida.
+        if photo.isDecided {
+            decided += step
+            if isKept { kept += step } else { rejected += step }
+        }
         if photo.isWaitingForAnalysis { waiting += step }
         if photo.analysis == nil, photo.error != nil { failed += step }
         if let decision = photo.decision {
@@ -177,7 +183,7 @@ public struct EventSummary: Equatable, Sendable {
 
 extension EventSummary: Codable {
     enum CodingKeys: String, CodingKey {
-        case photos, analyzed, kept, rejected, reviewed, waiting, failed, outdated, reasons, withSuggestions, editToCheck
+        case photos, analyzed, decided, kept, rejected, reviewed, waiting, failed, outdated, reasons, withSuggestions, editToCheck
         case monochrome, denoise, planned, onlyOfMoment, cameras, cover, firstCapture, lastCapture
     }
 
@@ -186,6 +192,7 @@ extension EventSummary: Codable {
         self.init()
         photos = c.value(.photos, or: 0)
         analyzed = c.value(.analyzed, or: 0)
+        decided = c.value(.decided, or: analyzed)
         kept = c.value(.kept, or: 0)
         rejected = c.value(.rejected, or: 0)
         reviewed = c.value(.reviewed, or: 0)

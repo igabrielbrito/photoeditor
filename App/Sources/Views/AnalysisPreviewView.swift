@@ -27,7 +27,9 @@ struct AnalysisPreviewView: View {
             eventName: "Culto Domingo Noite",
             progress: simulator.progress,
             live: simulator.live,
+            toReview: 0,
             onPause: { simulator.start() },
+            onShowPhotos: { simulator.start() },
             onReview: { simulator.start() },
             onOpenLightroom: nil
         )

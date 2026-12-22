@@ -75,7 +75,7 @@ enum DemoData {
         if let past = model.sessions.last(where: { $0.id != main && $0.id != running }), screen == "home" || screen == "lesson" {
             model.lessons = [EventLesson(
                 id: past.id, eventName: past.eventName, profileName: model.profile(profile)?.name ?? "",
-                reviews: 312, corrections: 40, selection: ["foco mínimo"], editing: ["sem P&B"]
+                reviews: 36, corrections: 14, selection: ["foco mínimo"], editing: ["sem P&B"]
             )]
         }
         switch screen {

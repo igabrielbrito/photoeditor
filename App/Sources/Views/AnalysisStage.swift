@@ -9,7 +9,10 @@ struct AnalysisStage: View {
     let eventName: String
     let progress: JobProgress
     let live: LiveAnalysis
+    /// Fotos prontas que você ainda não revisou.
+    let toReview: Int
     var onPause: () -> Void
+    var onShowPhotos: () -> Void
     var onReview: () -> Void
     var onOpenLightroom: (() -> Void)?
 
@@ -301,9 +304,17 @@ struct AnalysisStage: View {
                     Button("Abrir no Lightroom", systemImage: "arrow.up.forward.app", action: onOpenLightroom)
                         .buttonStyle(.glass)
                 }
-                Button("Ver as Fotos", action: onReview)
-                    .buttonStyle(.glassProminent)
-                    .keyboardShortcut(.defaultAction)
+                if toReview > 0 {
+                    Button("Ver as Fotos", action: onShowPhotos)
+                        .buttonStyle(.glass)
+                    Button("Revisar \(Format.number(toReview))", systemImage: "rectangle.stack", action: onReview)
+                        .buttonStyle(.glassProminent)
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Ver as Fotos", action: onShowPhotos)
+                        .buttonStyle(.glassProminent)
+                        .keyboardShortcut(.defaultAction)
+                }
             }
             .controlSize(.extraLarge)
         } else {

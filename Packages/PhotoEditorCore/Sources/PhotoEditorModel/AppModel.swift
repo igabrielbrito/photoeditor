@@ -97,10 +97,10 @@ public enum ReviewScope: Hashable, Sendable {
 
     public func matches(_ photo: SessionPhoto) -> Bool {
         switch self {
-        case .remaining: return photo.override == nil
-        case .all: return true
-        case .kept: return photo.verdict == .keep
-        case .rejected: return photo.verdict == .reject
+        case .remaining: return photo.isDecided && photo.override == nil
+        case .all: return photo.analysis != nil
+        case .kept: return photo.isDecided && photo.verdict == .keep
+        case .rejected: return photo.isDecided && photo.verdict == .reject
         case .chosen: return false
         }
     }

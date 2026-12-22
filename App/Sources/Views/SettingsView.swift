@@ -299,7 +299,7 @@ private struct DataSettings: View {
         } message: { item in
             Text(item.profiles.isEmpty
                 ? "Esta pasta não tem perfis do app."
-                : "Volta ao que \(item.profiles.count == 1 ? "era o perfil" : "eram os perfis") \(item.profiles.formatted(.list(type: .and).locale(Locale(identifier: "pt_BR")))). Os de agora vão para uma cópia antes.")
+                : "Volta ao que \(item.profiles.count == 1 ? "era o perfil" : "eram os perfis") \(item.profiles.formatted(.list(type: .and).locale(Format.portuguese))). Os de agora vão para uma cópia antes.")
         }
     }
 

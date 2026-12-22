@@ -106,6 +106,7 @@ struct ImportSheet: View {
                 if value.target == nil {
                     TextField("Nome", text: draft.eventName, prompt: Text(value.name))
                     DatePicker("Data", selection: Binding(get: { value.eventDate }, set: { draft.wrappedValue.setDate($0) }), displayedComponents: .date)
+                        .environment(\.locale, Format.portuguese)
                     Picker("Perfil", selection: Binding(get: { value.profile.id }, set: { id in
                         if let profile = model.profile(id) { draft.wrappedValue.use(profile) }
                     })) {

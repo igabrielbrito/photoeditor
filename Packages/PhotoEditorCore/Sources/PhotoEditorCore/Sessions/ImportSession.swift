@@ -80,6 +80,8 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
     public var correctionsScope: LearningScope?
     /// As suas revisões mudaram e ainda não foram passadas para o aprendizado.
     public var reviewsChanged: Bool?
+    /// A análise começou e não chegou ao fim (a seleção, a edição e os XMP vêm depois dela).
+    public var isUnfinished: Bool?
 
     public init(id: UUID = UUID(), eventName: String, folderPath: String, profileID: UUID, createdAt: Date = Date(), eventDate: Date, status: Status = .copying, photos: [SessionPhoto] = [], exportFolderPath: String? = nil, timings: ImportTimings? = nil) {
         self.id = id
@@ -104,8 +106,10 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
     /// utilizável mesmo se chegarem mais fotos e a análise delas parar no meio.
     public var wasFinished: Bool { timings?.finishedAt != nil || photos.contains { $0.decision != nil } }
 
-    public var keptCount: Int { isLoaded ? photos.reduce(0) { $0 + ($1.verdict == .keep ? 1 : 0) } : summary.kept }
-    public var rejectedCount: Int { isLoaded ? photos.reduce(0) { $0 + ($1.verdict == .reject ? 1 : 0) } : summary.rejected }
+    /// Ficou trabalho pela metade, e dá para continuar.
+    public var canContinue: Bool {
+        status == .paused || status == .failed || (status == .ready && (summary.waiting > 0 || isUnfinished == true))
+    }
 
     public func count(of reason: CullReason) -> Int {
         isLoaded ? photos.filter { $0.effectiveDecision?.allReasons.contains(reason) ?? false }.count : summary.count(of: reason)
@@ -155,7 +159,7 @@ extension ImportSession: Codable {
         case id, eventName, folderPath, profileID, createdAt, eventDate, status, photos, summary, exportFolderPath, timings
         case cullingOverride, learnedAt, styleOverride, intensity, cropping, openedInLightroomAt, sidecarsUpdatedAt
         case keepDownloaded, quickAnalysis, allowMonochrome, cullingEnabled, editingEnabled, output, profileSnapshot
-        case missingFiles, acceptsClocks, lastActivityAt, learningScope, correctionsScope, reviewsChanged
+        case missingFiles, acceptsClocks, lastActivityAt, learningScope, correctionsScope, reviewsChanged, isUnfinished
     }
 
     public init(from decoder: Decoder) throws {
@@ -199,6 +203,7 @@ extension ImportSession: Codable {
         learningScope = c.value(.learningScope, or: .profile)
         correctionsScope = c.optional(.correctionsScope)
         reviewsChanged = c.optional(.reviewsChanged)
+        isUnfinished = c.optional(.isUnfinished)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -234,6 +239,7 @@ extension ImportSession: Codable {
         try c.encode(learningScope, forKey: .learningScope)
         try c.encodeIfPresent(correctionsScope, forKey: .correctionsScope)
         try c.encodeIfPresent(reviewsChanged, forKey: .reviewsChanged)
+        try c.encodeIfPresent(isUnfinished, forKey: .isUnfinished)
     }
 }
 

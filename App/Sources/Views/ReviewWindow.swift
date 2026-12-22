@@ -125,7 +125,7 @@ struct ReviewWindow: View {
         .onChange(of: model.lastUndone) { _, undone in
             if let undone { show(undone) }
         }
-        .onChange(of: session.summary.analyzed) { addNewPhotos() }
+        .onChange(of: session.summary.decided) { addNewPhotos() }
         .onChange(of: index) { arrived() }
         .onChange(of: queue) { arrived() }
         .onChange(of: appearsActive) {
@@ -138,8 +138,8 @@ struct ReviewWindow: View {
     private func subtitle(_ session: ImportSession) -> String {
         let summary = session.summary
         let name = session.eventName.isEmpty ? "Sem nome" : session.eventName
-        let left = summary.toReview == 0 ? "tudo revisado" : "\(Format.number(summary.reviewed)) de \(Format.number(summary.analyzed)) revisadas"
-        return "\(name) · \(left)"
+        let left = summary.toReview == 0 ? "tudo revisado" : "\(Format.number(summary.reviewed)) de \(Format.number(summary.decided)) revisadas"
+        return "\(name) · \(left)" + (model.isBusy(sessionID) ? " · análise em andamento" : "")
     }
 
     // MARK: - Barra de ferramentas
@@ -207,16 +207,16 @@ struct ReviewWindow: View {
     // MARK: - Fim da fila
 
     private func completion(_ session: ImportSession) -> some View {
-        let summary = session.summary, left = summary.toReview
+        let summary = session.summary, left = summary.toReview, isBusy = model.isBusy(sessionID)
         return VStack(spacing: 14) {
             Image(systemName: left == 0 ? "checkmark.circle.fill" : "checkmark.circle")
                 .font(.system(size: 44))
                 .foregroundStyle(.green)
                 .accessibilityHidden(true)
-            Text(left == 0 ? "Tudo revisado" : (queue.isEmpty ? "Nada para revisar aqui" : "Fim desta lista"))
+            Text(left == 0 ? (isBusy ? "Tudo revisado até aqui" : "Tudo revisado") : (queue.isEmpty ? "Nada para revisar aqui" : "Fim desta lista"))
                 .font(.title2.weight(.semibold))
             Text(left == 0
-                 ? "\(Format.kept(summary.kept)) e \(Format.rejected(summary.rejected))."
+                 ? (isBusy ? "As fotos em análise entram aqui quando ficarem prontas." : "\(Format.kept(summary.kept)) e \(Format.rejected(summary.rejected)).")
                  : "\(Format.photos(left)) \(left == 1 ? "ainda falta" : "ainda faltam") revisar neste evento.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -263,7 +263,7 @@ struct ReviewWindow: View {
         if newScope == .chosen {
             queue = chosen.filter { positions[$0] != nil }
         } else {
-            queue = photos.filter { $0.analysis != nil && newScope.matches($0) }.map(\.id)
+            queue = model.reviewQueue(newScope, of: sessionID)
         }
         index = startID.flatMap { queue.firstIndex(of: $0) } ?? 0
         finished = queue.isEmpty
@@ -276,7 +276,7 @@ struct ReviewWindow: View {
         let photos = session?.photos ?? []
         positions = Dictionary(photos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         let known = Set(queue)
-        let new = photos.filter { !known.contains($0.id) && $0.analysis != nil && scope.matches($0) }.map(\.id)
+        let new = model.reviewQueue(scope, of: sessionID).filter { !known.contains($0) }
         guard !new.isEmpty else { return }
         let wasFinished = finished
         queue += new

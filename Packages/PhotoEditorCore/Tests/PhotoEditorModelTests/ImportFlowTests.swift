@@ -160,8 +160,13 @@ final class ImportFlowTests: XCTestCase {
         stage.lab.analyzer.onEach { count in if count == 45 { hold.wait() } }
         XCTAssertEqual(model.startImport(stage.order(appendTo: id)), id)
         try await stage.wait { stage.lab.analyzer.analyzed.count > 45 }
+        // Só o que o app já escolheu está para revisar: as novas esperam o fim da análise.
+        XCTAssertEqual(model.session(id)?.summary.toReview, 30)
+        XCTAssertEqual(model.reviewQueue(.remaining, of: id).count, 30)
+        XCTAssertEqual(model.reviewQueue(.all, of: id).last, "IMG_0030.CR2")
         model.setVerdict(.reject, for: ["IMG_0001.CR2"], in: id)
         model.setVerdict(.keep, for: ["IMG_0005.CR2"], in: id)
+        XCTAssertEqual(model.session(id)?.summary.toReview, 28)
         // E um terceiro cartão entra na fila sem parar o que está rodando.
         try stage.shoot(20, from: 201, folder: "102CANON")
         model.startImport(stage.order(appendTo: id))
@@ -174,6 +179,9 @@ final class ImportFlowTests: XCTestCase {
         XCTAssertEqual(event.summary.analyzed, 80)
         XCTAssertEqual(event.photos.count, 80)
         XCTAssertEqual(event.timings?.parts, 3)
+        XCTAssertEqual(event.summary.toReview, 78)
+        XCTAssertEqual(model.reviewQueue(.remaining, of: id).count, 78, "as novas entram já escolhidas")
+        XCTAssertFalse(event.canContinue)
         XCTAssertEqual(stage.photo("IMG_0001.CR2", of: id)?.override, .reject)
         XCTAssertEqual(stage.photo("IMG_0005.CR2", of: id)?.override, .keep)
         XCTAssertEqual(try stage.rating("IMG_0001.CR2", of: id), -1)
@@ -183,6 +191,107 @@ final class ImportFlowTests: XCTestCase {
         XCTAssertEqual(model.undoName, "Manter Foto")
         await model.undoNow()
         XCTAssertNil(stage.photo("IMG_0005.CR2", of: id)?.override)
+    }
+
+    /// O que já foi analisado do segundo cartão fica guardado no meio, mas só
+    /// entra na revisão depois que o app escolhe com o evento inteiro.
+    @MainActor
+    func testNewPhotosWaitForTheSelection() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        try stage.shoot(20)
+        let model = await stage.open()
+        let id = try await stage.importEvent()
+        try stage.shoot(80, from: 101, folder: "101CANON")
+        let hold = DispatchSemaphore(value: 0)
+        stage.lab.analyzer.onEach { count in if count == 95 { hold.wait() } }
+        model.startImport(stage.order(appendTo: id))
+        try await stage.wait { (model.session(id)?.summary.analyzed ?? 0) >= 70 }
+        let summary = try XCTUnwrap(model.session(id)?.summary)
+        XCTAssertEqual(summary.decided, 20)
+        XCTAssertEqual(summary.toReview, 20)
+        XCTAssertEqual(summary.kept + summary.rejected, 20)
+        for scope in [ReviewScope.remaining, .all] { XCTAssertEqual(model.reviewQueue(scope, of: id).count, 20) }
+        hold.signal()
+        try await stage.idle(id)
+        for scope in [ReviewScope.remaining, .all] { XCTAssertEqual(model.reviewQueue(scope, of: id).count, 100) }
+    }
+
+    /// Pausado depois da última foto do segundo cartão, antes da seleção: o
+    /// evento continua utilizável, mas avisa que falta terminar.
+    @MainActor
+    func testPausedBeforeTheSelectionCanGoOn() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        try stage.shoot(20)
+        var model = await stage.open()
+        let id = try await stage.importEvent()
+        try stage.shoot(10, from: 101, folder: "101CANON")
+        model.startImport(stage.order(appendTo: id))
+        try await stage.idle(id)
+        // Como fica quando a pausa cai entre a análise e a seleção.
+        let folder = try XCTUnwrap(model.session(id)?.folderURL)
+        model.update(id) { event in
+            for index in event.photos.indices where FakeAnalyzer.number(event.photos[index].id) > 100 {
+                event.photos[index].decision = nil
+                event.photos[index].plan = nil
+                event.photos[index].written = nil
+            }
+            event.isUnfinished = true
+            event.refreshSummary()
+        }
+        for number in 101...110 { try FileManager.default.removeItem(at: folder.appendingPathComponent("IMG_0\(number).xmp")) }
+
+        let paused = try XCTUnwrap(model.session(id))
+        XCTAssertEqual(paused.status, .ready)
+        XCTAssertEqual(paused.summary.waiting, 0, "todas foram analisadas")
+        XCTAssertEqual(paused.summary.analyzed, 30)
+        XCTAssertEqual(paused.summary.decided, 20)
+        XCTAssertEqual(paused.summary.kept + paused.summary.rejected, 20)
+        XCTAssertTrue(paused.canContinue)
+        XCTAssertEqual(model.notices(for: paused).first, .stopped(left: 0))
+        // Marcar tudo como revisado não trava uma foto que o app ainda não escolheu.
+        model.markAllReviewed(id)
+        XCTAssertNil(stage.photo("IMG_0101.CR2", of: id)?.override)
+        XCTAssertNotNil(stage.photo("IMG_0002.CR2", of: id)?.override)
+
+        // Vale também depois de fechar o app.
+        model.flushPendingWrites()
+        model = await stage.open()
+        XCTAssertEqual(model.session(id)?.canContinue, true)
+        model.resume(id)
+        try await stage.idle(id)
+        let done = try XCTUnwrap(model.session(id))
+        XCTAssertEqual(done.summary.decided, 30)
+        XCTAssertFalse(done.canContinue)
+        XCTAssertEqual(stage.lab.analyzer.analyzed.count, 30, "não analisa de novo")
+        XCTAssertEqual(try stage.rating("IMG_0101.CR2", of: id), 1)
+    }
+
+    /// O app caiu enquanto gravava os XMP do segundo cartão.
+    @MainActor
+    func testMissingSidecarsAreWrittenAfterACrash() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        try stage.shoot(20)
+        var model = await stage.open()
+        let id = try await stage.importEvent()
+        model.update(id) { event in
+            event.status = .analyzing
+            event.isUnfinished = true
+        }
+        model.flushPendingWrites()
+        let folder = try XCTUnwrap(model.session(id)?.folderURL)
+        for name in ["IMG_0002.xmp", "IMG_0003.xmp"] { try FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+        model = await stage.open()
+        let event = try XCTUnwrap(model.session(id))
+        XCTAssertEqual(event.status, .ready)
+        XCTAssertEqual(model.notices(for: event).first, .stopped(left: 0))
+        model.resume(id)
+        try await stage.idle(id)
+        XCTAssertEqual(try stage.rating("IMG_0002.CR2", of: id), 1)
+        XCTAssertEqual(try stage.rating("IMG_0003.CR2", of: id), 1)
+        XCTAssertEqual(model.session(id)?.canContinue, false)
     }
 
     @MainActor

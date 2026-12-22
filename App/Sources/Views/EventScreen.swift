@@ -69,10 +69,10 @@ struct EventMenuItems: View {
         if isMenuBar {
             Button("Revisar as que Faltam", systemImage: "rectangle.stack") { review(.remaining) }
                 .keyboardShortcut("r")
-                .disabled(!isReady || session?.summary.toReview == 0)
+                .disabled((session?.summary.toReview ?? 0) == 0)
         }
         Button("Revisar Todas as Fotos", systemImage: "rectangle.stack") { review(.all) }
-            .disabled(!isReady)
+            .disabled((session?.summary.decided ?? 0) == 0)
         if isMenuBar {
             Button("Abrir no Lightroom", systemImage: "arrow.up.forward.app") { screen?.openInLightroom(model) }
                 .keyboardShortcut("l")
@@ -114,7 +114,7 @@ struct EventMenuItems: View {
         Divider()
         if let session, isBusy {
             Button("Pausar", systemImage: "pause") { model.pause(session.id) }
-        } else if let session, session.status == .paused || session.status == .failed || session.summary.waiting > 0 {
+        } else if let session, session.canContinue {
             Button("Continuar", systemImage: "play") { model.resume(session.id) }
         }
         Button("Remover da Lista", systemImage: "minus.circle") {

@@ -74,8 +74,13 @@ struct SessionView: View {
                     eventName: name(session),
                     progress: progress,
                     live: model.live[sessionID] ?? LiveAnalysis(),
+                    toReview: session.summary.toReview,
                     onPause: { model.pause(sessionID) },
-                    onReview: { withAnimation(.smooth(duration: 0.5)) { model.dismissJob(sessionID) } },
+                    onShowPhotos: { withAnimation(.smooth(duration: 0.5)) { model.dismissJob(sessionID) } },
+                    onReview: {
+                        model.dismissJob(sessionID)
+                        reviewRemaining()
+                    },
                     onOpenLightroom: session.status == .ready ? { model.openInLightroom(session) } : nil
                 )
                 .transition(.opacity)
@@ -101,12 +106,12 @@ struct SessionView: View {
     private func subtitle(_ session: ImportSession) -> String {
         let summary = session.summary
         var parts = [Format.shortDay(session.eventDate)]
-        if summary.analyzed == 0 {
+        if summary.decided == 0 {
             if summary.photos > 0 { parts.append(Format.photos(summary.photos)) }
         } else if summary.toReview == 0 {
-            parts.append(summary.analyzed == 1 ? "1 foto revisada" : "todas as \(Format.photos(summary.analyzed)) revisadas")
+            parts.append(summary.decided == 1 ? "1 foto revisada" : "todas as \(Format.photos(summary.decided)) revisadas")
         } else {
-            parts.append("\(Format.number(summary.reviewed)) de \(Format.number(summary.analyzed)) revisadas")
+            parts.append("\(Format.number(summary.reviewed)) de \(Format.number(summary.decided)) revisadas")
         }
         return parts.joined(separator: " · ")
     }
@@ -166,6 +171,11 @@ struct SessionView: View {
                 .buttonStyle(.glass)
                 .controlSize(.large)
         }
+    }
+
+    private func reviewRemaining() {
+        model.requestReview(sessionID, scope: .remaining)
+        openWindow(id: "review", value: sessionID)
     }
 
     /// Abre a foto grande com as escolhidas ou com as que o filtro mostra.
@@ -228,17 +238,15 @@ struct SessionView: View {
             lightroomButton(session)
         }
 
-        if summary.toReview > 0 {
+        // Também durante a análise de outro cartão: o que já está pronto não
+        // espera. No fim dela, o botão está no meio da tela.
+        if summary.toReview > 0, progress?.phase != .done {
             ToolbarItem {
-                Button {
-                    model.requestReview(sessionID, scope: .remaining)
-                    openWindow(id: "review", value: sessionID)
-                } label: {
+                Button(action: reviewRemaining) {
                     Label("Revisar \(Format.number(summary.toReview))", systemImage: "rectangle.stack")
                         .labelStyle(.titleAndIcon)
                 }
                 .buttonStyle(.glassProminent)
-                .disabled(showsStage || !session.isLoaded)
                 .help("Revisar uma a uma as que faltam: \(PhotoCommand.sentence([.keep, .reject], in: .review))")
             }
         }
@@ -328,7 +336,7 @@ struct SessionView: View {
         } message: {
             Text("O Lightroom ainda mostra os ajustes anteriores: ele só lê o que mudou aqui quando é aberto de novo. Reabrir fecha o Lightroom (como o ⌘Q) e abre de novo neste evento.")
         }
-        if session.summary.toReview == 0, session.summary.analyzed > 0 {
+        if session.summary.toReview == 0, session.summary.decided > 0, session.status == .ready, !showsStage {
             button.buttonStyle(.glassProminent)
         } else {
             button

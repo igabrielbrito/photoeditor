@@ -41,7 +41,7 @@ struct SelectionPanel: View {
                 Toggle("Pré-selecionar as fotos", isOn: $settings.enabled)
                 if let session {
                     LabeledContent("Resultado") {
-                        Text(settings.enabled ? "\(Format.kept(session.keptCount)), \(Format.rejected(session.rejectedCount))" : "Todas mantidas")
+                        Text(settings.enabled ? "\(Format.kept(session.summary.kept)), \(Format.rejected(session.summary.rejected))" : "Todas mantidas")
                             .monospacedDigit()
                             .contentTransition(.numericText())
                     }

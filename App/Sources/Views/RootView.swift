@@ -193,7 +193,7 @@ struct Sidebar: View {
                             Button("Mostrar no Finder", systemImage: "folder") { Finder.reveal(session.folderURL) }
                             if model.isBusy(session.id) {
                                 Button("Pausar", systemImage: "pause") { model.pause(session.id) }
-                            } else if session.status == .paused || session.status == .failed || session.summary.waiting > 0 {
+                            } else if session.canContinue {
                                 Button("Continuar", systemImage: "play") { model.resume(session.id) }
                             }
                             Divider()
@@ -263,7 +263,7 @@ enum SessionStatusText {
         switch session.status {
         case .paused: return "Pausado, \(left(session))"
         case .failed: return "Parou no meio, \(left(session))"
-        default: return "\(Format.kept(session.keptCount)) · \(Format.rejected(session.rejectedCount))"
+        default: return "\(Format.kept(session.summary.kept)) · \(Format.rejected(session.summary.rejected))"
         }
     }
 

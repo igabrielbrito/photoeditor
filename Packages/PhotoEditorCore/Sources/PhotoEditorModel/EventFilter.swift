@@ -82,10 +82,10 @@ public struct EventFilter: Equatable, Sendable {
         guard photo.analysis != nil else { return false }
         switch show {
         case .all: break
-        case .kept: guard photo.verdict == .keep else { return false }
-        case .rejected: guard photo.verdict == .reject else { return false }
+        case .kept: guard photo.isDecided, photo.verdict == .keep else { return false }
+        case .rejected: guard photo.isDecided, photo.verdict == .reject else { return false }
         }
-        if onlyToReview, photo.override != nil { return false }
+        if onlyToReview, !photo.isDecided || photo.override != nil { return false }
         if onlyOfMoment, photo.decision?.isOnlyOfMoment != true { return false }
         // As mesmas que a contagem do filtro.
         if let reason, photo.effectiveDecision?.allReasons.contains(reason) != true { return false }

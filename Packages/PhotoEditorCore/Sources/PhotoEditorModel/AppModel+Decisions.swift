@@ -75,6 +75,13 @@ public extension AppModel {
             reviewRequests[id] = ReviewRequest(scope: .chosen, chosen: visible, startID: selection.current)
         }
     }
+
+    /// As fotos de uma revisão, na ordem do evento. Enquanto outro cartão é
+    /// analisado, as fotos dele esperam: elas entram no fim, já escolhidas.
+    func reviewQueue(_ scope: ReviewScope, of id: UUID) -> [String] {
+        let isBusy = isBusy(id)
+        return (session(id)?.photos ?? []).filter { scope.matches($0) && ($0.isDecided || !isBusy) }.map(\.id)
+    }
 }
 
 extension AppModel {
