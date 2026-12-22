@@ -155,14 +155,14 @@ public extension SceneAction {
 public extension AlternativeOutput {
     var label: String {
         switch self {
-        case .keyword: return "Palavra-chave"
+        case .keyword: return "Só no app"
         case .duplicate: return "Duplicar a foto"
         }
     }
 
     var explanation: String {
         switch self {
-        case .keyword: return "Marca \"PhotoEditor: testar…\" no Lightroom e deixa trocar a versão aqui no app."
+        case .keyword: return "A outra versão fica guardada no evento, para trocar com um clique."
         case .duplicate: return "Também cria uma cópia do RAW com a outra versão (IMG_1234-PB.CR2) na pasta do evento. Ocupa espaço."
         }
     }
@@ -295,6 +295,46 @@ public extension RuleAction {
     }
 }
 
+/// As regras da pré-seleção, com o mesmo nome em todas as telas.
+public enum SelectionRule: CaseIterable, Identifiable, Sendable {
+    case blur, missedFocus, badExposure, duplicates, eyesClosed, expression, croppedFace
+
+    public var id: Self { self }
+
+    /// Os motivos que a regra gera nas fotos.
+    public var reasons: [CullReason] {
+        switch self {
+        case .blur: return [.blurry]
+        case .missedFocus: return [.missedFocus]
+        case .badExposure: return [.overexposed, .underexposed]
+        case .duplicates: return [.duplicate]
+        case .eyesClosed: return [.eyesClosed]
+        case .expression: return [.badExpression]
+        case .croppedFace: return [.croppedFace]
+        }
+    }
+
+    public var label: String {
+        let names = reasons.map(\.pluralLabel)
+        guard names.count > 1, let last = names.last else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + " ou " + last.lowercased()
+    }
+
+    public var symbol: String { reasons.first?.symbol ?? "circle" }
+
+    public var setting: WritableKeyPath<CullingSettings, RuleAction> & Sendable {
+        switch self {
+        case .blur: return \.blur
+        case .missedFocus: return \.missedFocus
+        case .badExposure: return \.badExposure
+        case .duplicates: return \.duplicates
+        case .eyesClosed: return \.eyesClosed
+        case .expression: return \.expression
+        case .croppedFace: return \.croppedFace
+        }
+    }
+}
+
 public extension Rigor {
     var label: String {
         switch self {
@@ -347,13 +387,18 @@ public extension EditPlan.Source {
 public enum Format {}
 
 public extension Format {
-    static let bytes: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        return formatter
-    }()
-
-    static func size(_ value: Int64) -> String { bytes.string(fromByteCount: value) }
+    /// "20,2 GB", "850 MB" (como no Finder: 1 GB = 1.000 MB).
+    static func size(_ bytes: Int64) -> String {
+        let value = Double(bytes.magnitude)
+        if value < 1000 { return "\(bytes) bytes" }
+        let units: [(name: String, size: Double)] = [("KB", 1e3), ("MB", 1e6), ("GB", 1e9), ("TB", 1e12)]
+        // Pelo valor já arredondado: 999,7 MB é "1 GB".
+        var unit = units[0]
+        for next in units.dropFirst() where value >= next.size * 0.9995 { unit = next }
+        let amount = value / unit.size
+        let text = decimal(amount, digits: unit.size < 1e9 || amount >= 99.95 ? 0 : 1)
+        return (bytes < 0 ? "−" : "") + (text.hasSuffix(",0") ? String(text.dropLast(2)) : text) + " " + unit.name
+    }
 
     /// "3.016"
     static func number(_ value: Int) -> String {

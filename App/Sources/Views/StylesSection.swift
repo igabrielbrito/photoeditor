@@ -1,4 +1,5 @@
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 
 /// Estilos do perfil: cada estilo imita só as edições das fotos dele.
@@ -39,7 +40,7 @@ struct StylesSection: View {
                                 if !book.isAssigned(camera.identity) {
                                     Text("Nova")
                                         .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.orange)
+                                        .foregroundStyle(Color.warningText)
                                 }
                             }
                             Text("\(Format.photos(camera.count))\(camera.identity.owner.map { " · \($0)" } ?? "")")
@@ -59,7 +60,7 @@ struct StylesSection: View {
         } header: {
             Text("Estilos")
         } footer: {
-            Text("Cada estilo imita só as edições das fotos dele: preset, cor, contraste, efeitos. A luz (balanço de branco) é aprendida com todas as fotos do perfil. A câmera é reconhecida pelo número de série, pelo dono gravado nela ou pelo modelo. Depois de mudar, toque em Treinar e Avaliar.")
+            Text("Cada estilo imita só as edições das fotos dele: preset, cor, contraste e efeitos. A temperatura é aprendida com todas as fotos do perfil. A câmera é reconhecida pelo número de série, pelo nome do dono gravado nela ou pelo modelo. Depois de mudar, clique em Treinar e Avaliar.")
         }
         .task(id: profile.styleBook.styles.count) { reload() }
     }

@@ -80,6 +80,7 @@ enum Demo {
     static var opensSelection = false
     static var opensReview = false
     static var opensEditing = false
+    /// 1 = "Opções deste evento".
     static var importStep = 0
     static var scrollTarget: String?
 }

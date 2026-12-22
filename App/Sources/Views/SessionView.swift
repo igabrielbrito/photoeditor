@@ -463,7 +463,13 @@ struct SessionView: View {
             .disabled(showsStage || session.status != .ready)
             .help("Mudar o rigor do foco e das outras regras e ver o resultado na hora")
             .popover(isPresented: $showingTuner, arrowEdge: .bottom) {
-                SelectionTuner(sessionID: sessionID, initial: model.cullingSettings(for: session))
+                SelectionTuner(sessionID: sessionID, initial: model.cullingSettings(for: session)) {
+                    // Espera o painel fechar: a pergunta aparece na janela.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(300))
+                        ask(.analysis)
+                    }
+                }
             }
         }
 

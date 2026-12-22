@@ -72,6 +72,18 @@ enum Finder {
         NSWorkspace.shared.open(url)
     }
 
+    /// "Imagens › PhotoEditor": o caminho a partir da sua pasta, com os nomes
+    /// que o Finder mostra.
+    static func displayPath(_ url: URL) -> String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
+        var names: [String] = [], current = url.standardizedFileURL
+        while current.path != home, current.path != "/Volumes", current.pathComponents.count > 1 {
+            names.insert(FileManager.default.displayName(atPath: current.path), at: 0)
+            current.deleteLastPathComponent()
+        }
+        return names.joined(separator: " › ")
+    }
+
     @MainActor
     static func chooseFolder(title: String, message: String? = nil, prompt: String = "Escolher", startingAt: URL? = nil, allowFiles: Bool = false, allowMultiple: Bool = false, fileExtensions: [String] = []) -> [URL] {
         let panel = NSOpenPanel()

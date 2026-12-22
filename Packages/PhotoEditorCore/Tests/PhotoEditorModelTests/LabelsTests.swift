@@ -3,6 +3,18 @@ import PhotoEditorModel
 import XCTest
 
 final class LabelsTests: XCTestCase {
+    func testSizesReadLikeInBrazil() {
+        XCTAssertEqual(Format.size(20_150_000_000), "20,2 GB")
+        XCTAssertEqual(Format.size(112_000_000_000), "112 GB")
+        XCTAssertEqual(Format.size(2_000_000_000), "2 GB")
+        XCTAssertEqual(Format.size(850_400_000), "850 MB")
+        XCTAssertEqual(Format.size(999_700_000), "1 GB")
+        XCTAssertEqual(Format.size(1_500_000_000_000), "1,5 TB")
+        XCTAssertEqual(Format.size(12_300), "12 KB")
+        XCTAssertEqual(Format.size(0), "0 bytes")
+        XCTAssertEqual(Format.speed(112_000_000), "112 MB/s")
+    }
+
     func testNumbersInPortuguese() {
         XCTAssertEqual(Format.number(0), "0")
         XCTAssertEqual(Format.number(999), "999")

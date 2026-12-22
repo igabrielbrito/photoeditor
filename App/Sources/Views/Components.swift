@@ -21,6 +21,16 @@ struct SymbolTile: View {
     }
 }
 
+extension Color {
+    /// Laranja de aviso que dá para ler como texto: o laranja do sistema fica
+    /// com contraste 2,3 sobre branco; este passa de 4,5 no claro e no escuro.
+    static let warningText = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(srgbRed: 1, green: 0.62, blue: 0.24, alpha: 1)
+            : NSColor(srgbRed: 0.66, green: 0.31, blue: 0, alpha: 1)
+    })
+}
+
 /// Tamanho das miniaturas da grade (⌘+ / ⌘− / pinça no trackpad).
 enum ThumbnailZoom {
     static let key = "thumbnailSize"

@@ -1,17 +1,23 @@
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 
 /// Ajusta a seleção de um evento e mostra o resultado na hora: a análise já
 /// está pronta, então mudar o foco ou o rigor só refaz a decisão. Os XMP são
-/// regravados logo depois (fotos já editadas no Lightroom não mudam).
+/// regravados logo depois. O que você já revisou não muda.
 struct SelectionTuner: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let sessionID: UUID
+    /// "Analisar Tudo de Novo": quem abriu o painel pergunta o que for preciso.
+    var onAnalyzeAgain: () -> Void
     @State private var settings: CullingSettings
+    /// Tudo o que você muda com o painel aberto é um passo só do ⌘Z.
+    @State private var group = UUID()
 
-    init(sessionID: UUID, initial: CullingSettings) {
+    init(sessionID: UUID, initial: CullingSettings, onAnalyzeAgain: @escaping () -> Void) {
         self.sessionID = sessionID
+        self.onAnalyzeAgain = onAnalyzeAgain
         _settings = State(initialValue: initial)
     }
 
@@ -21,11 +27,14 @@ struct SelectionTuner: View {
     /// O evento foi analisado com o foco desligado (sem a medida nos olhos).
     private var focusNotMeasured: Bool {
         guard settings.focusLevel != .off, settings.focusTarget != .photo, let session else { return false }
-        let withFaces = session.photos.compactMap(\.analysis).filter { analysis in
-            analysis.faces.contains { $0.bounds.width >= PhotoAnalyzer.minimumFocusFaceWidth }
+        var hasFaces = false
+        for photo in session.photos {
+            for face in photo.analysis?.faces ?? [] where face.bounds.width >= PhotoAnalyzer.minimumFocusFaceWidth {
+                if face.eyeFocus != nil || face.faceFocus != nil { return false }
+                hasFaces = true
+            }
         }
-        guard !withFaces.isEmpty else { return false }
-        return !withFaces.contains { analysis in analysis.faces.contains { $0.eyeFocus != nil || $0.faceFocus != nil } }
+        return hasFaces
     }
 
     var body: some View {
@@ -51,7 +60,7 @@ struct SelectionTuner: View {
                 Text(settings.focusLevel.explanation)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Picker("Onde", selection: $settings.focusTarget) {
+                Picker("Onde conferir", selection: $settings.focusTarget) {
                     ForEach(FocusTarget.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -71,18 +80,16 @@ struct SelectionTuner: View {
             }
 
             Section {
-                rule("Desfocadas", \.blur)
-                rule("Foco no fundo", \.missedFocus)
-                rule("Caretas", \.expression)
-                rule("Olhos fechados", \.eyesClosed)
-                rule("Estouradas ou escuras", \.badExposure)
-                rule("Rosto cortado", \.croppedFace)
-                rule("Repetidas na sequência", \.duplicates)
+                ForEach(SelectionRule.allCases) { rule in
+                    Picker(rule.label, selection: $settings[dynamicMember: rule.setting]) {
+                        ForEach(RuleAction.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                }
                 Stepper(value: $settings.keepPerSequence, in: 1...5) {
-                    LabeledContent("Manter por sequência", value: "\(settings.keepPerSequence)")
+                    LabeledContent("Manter por sequência", value: Format.photos(settings.keepPerSequence))
                 }
                 .disabled(settings.duplicates == .ignore)
-                Picker("Rigor", selection: $settings.rigor) {
+                Picker("Rigor das regras", selection: $settings.rigor) {
                     ForEach(Rigor.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -93,12 +100,12 @@ struct SelectionTuner: View {
 
             Section {
                 Toggle(isOn: $settings.enabled) {
-                    Text("Rejeitar automaticamente")
+                    Text("Pré-selecionar as fotos")
                     Text("Desligado, todas as fotos ficam mantidas.")
                 }
                 if let session {
                     LabeledContent("Resultado") {
-                        Text("\(session.keptCount) mantidas · \(session.rejectedCount) rejeitadas")
+                        Text("\(Format.kept(session.keptCount)) · \(Format.rejected(session.rejectedCount))")
                             .monospacedDigit()
                             .contentTransition(.numericText())
                     }
@@ -116,32 +123,31 @@ struct SelectionTuner: View {
                     .help("Salva estas regras no perfil")
                 }
             } footer: {
-                Text("Muda só este evento. As fotos que você já revisou e as já editadas no Lightroom ficam como estão.")
+                Text("Muda só este evento. As fotos que você já revisou ficam como estão.")
             }
 
             Section {
                 LabeledContent {
-                    Button("Analisar Tudo de Novo") {
+                    Button("Analisar Tudo de Novo…") {
                         dismiss()
-                        model.reanalyze(sessionID, all: true)
+                        onAnalyzeAgain()
                     }
-                        .disabled(session?.status != .ready || model.jobs[sessionID]?.isRunning == true)
+                    .disabled(session?.status != .ready || model.isBusy(sessionID))
                 } label: {
                     Text("Análise completa")
-                    Text("Olha cada foto de novo (foco, rostos, luz, cena) e refaz a seleção e a pré-edição. Leva alguns minutos.")
+                    Text("Lê cada foto outra vez (foco, rostos, luz, cena) e refaz a seleção e a pré-edição. Leva o mesmo tempo que a primeira análise.")
                 }
             }
         }
         .formStyle(.grouped)
         .frame(width: 560, height: 640)
         .onChange(of: settings) {
-            withAnimation(.snappy) { model.applyCulling(settings, to: sessionID) }
+            // O ⌘Z já mudou o evento: aqui é só mostrar.
+            guard let session, settings != model.cullingSettings(for: session) else { return }
+            withAnimation(.snappy) { model.applyCulling(settings, to: sessionID, group: group) }
         }
-    }
-
-    private func rule(_ title: String, _ keyPath: WritableKeyPath<CullingSettings, RuleAction>) -> some View {
-        Picker(title, selection: Binding(get: { settings[keyPath: keyPath] }, set: { settings[keyPath: keyPath] = $0 })) {
-            ForEach(RuleAction.allCases, id: \.self) { Text($0.label).tag($0) }
+        .onChange(of: model.lastUndone) {
+            if let session { settings = model.cullingSettings(for: session) }
         }
     }
 }
@@ -172,7 +178,7 @@ struct LearningStatusLabel: View {
         case let .trained(model)?:
             var text = "Aprendeu com \(Format.photos(model.labels)) revisadas: acerta \(Format.percent(model.accuracy)) das suas escolhas (só as regras: \(Format.percent(model.rulesAccuracy)))."
             if let session {
-                let changed = session.photos.filter { $0.override == nil && $0.decision?.changedByLearning == true }.count
+                let changed = session.photos.lazy.filter { $0.override == nil && $0.decision?.changedByLearning == true }.count
                 if changed > 0 { text += " Neste evento, decidiu \(Format.photos(changed)) diferente das regras." }
             }
             return text
@@ -186,22 +192,6 @@ struct LearningStatusLabel: View {
             return "Para aprender, o app precisa de fotos mantidas e de rejeitadas nas suas revisões. Até lá valem as regras abaixo."
         case nil:
             return "Revise as fotos (Revisar) para o app aprender o seu critério. Até lá valem as regras abaixo."
-        }
-    }
-}
-
-/// Aviso na revisão: você editou fotos deste evento no Lightroom.
-struct LearnFromLightroomBanner: View {
-    let count: Int
-    var action: () -> Void
-
-    var body: some View {
-        NoticeBanner(
-            symbol: "sparkles",
-            title: "Você editou \(Format.photos(count)) deste evento no Lightroom",
-            message: "Ensine o app com as suas correções: nas próximas fotos parecidas ele já chega mais perto do seu resultado."
-        ) {
-            Button("Aprender com as Correções", action: action)
         }
     }
 }
