@@ -70,8 +70,8 @@ struct ProfileStylePart: View {
                 }
             }
             HStack {
-                Button("Importar Presets…") { importPresets(startingAt: nil) }
-                Button("Abrir Presets do Lightroom…") { importPresets(startingAt: AppModel.lightroomPresetsFolder) }
+                Button("Importar Presets…") { model.choosePresets(for: profileID) }
+                Button("Abrir Presets do Lightroom…") { model.choosePresets(for: profileID, startingAt: AppModel.lightroomPresetsFolder) }
             }
         } header: {
             Text("Presets")
@@ -91,7 +91,7 @@ struct ProfileStylePart: View {
                     .monospacedDigit()
             }
             HStack {
-                Button("Adicionar Fotos Editadas…", action: addExamples)
+                Button("Adicionar Fotos Editadas…") { model.chooseExamples(for: profileID) }
                     .disabled(model.learning != nil)
                 Button("Esquecer Exemplos…") { confirmsForgetting = true }
                     .disabled(examples == 0)
@@ -134,29 +134,6 @@ struct ProfileStylePart: View {
                 }
             }
         }
-    }
-
-    private func addExamples() {
-        guard let folder = Finder.chooseFolder(
-            title: "Fotos editadas",
-            message: "Escolha uma pasta exportada do Lightroom com “Original + Configurações” (RAW + XMP), ou a pasta de um evento já editado na aba Local.",
-            prompt: "Aprender"
-        ).first else { return }
-        model.learn(fromFolder: folder, profileID: profileID)
-    }
-
-    private func importPresets(startingAt folder: URL?) {
-        let urls = Finder.chooseFolder(
-            title: "Importar presets",
-            message: "Escolha arquivos .xmp de presets ou pastas com eles.",
-            prompt: "Importar",
-            startingAt: folder,
-            allowFiles: true,
-            allowMultiple: true,
-            fileExtensions: ["xmp"]
-        )
-        guard !urls.isEmpty else { return }
-        model.importPresets(urls, into: profileID)
     }
 
     private struct Symbol: Identifiable {

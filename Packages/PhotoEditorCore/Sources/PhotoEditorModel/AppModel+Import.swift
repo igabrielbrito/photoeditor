@@ -174,6 +174,7 @@ public extension AppModel {
 
         guard let profile = profile(order.profileID) ?? currentProfile else { return nil }
         preferences.lastProfileID = profile.id.uuidString
+        finishSetup()
         let folder = copies ? order.folder : source
         var session = ImportSession(eventName: order.eventName, folderPath: folder.path, profileID: profile.id, eventDate: order.eventDate, status: .copying)
         order.options.apply(to: &session, profile: profile)

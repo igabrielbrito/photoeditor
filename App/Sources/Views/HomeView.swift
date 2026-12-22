@@ -14,7 +14,7 @@ struct HomeView: View {
 
     var body: some View {
         Group {
-            if model.cards.isEmpty && recent.isEmpty && model.preparing == nil {
+            if model.cards.isEmpty && recent.isEmpty && model.preparing == nil && model.setup == nil {
                 ContentUnavailableView {
                     Label("Conecte um cartão", systemImage: "sdcard")
                 } description: {
@@ -30,6 +30,7 @@ struct HomeView: View {
                         if let preparing = model.preparing, preparing.total > 0 {
                             PreparingRow(preparing: preparing)
                         }
+                        if let setup = model.setup { SetupSection(setup: setup) }
                         cardsSection
                         if !recent.isEmpty { recentSection }
                     }
@@ -94,6 +95,82 @@ struct HomeView: View {
                     SessionTile(session: session, progress: model.jobs[session.id])
                 }
             }
+        }
+    }
+}
+
+/// A primeira vez: de onde vêm os ajustes e onde ficam as fotos.
+private struct SetupSection: View {
+    @Environment(AppModel.self) private var model
+    let setup: Setup
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Para começar")
+                        .font(.title2.weight(.semibold))
+                    Text("Quanto mais o app conhecer do seu jeito, melhor ele prepara as fotos. Dá para fazer agora ou depois, em Perfis.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Button("Concluir") { withAnimation(.smooth) { model.finishSetup() } }
+                    .buttonStyle(.glass)
+                    .controlSize(.large)
+                    .help("Tira estes passos do Início")
+            }
+            VStack(spacing: 0) {
+                ForEach(Setup.Step.allCases) { step in
+                    if step != Setup.Step.allCases.first { Divider().padding(.leading, 56) }
+                    row(step)
+                }
+            }
+            .background(.fill.quinary, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        }
+    }
+
+    private func row(_ step: Setup.Step) -> some View {
+        let isLearning = step == .examples && setup.learning != nil
+        return HStack(spacing: 14) {
+            Group {
+                if isLearning {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: setup.isDone(step) ? "checkmark.circle.fill" : "circle")
+                        .font(.title2)
+                        .foregroundStyle(setup.isDone(step) ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                }
+            }
+            .frame(width: 26)
+            .accessibilityLabel(setup.isDone(step) ? "Feito" : "Falta fazer")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(setup.title(step))
+                    .font(.headline)
+                Text(setup.detail(step, folder: Finder.displayPath(model.preferences.destinationRoot)))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            Button(setup.action(step)) { perform(step) }
+                .disabled(isLearning)
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
+        .accessibilityElement(children: .contain)
+    }
+
+    private func perform(_ step: Setup.Step) {
+        switch step {
+        case .presets:
+            model.choosePresets(for: setup.profileID, startingAt: AppModel.lightroomPresetsFolder)
+        case .examples:
+            model.chooseExamples(for: setup.profileID)
+        case .folder:
+            guard let folder = Finder.chooseFolder(title: "Onde criar as pastas de evento?", startingAt: model.preferences.destinationRoot).first else { return }
+            model.preferences.destinationRootPath = folder.path
         }
     }
 }

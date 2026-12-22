@@ -33,6 +33,8 @@ public extension AppModel {
         }
         for profile in profiles { loadKnowledge(of: profile.id) }
         sessions = sessionStore.loadIndex().map(Self.afterRestart)
+        // Quem já tem eventos não precisa dos passos da primeira vez.
+        if !sessions.isEmpty { finishSetup() }
         refreshCards(announce: false)
         refreshLightroomState()
         startWork = Task { await finishStart(format: format) }

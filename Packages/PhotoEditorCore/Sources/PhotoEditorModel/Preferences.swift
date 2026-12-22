@@ -72,6 +72,11 @@ public final class Preferences {
         didSet { defaults.set(showMenuBarIcon, forKey: "showMenuBarIcon") }
     }
 
+    /// Os passos da primeira vez já foram vistos (ou não fazem falta).
+    public var finishedSetup: Bool {
+        didSet { defaults.set(finishedSetup, forKey: "finishedSetup") }
+    }
+
     /// - Parameter defaults: onde guardar (os testes usam um separado).
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -88,6 +93,7 @@ public final class Preferences {
         quickAnalysis = defaults.bool(forKey: "lastQuickAnalysis")
         keepDownloaded = defaults.object(forKey: "keepDownloaded") as? Bool ?? true
         showMenuBarIcon = defaults.object(forKey: "showMenuBarIcon") as? Bool ?? true
+        finishedSetup = defaults.bool(forKey: "finishedSetup")
     }
 
     /// Imagens/PhotoEditor: fora do iCloud (a Mesa e os Documentos podem

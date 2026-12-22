@@ -6,7 +6,7 @@ import SwiftUI
 @main
 struct PhotoEditorApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    private let model = AppModel.live
+    private let model = AppModel.shared
 
     init() {
         TipsSetup.configure()
@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Snapshot.scheduleIfRequested()
         #endif
-        Launch.run(.live)
+        Launch.run(.shared)
         Task {
             // Garante a janela principal ao abrir o app, mesmo que ela
             // estivesse fechada da última vez.
@@ -94,7 +94,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Só pergunta se ainda há fotos que não saíram do cartão: a análise é
     /// salva enquanto acontece e continua de onde parou.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !Updater.shared.isRelaunching, !AppInfo.isDemo, let left = AppModel.live.photosLeftToCopy else { return .terminateNow }
+        guard !Updater.shared.isRelaunching, !AppInfo.isDemo, let left = AppModel.shared.photosLeftToCopy else { return .terminateNow }
         let alert = NSAlert()
         alert.messageText = "Encerrar no meio da cópia?"
         alert.informativeText = (left > 0 ? "\(Format.photos(left)) ainda não \(left == 1 ? "foi copiada" : "foram copiadas")." : "As fotos ainda estão sendo copiadas.")

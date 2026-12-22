@@ -72,6 +72,12 @@ enum DemoData {
     private static func open(_ screen: String, in model: AppModel, main: UUID, running: UUID, profile: UUID) {
         model.selection = .home
         switch screen {
+        case "first":
+            // Primeira vez: nada importado ainda.
+            model.sessions = []
+            model.cards = []
+            model.jobs = [:]
+            model.exampleCounts = [:]
         case "session":
             model.selection = .session(main)
         case "several":
@@ -115,10 +121,11 @@ enum DemoData {
         case "done":
             // O "Pronto" da análise, com uma foto que não abriu.
             if let index = model.sessions.firstIndex(where: { $0.id == main }) {
-                model.live[main] = LiveAnalysis()
+                var live = LiveAnalysis()
+                live.summary = EventProcessor.summary(of: model.sessions[index], presetNames: Dictionary((model.presets[profile] ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
+                live.summary?.failures = ["arquivo com defeito": 1]
+                model.live[main] = live
                 model.jobs[main] = JobProgress(phase: .done, completed: 64, total: 64)
-                model.jobs[main]?.summary = EventProcessor.summary(of: model.sessions[index], presetNames: Dictionary((model.presets[profile] ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
-                model.jobs[main]?.summary?.failures = ["arquivo com defeito": 1]
             }
             model.selection = .session(main)
         case "import", "import-options":

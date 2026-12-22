@@ -4,7 +4,7 @@ import PhotoEditorModel
 
 extension AppModel {
     /// O app que as janelas mostram.
-    static let live = AppModel(
+    static let shared = AppModel(
         place: AppInfo.place,
         mac: Mac(),
         tools: .live,
@@ -21,6 +21,31 @@ extension AppModel {
             prompt: "Continuar"
         ).first else { return }
         requestImport(folder: folder)
+    }
+
+    /// Escolhe presets do Lightroom (arquivos ou pastas) para o perfil.
+    func choosePresets(for profileID: UUID, startingAt folder: URL? = nil) {
+        let urls = Finder.chooseFolder(
+            title: "Importar presets",
+            message: "Escolha arquivos .xmp de presets ou pastas com eles.",
+            prompt: "Importar",
+            startingAt: folder,
+            allowFiles: true,
+            allowMultiple: true,
+            fileExtensions: ["xmp"]
+        )
+        guard !urls.isEmpty else { return }
+        importPresets(urls, into: profileID)
+    }
+
+    /// Escolhe uma pasta de fotos editadas para o perfil aprender.
+    func chooseExamples(for profileID: UUID) {
+        guard let folder = Finder.chooseFolder(
+            title: "Fotos editadas",
+            message: "Escolha uma pasta exportada do Lightroom com “Original + Configurações” (RAW + XMP), ou a pasta de um evento já editado na aba Local.",
+            prompt: "Aprender"
+        ).first else { return }
+        learn(fromFolder: folder, profileID: profileID)
     }
 
     /// "Salvar Diagnóstico…": pergunta onde salvar o arquivo.

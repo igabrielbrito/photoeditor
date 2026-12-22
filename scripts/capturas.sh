@@ -45,9 +45,8 @@ shoot() {
   sleep 0.5
 }
 
-# Muda o tamanho da tela da máquina do CI. Sem esse tamanho, a janela é
-# desenhada nele do mesmo jeito (só a foto da tela fica cortada).
-screen() { swift "$HERE/tela.swift" "$1" "$2" || true; }
+# Muda o tamanho da tela da máquina do CI (a janela ocupa a tela toda).
+screen() { swift "$HERE/tela.swift" "$1" "$2" || echo "::warning::A tela não mudou para $1×$2"; }
 
 main=(home session review import)
 if [[ -n "$FEW" ]]; then
@@ -56,7 +55,7 @@ if [[ -n "$FEW" ]]; then
 fi
 
 # Janela pequena: o menor tamanho em que o app precisa funcionar bem.
-for name in home session several selection edit lightroom progress done import import-options \
+for name in home first session several selection edit lightroom progress done import import-options \
             profiles precision scenes preview review update training training-hud \
             settings settings-analysis settings-data shortcuts; do
   shoot "$name" --screen "$name"
@@ -64,11 +63,11 @@ done
 shoot home-dark --screen home --appearance dark
 shoot session-dark --screen session --appearance dark
 
-# O tamanho do MacBook Pro 14" e uma tela grande.
-screen 1512 982
-for name in "${main[@]}" selection; do shoot "$name-medium" --screen "$name" --window 1512x945; done
+# Perto do tamanho do MacBook Pro 14" e uma tela grande.
+screen 1600 900
+for name in "${main[@]}" selection; do shoot "$name-medium" --screen "$name"; done
 screen 1920 1080
-for name in "${main[@]}"; do shoot "$name-large" --screen "$name" --window 1920x1050; done
+for name in "${main[@]}"; do shoot "$name-large" --screen "$name"; done
 
 # Ícone como o Finder mostra.
 swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$APP" "$OUT/icon.png" || true
