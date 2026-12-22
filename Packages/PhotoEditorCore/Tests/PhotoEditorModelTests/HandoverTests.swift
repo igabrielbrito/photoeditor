@@ -48,6 +48,31 @@ final class HandoverTests: XCTestCase {
         XCTAssertFalse(handover.isNeeded)
     }
 
+    /// Duas cópias abertas gravariam uma por cima da outra.
+    func testWaitsForTheOtherCopyToClose() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        await stage.open()
+        let place = stage.model.place
+        func copy() -> AppModel { AppModel(place: place, mac: stage.mac, tools: stage.lab.tools, preferences: Preferences(defaults: stage.defaults)) }
+
+        var isOtherOpen = true
+        let model = copy()
+        model.waitToOpen(while: { isOtherOpen }, then: { model.start() })
+        XCTAssertEqual(model.preparing?.title, "Feche a outra cópia do app para continuar")
+        XCTAssertEqual(model.preparing?.isShown, true)
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertFalse(model.started)
+        isOtherOpen = false
+        try await stage.wait { model.isReady }
+        XCTAssertNil(model.preparing)
+
+        let alone = copy()
+        alone.waitToOpen(while: { false }, then: { alone.start() })
+        XCTAssertTrue(alone.started, "sozinho, abre na hora")
+        await alone.waitForStart()
+    }
+
     func testFailureKeepsTheDevAndCanBeTriedAgain() async throws {
         let stage = try Stage()
         defer { stage.close() }

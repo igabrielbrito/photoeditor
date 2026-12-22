@@ -219,6 +219,54 @@ final class OldDataTests: XCTestCase {
         XCTAssertEqual(model.session(old.event.id)?.summary.analyzed, 8)
     }
 
+    /// A versão anterior ficou aberta ao mesmo tempo e gravou o arquivo antigo
+    /// de novo, depois de o evento já ter passado para o formato novo.
+    @MainActor
+    func testAnOldCopyLeftOpenNeverUndoesTheNewWork() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        var old = try OldData(stage, photos: 20)
+        old.event.photos[2].override = .keep
+        try old.write(to: stage)
+        let id = old.event.id, file = stage.support.appendingPathComponent("Sessions/\(id.uuidString).json")
+        func write(at date: Date) throws {
+            try old.write(to: stage)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        }
+        func copies(_ model: AppModel) throws -> [String] {
+            try model.safety.backups().filter(\.isKept).flatMap { try FileManager.default.contentsOfDirectory(atPath: $0.url.appendingPathComponent("Sessions").path) }.filter { $0.hasPrefix(id.uuidString) }.sorted()
+        }
+
+        var model = await stage.open()
+        XCTAssertEqual(try copies(model).count, 1)
+        await model.loadPhotos(of: id)
+        model.setVerdict(.reject, for: ["IMG_0007.CR2"], in: id)
+        await model.settleSidecars(id)
+        model.flushPendingWrites()
+
+        // O arquivo antigo é mais velho que a sua última decisão: vale o que está no formato novo.
+        old.event.photos[8].override = .reject
+        try write(at: Date(timeIntervalSinceNow: -600))
+        model = await stage.open()
+        XCTAssertEqual(model.sessions.map(\.id), [id])
+        await model.loadPhotos(of: id)
+        XCTAssertEqual(model.session(id)?.photos.filter { $0.override != nil }.map(\.id), ["IMG_0003.CR2", "IMG_0007.CR2"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(try copies(model).count, 2, "nenhum dos arquivos antigos é apagado")
+        model.flushPendingWrites()
+
+        // Você continuou na versão anterior: vale o que você fez lá, e o que estava aqui fica guardado.
+        old.event.photos[9].override = .reject
+        try write(at: Date(timeIntervalSinceNow: 600))
+        model = await stage.open()
+        XCTAssertEqual(model.sessions.map(\.id), [id])
+        await model.loadPhotos(of: id)
+        XCTAssertEqual(model.session(id)?.photos.filter { $0.override != nil }.map(\.id), ["IMG_0003.CR2", "IMG_0009.CR2", "IMG_0010.CR2"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(try copies(model).count, 4)
+        XCTAssertNil(model.alert)
+    }
+
     @MainActor
     func testDataFromANewerVersionIsLeftAlone() async throws {
         let stage = try Stage()

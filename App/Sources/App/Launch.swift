@@ -76,14 +76,19 @@ enum Launch {
             return
         }
         #endif
-        let updater = Updater.shared
-        updater.prepareForQuit = { model.flushPendingWrites() }
-        Updater.removeLeftovers()
-        if let handover = AppInfo.handover {
-            model.bringData(handover, isOtherOpen: { AppInfo.isDevelopmentAppOpen }, then: { open(model, updater) })
-        } else {
-            open(model, updater)
-        }
+        // O teste do CI usa outra pasta: não disputa os dados com ninguém.
+        let isTest = AppInfo.testFolder != nil
+        if !isTest { AppLocation.closeOlderCopies() }
+        model.waitToOpen(while: { !isTest && AppLocation.isOtherCopyOpen }, then: {
+            let updater = Updater.shared
+            updater.prepareForQuit = { model.flushPendingWrites() }
+            Updater.removeLeftovers()
+            if let handover = AppInfo.handover {
+                model.bringData(handover, isOtherOpen: { AppInfo.isDevelopmentAppOpen }, then: { open(model, updater) })
+            } else {
+                open(model, updater)
+            }
+        })
     }
 
     /// Com os dados no lugar, o app abre.
@@ -96,8 +101,10 @@ enum Launch {
         // No teste do CI, o app não oferece se mudar para Aplicativos.
         guard AppInfo.testFolder == nil else { return }
         Task {
-            try? await Task.sleep(for: .seconds(1.5))
-            AppLocation.checkAtLaunch()
+            // Primeiro os seus eventos: a primeira abertura de uma versão pode
+            // levar um tempo, e o app pode ter algo mais importante para dizer.
+            repeat { try? await Task.sleep(for: .seconds(1.5)) } while !model.dataIsNewer && (!model.isReady || model.isWorking || model.alert != nil || model.importRequest != nil)
+            AppLocation.checkAtLaunch(model)
         }
         Task {
             // A cada 3 horas, vê se já passou um dia da última procura. Nunca

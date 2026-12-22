@@ -59,7 +59,7 @@ enum SpeedTest {
         var before = decided()
         await measure("decidir nas miniaturas") { await press(["p", "x"], times: 20, every: 120, in: window) }
         note("  \(decided() - before) de 20 teclas decidiram")
-        let ids = Set((model.session(id)?.photos ?? []).prefix(1000).map(\.id))
+        let ids = (model.session(id)?.photos ?? []).prefix(1000).map(\.id)
         await measure("rejeitar 1.000 de uma vez") { model.setVerdict(.reject, for: ids, in: id) }
         await measure("desfazer") { _ = await model.undoNow() }
         await measure("mudar a seleção do evento", then: 3000) {

@@ -63,6 +63,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **O que o app aprendeu não some mais.** Se um arquivo estragar, ele é separado, o que está bom é recuperado e o app avisa. Há cópias automáticas dos seus dados.
 - **Ajustes › Dados**, nova: voltar a uma cópia, exportar tudo e **Salvar Diagnóstico**, um registro sem fotos nem nomes, para descobrir a causa quando algo travar.
 - Na primeira abertura, os eventos passam para o formato novo. O app guarda antes uma cópia dos seus dados.
+- **Duas cópias do app nunca ficam abertas ao mesmo tempo.** A que você abrir por último fica, e a outra encerra: antes, uma podia gravar por cima da outra.
 
 ### Perfil, Ajustes e atualização (0.11.0)
 - **Primeira vez em três passos**, no Início: os seus presets, fotos que você já editou e a pasta dos eventos. Nenhum é obrigatório.

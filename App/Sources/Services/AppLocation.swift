@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import PhotoEditorModel
 
 /// Mantém uma única cópia do app, em Aplicativos.
 ///
@@ -9,49 +10,75 @@ import Foundation
 ///   atualização pelo app funciona.
 /// - Em Aplicativos, procura outras cópias dele mesmo (builds antigos em
 ///   Transferências) e oferece mandar para o Lixo.
+///
+/// Com duas cópias abertas, a que abriu por último fica, e pede para a outra
+/// encerrar: elas usam os mesmos dados.
 @MainActor
 enum AppLocation {
     private static var current: URL { Bundle.main.bundleURL }
+
+    // MARK: - Duas cópias abertas
+
+    private static var openCopies: [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: AppInfo.bundleIdentifier)
+            .filter { !$0.isTerminated && $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
+    }
+
+    static var isOtherCopyOpen: Bool { !openCopies.isEmpty }
+
+    /// Pede como quem usa "Encerrar": ela salva tudo e, se estiver copiando
+    /// fotos, pergunta antes.
+    static func closeOlderCopies() {
+        let me = NSRunningApplication.current
+        func order(_ app: NSRunningApplication) -> (Date, pid_t) { (app.launchDate ?? .distantPast, app.processIdentifier) }
+        for app in openCopies where order(app) < (me.launchDate ?? Date(), me.processIdentifier) { _ = app.terminate() }
+    }
 
     static var isInApplications: Bool {
         let path = current.deletingLastPathComponent().path
         return path == "/Applications" || path == NSHomeDirectory() + "/Applications"
     }
 
-    /// Chamado ao abrir o app (fora do modo demonstração).
-    static func checkAtLaunch() {
+    /// Chamado depois de abrir o app (fora do modo demonstração).
+    static func checkAtLaunch(_ model: AppModel) {
         guard !AppInfo.isDemo, !ProcessInfo.processInfo.arguments.contains("--install-update") else { return }
         if isInApplications {
-            offerToRemoveOldCopies()
+            offerToRemoveOldCopies(model)
         } else {
-            offerToMove()
+            offerToMove(model)
         }
     }
 
     // MARK: - Mover para Aplicativos
 
-    private static func offerToMove() {
+    private static func offerToMove(_ model: AppModel) {
         let defaults = UserDefaults.standard
         let key = "declinedMoveFrom"
         if defaults.string(forKey: key) == current.path { return }
 
-        let alert = NSAlert()
-        alert.messageText = "Mover para a pasta Aplicativos?"
-        alert.informativeText = "O \(AppInfo.displayName) está aberto fora de Aplicativos. Em Aplicativos ele fica num lugar só: o ícone do Dock continua valendo e as atualizações pelo app funcionam. A versão que estiver lá é substituída; perfis e eventos continuam."
-        alert.addButton(withTitle: "Mover para Aplicativos")
-        alert.addButton(withTitle: "Agora Não")
-        NSApp.activate()
-        guard alert.runModal() == .alertFirstButtonReturn else {
-            defaults.set(current.path, forKey: key)
-            return
-        }
-        do {
-            try moveToApplications()
-        } catch {
-            let failure = NSAlert()
-            failure.messageText = "Não foi possível mover"
-            failure.informativeText = "\(error.localizedDescription)\n\nVocê pode arrastar o app para Aplicativos pelo Finder."
-            failure.runModal()
+        model.alert = AppAlert(
+            title: "Mover para a pasta Aplicativos?",
+            message: "O \(AppInfo.displayName) está aberto fora de Aplicativos. Em Aplicativos ele fica num lugar só: o ícone do Dock continua valendo e as atualizações pelo app funcionam. A versão que estiver lá é substituída; perfis e eventos continuam.",
+            buttons: [
+                AppAlert.Button("Mover para Aplicativos", role: .main) { move(model) },
+                AppAlert.Button("Agora Não", role: .cancel) { defaults.set(current.path, forKey: key) }
+            ]
+        )
+    }
+
+    private static func move(_ model: AppModel) {
+        Task {
+            // Com um aviso aberto, o macOS não deixa o app encerrar nem mostrar outro.
+            for _ in 0..<40 where NSApp.windows.contains(where: { $0.attachedSheet != nil }) { try? await Task.sleep(for: .milliseconds(50)) }
+            do {
+                model.flushPendingWrites()
+                try moveToApplications()
+            } catch {
+                model.alert = AppAlert(
+                    title: "Não foi possível mover",
+                    message: "\(error.localizedDescription)\n\nVocê pode arrastar o app para Aplicativos pelo Finder."
+                )
+            }
         }
     }
 
@@ -63,16 +90,6 @@ enum AppLocation {
             try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         let destination = folder.appendingPathComponent(current.lastPathComponent)
-
-        // A versão antiga aberta precisa fechar antes da troca.
-        for app in NSRunningApplication.runningApplications(withBundleIdentifier: AppInfo.bundleIdentifier)
-        where app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
-            _ = app.terminate()
-        }
-        let deadline = Date().addingTimeInterval(5)
-        while Date() < deadline, NSRunningApplication.runningApplications(withBundleIdentifier: AppInfo.bundleIdentifier).count > 1 {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        }
 
         if fileManager.fileExists(atPath: destination.path) {
             try fileManager.trashItem(at: destination, resultingItemURL: nil)
@@ -113,25 +130,22 @@ enum AppLocation {
             }
     }
 
-    private static func offerToRemoveOldCopies() {
+    private static func offerToRemoveOldCopies(_ model: AppModel) {
         let defaults = UserDefaults.standard
         let key = "keptAppCopies"
         let declined = Set(defaults.stringArray(forKey: key) ?? [])
         let copies = otherCopies().filter { !declined.contains($0.path) }
         guard !copies.isEmpty else { return }
 
-        let alert = NSAlert()
-        alert.messageText = copies.count == 1 ? "Há outra cópia do \(AppInfo.displayName) no Mac" : "Há \(copies.count) cópias antigas do \(AppInfo.displayName) no Mac"
         let list = copies.prefix(8).map { "• " + displayPath($0) }.joined(separator: "\n")
-        alert.informativeText = "\(list)\n\nMandar para o Lixo? A versão em uso, em Aplicativos, continua. Se alguma estiver fixada no Dock, fixe esta no lugar."
-        alert.addButton(withTitle: "Mandar para o Lixo")
-        alert.addButton(withTitle: "Manter")
-        NSApp.activate()
-        guard alert.runModal() == .alertFirstButtonReturn else {
-            defaults.set(Array(declined.union(copies.map(\.path))), forKey: key)
-            return
-        }
-        NSWorkspace.shared.recycle(copies) { _, _ in }
+        model.alert = AppAlert(
+            title: copies.count == 1 ? "Há outra cópia do \(AppInfo.displayName) no Mac" : "Há \(copies.count) cópias antigas do \(AppInfo.displayName) no Mac",
+            message: "\(list)\n\nMandar para o Lixo? A versão em uso, em Aplicativos, continua. Se alguma estiver fixada no Dock, fixe esta no lugar.",
+            buttons: [
+                AppAlert.Button("Mandar para o Lixo", role: .main) { NSWorkspace.shared.recycle(copies) { _, _ in } },
+                AppAlert.Button("Manter", role: .cancel) { defaults.set(Array(declined.union(copies.map(\.path))), forKey: key) }
+            ]
+        )
     }
 
     private static func displayPath(_ url: URL) -> String {

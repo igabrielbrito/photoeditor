@@ -465,8 +465,12 @@ public final class SessionStore: @unchecked Sendable {
 
     /// Passa um evento antigo para o formato novo, confere, e guarda o arquivo
     /// original em `backup`. Devolve o evento sem as fotos.
-    /// - Parameter prepare: acertos no evento antes de gravar.
-    public func convertLegacy(_ id: UUID, backup: URL, prepare: (inout ImportSession) -> Void = { _ in }) -> ImportSession? {
+    /// - Parameters:
+    ///   - isLate: tudo já tinha passado para o formato novo, e a versão anterior
+    ///     gravou o arquivo antigo de novo. Vale o que foi gravado por último, e o
+    ///     outro também fica em `backup`.
+    ///   - prepare: acertos no evento antes de gravar.
+    public func convertLegacy(_ id: UUID, backup: URL, isLate: Bool = false, prepare: (inout ImportSession) -> Void = { _ in }) -> ImportSession? {
         lock.lock(); defer { lock.unlock() }
         let url = legacyFile(id)
         guard let data = try? Data(contentsOf: url) else { return nil }
@@ -474,6 +478,18 @@ public final class SessionStore: @unchecked Sendable {
             let kept = safety?.setAside(url)
             safety?.report(DataProblem(what: "Evento \(id.uuidString)", recovered: 0, lost: 1, keptAt: kept))
             return nil
+        }
+        if isLate, let current = load(id), !current.photos.isEmpty || session.photos.isEmpty {
+            known[id] = nil
+            do {
+                if savedAt(id) >= modified(url) {
+                    try keep(url, in: backup)
+                    return current.withoutPhotos
+                }
+                try keep(folder(for: id), in: backup)
+            } catch {
+                return nil
+            }
         }
         prepare(&session)
         do {
@@ -488,15 +504,34 @@ public final class SessionStore: @unchecked Sendable {
                 return nil
             }
             known[id] = nil
-            try fileManager.createDirectory(at: backup, withIntermediateDirectories: true)
-            let target = backup.appendingPathComponent(url.lastPathComponent)
-            if fileManager.fileExists(atPath: target.path) { try fileManager.removeItem(at: url) } else { try fileManager.moveItem(at: url, to: target) }
+            try keep(url, in: backup)
             return saved.withoutPhotos
         } catch {
             known[id] = nil
             try? fileManager.removeItem(at: folder(for: id))
             return nil
         }
+    }
+
+    /// Guarda sem trocar o que já está lá: "nome.json", "nome 2.json"…
+    private func keep(_ item: URL, in backup: URL) throws {
+        try fileManager.createDirectory(at: backup, withIntermediateDirectories: true)
+        let name = item.deletingPathExtension().lastPathComponent, type = item.pathExtension
+        var target = backup.appendingPathComponent(item.lastPathComponent), number = 2
+        while fileManager.fileExists(atPath: target.path) {
+            target = backup.appendingPathComponent("\(name) \(number)" + (type.isEmpty ? "" : ".\(type)"))
+            number += 1
+        }
+        try fileManager.moveItem(at: item, to: target)
+    }
+
+    private func modified(_ url: URL) -> Date {
+        ((try? fileManager.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date) ?? .distantPast
+    }
+
+    /// Quando o evento foi gravado pela última vez no formato novo.
+    private func savedAt(_ id: UUID) -> Date {
+        ["event", "choices"].map { modified(folder(for: id).appendingPathComponent("\($0).json")) }.max() ?? .distantPast
     }
 
     /// O nome da foto e o da análise são sempre o mesmo no formato novo.

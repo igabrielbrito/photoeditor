@@ -196,7 +196,7 @@ private struct PreparingRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(preparing.title)
                 .font(.headline)
-            if preparing.work != .waiting {
+            if !preparing.isWaiting {
                 ProgressView(value: Double(preparing.done), total: Double(max(preparing.total, 1)))
                     .accessibilityLabel(preparing.title)
             }

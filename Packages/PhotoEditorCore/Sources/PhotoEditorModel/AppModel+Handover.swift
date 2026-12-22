@@ -2,6 +2,28 @@ import Foundation
 import PhotoEditorCore
 
 public extension AppModel {
+    /// Só abre quando não houver outra cópia deste app aberta: duas gravando nos
+    /// mesmos dados fariam uma apagar o que a outra fez.
+    func waitToOpen(while isOtherOpen: @escaping @MainActor () -> Bool, then open: @escaping @MainActor () -> Void) {
+        guard !started, startWork == nil else { return }
+        guard isOtherOpen() else { return open() }
+        log.write("outra cópia do app está aberta")
+        preparing = Preparation(.otherCopy)
+        startWork = Task {
+            await wait(.otherCopy, while: isOtherOpen)
+            preparing = nil
+            startWork = nil
+            open()
+        }
+    }
+
+    private func wait(_ work: Preparation.Work, while isOpen: @MainActor () -> Bool) async {
+        while isOpen() {
+            if preparing?.work != work { preparing = Preparation(work) }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+    }
+
     /// A primeira vez da versão final: traz do Dev os perfis, os eventos e tudo
     /// o que o app aprendeu, e só depois abre.
     /// - Parameters:
@@ -14,10 +36,7 @@ public extension AppModel {
                 dataIsNewer = true
                 return
             }
-            while isOtherOpen() {
-                if preparing?.work != .waiting { preparing = Preparation(.waiting) }
-                try? await Task.sleep(for: .milliseconds(500))
-            }
+            await wait(.waiting, while: isOtherOpen)
             preparing = Preparation(.bringing)
             let result = await Disk.run {
                 Result {

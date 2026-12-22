@@ -10,6 +10,8 @@ public struct Preparation: Equatable, Sendable {
         case bringing
         /// O Dev está aberto: os dados só vêm quando ele fechar.
         case waiting
+        /// Outra cópia deste app está aberta, com os mesmos dados.
+        case otherCopy
     }
 
     public var work: Work
@@ -24,12 +26,15 @@ public struct Preparation: Equatable, Sendable {
 
     /// Sem eventos antigos, não há o que mostrar.
     public var isShown: Bool { work != .converting || total > 0 }
+    /// Está esperando você fechar um app, sem nada em andamento.
+    public var isWaiting: Bool { work == .waiting || work == .otherCopy }
 
     public var title: String {
         switch work {
         case .converting: return "Preparando os seus eventos para a versão nova…"
         case .bringing: return "Trazendo os seus dados do PhotoEditor Dev…"
         case .waiting: return "Feche o PhotoEditor Dev para continuar"
+        case .otherCopy: return "Feche a outra cópia do app para continuar"
         }
     }
 
@@ -39,6 +44,7 @@ public struct Preparation: Equatable, Sendable {
         case .converting: return "\(count). Uma cópia de tudo ficou guardada antes."
         case .bringing: return "\(count). Os originais continuam lá."
         case .waiting: return "Os seus perfis, eventos e o que o app aprendeu vêm para cá assim que ele fechar."
+        case .otherCopy: return "Ela usa os mesmos dados, e uma gravaria por cima da outra. Os seus eventos abrem aqui assim que ela fechar."
         }
     }
 }
@@ -115,7 +121,8 @@ extension AppModel {
         let old = await Disk.run(on: Disk.sessions) { store.legacyEvents() }
         guard !old.isEmpty || format == 1 else { return true }
         preparing = Preparation(done: 0, total: old.count)
-        log.write("passando \(old.count) eventos para o formato novo")
+        // Com tudo já convertido, foi a versão anterior que gravou de novo.
+        log.write("passando \(old.count) eventos para o formato novo\(format == 1 ? "" : " (a versão anterior foi usada depois desta)")")
 
         // Antes de mudar qualquer coisa, uma cópia de tudo.
         let backup: URL
@@ -139,7 +146,7 @@ extension AppModel {
             preparing = Preparation(done: index, total: old.count)
             let events = backup.appendingPathComponent("Sessions", isDirectory: true)
             let converted = await Disk.run(on: Disk.sessions) {
-                store.convertLegacy(id, backup: events) { session in
+                store.convertLegacy(id, backup: events, isLate: format != 1) { session in
                     Self.prepare(&session, owner: owners[session.profileID], feedback: feedback[session.profileID] ?? [], reviews: profileStore)
                 }
             }
