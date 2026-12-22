@@ -93,6 +93,8 @@ enum Launch {
         #if DEMO
         updater.installFromArgumentIfRequested()
         #endif
+        // No teste do CI, o app não oferece se mudar para Aplicativos.
+        guard AppInfo.testFolder == nil else { return }
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             AppLocation.checkAtLaunch()

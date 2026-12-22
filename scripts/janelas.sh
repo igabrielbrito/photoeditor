@@ -28,6 +28,8 @@ for name in "${screens[@]}"; do
   pkill -f "$PROCESS" || true
   if [[ "$(tail -1 "$notes" 2>/dev/null)" == fim ]]; then
     echo "$name: passou por $(wc -l < "$notes" | tr -d ' ') passos"
+    # As colunas com tudo aberto: na menor janela, no meio e na maior.
+    grep -E "^(960|1240|1920):" "$notes" | head -3
   else
     failed=1
     echo "::error::O app fechou sozinho (ou travou) no teste da janela, na tela $name"

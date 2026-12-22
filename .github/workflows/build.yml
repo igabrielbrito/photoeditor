@@ -24,7 +24,7 @@ on:
         options: [Dev, Release]
         default: Dev
       quick:
-        description: Só compilar e testar as janelas (sem os outros testes nem capturas)
+        description: Só compilar e testar no Mac (janelas e importação), sem os outros testes nem capturas
         type: boolean
         default: false
       sdk:
@@ -162,6 +162,14 @@ jobs:
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
           scripts/janelas.sh "$APP" janelas
+
+      - name: Testar uma importação de verdade
+        # Um cartão de mentira (imagem de disco com fotos RAW desenhadas na
+        # hora), do cartão ao XMP. Se algo falhar, nada é publicado.
+        if: steps.meta.outputs.config == 'Dev' && !(inputs.quick && inputs.machine)
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          scripts/importacao.sh "$APP" shots/importacao
 
       - uses: actions/upload-artifact@v4
         if: "!cancelled() && (steps.windows.outcome == 'success' || steps.windows.outcome == 'failure')"

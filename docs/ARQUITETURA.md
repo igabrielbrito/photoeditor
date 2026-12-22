@@ -87,6 +87,9 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - `--demo` carrega dados de exemplo numa pasta separada; `--screen <tela>` escolhe a tela (lista em
   `DemoData.open`); `--window 1512x945`, o tamanho; `--snapshot arquivo.png` salva a janela e fecha.
   Só existem no canal Dev, e quem usa é o CI (`scripts/capturas.sh`).
+- `--import-test <pasta>` usa o app de verdade com um cartão de mentira, com os dados nessa pasta
+  (`ImportTest`, `scripts/importacao.sh`). As fotos RAW são desenhadas por `scripts/cartao_de_teste.py`:
+  nenhuma foto de ninguém entra no repositório, que é público.
 
 ## Onde ficam os dados
 

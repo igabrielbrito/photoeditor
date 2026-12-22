@@ -1,0 +1,99 @@
+#!/bin/bash
+# Usa o app de verdade, do cartão ao XMP, com um cartão de mentira: uma imagem
+# de disco com fotos RAW desenhadas na hora. O app faz a parte dele e confere o
+# resultado (App/Sources/Support/ImportTest.swift); aqui ficam as mãos: ligar o
+# cartão, abrir o app de novo e ver se nada mudou no cartão.
+# Uso: scripts/importacao.sh <app> <pasta do resultado>
+set -uo pipefail
+APP="$1"
+OUT="$2"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")
+PROCESS="$APP/Contents/MacOS/$EXE"
+VOLUME=/Volumes/EOS_DIGITAL
+WORK=$(mktemp -d)
+mkdir -p "$OUT" "$WORK/teste" "$WORK/DCIM" "$WORK/depois"
+OUT="$(cd "$OUT" && pwd)"
+NOTES="$WORK/teste/resultado.txt"
+defaults write com.apple.CrashReporter DialogType none
+
+problem() {
+  echo "::error::Teste de importação: $1"
+  screencapture -x -o "$OUT/importacao.screen.png" || true
+  pkill -9 -f "$PROCESS" || true
+  hdiutil detach -force -quiet "$VOLUME" 2>/dev/null || true
+  save
+  exit 1
+}
+
+save() {
+  cp "$NOTES" "$WORK"/*.err "$OUT/" 2>/dev/null || true
+  cat "$NOTES" 2>/dev/null
+}
+
+# As fotos e os dois cartões: o do começo do culto e o mesmo, com mais fotos.
+python3 -m venv "$WORK/python" >/dev/null && "$WORK/python/bin/pip" install -q --disable-pip-version-check numpy pillow \
+  && "$WORK/python/bin/python" "$HERE/cartao_de_teste.py" "$WORK/DCIM" "$WORK/depois" || problem "as fotos não foram desenhadas"
+
+make_card() {
+  hdiutil create -quiet -size 220m -fs ExFAT -volname EOS_DIGITAL "$1" \
+    && hdiutil attach -quiet -nobrowse "$1" \
+    && cp -R "$WORK/DCIM" "$VOLUME/" \
+    && { [[ -z "${2:-}" ]] || cp "$WORK/depois"/* "$VOLUME/DCIM/100EOS5D/"; } \
+    && hdiutil detach -quiet "$VOLUME"
+}
+make_card "$WORK/cartao1.dmg" && make_card "$WORK/cartao2.dmg" com-mais-fotos || problem "o cartão de mentira não foi criado"
+
+# Espera um texto novo nas anotações do app (ou a falha, ou o app fechar).
+await() {
+  local text="$1" seconds="$2" seen="$3"
+  for _ in $(seq 1 $((seconds * 2))); do
+    tail -n "+$((seen + 1))" "$NOTES" 2>/dev/null | grep -q "FALHOU" && return 1
+    tail -n "+$((seen + 1))" "$NOTES" 2>/dev/null | grep -q "$text" && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+closed() {
+  for _ in $(seq 1 60); do
+    pgrep -f "$PROCESS" >/dev/null || return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+# Uma vez que o app abre: liga o cartão quando ele pedir e espera até o texto.
+part() {
+  local name="$1" card="$2" end="$3" seen
+  seen=$([[ -f "$NOTES" ]] && wc -l < "$NOTES" | tr -d ' ')
+  open -n -F --stderr "$WORK/$name.err" "$APP" --args --import-test "$WORK/teste"
+  if [[ -n "$card" ]]; then
+    await "pode ligar o cartão" 60 "${seen:-0}" || problem "$name: o app não chegou a pedir o cartão"
+    hdiutil attach -quiet "$card" || problem "$name: o cartão não montou"
+    if [[ "$name" == evento-novo ]]; then
+      # A tela de importação e a da análise, com um cartão de verdade.
+      await "novas," 60 "${seen:-0}" && sleep 1 && screencapture -x -o "$OUT/importar.screen.png"
+      await "sugestão do app" 60 "${seen:-0}" && sleep 3 && screencapture -x -o "$OUT/analise.screen.png"
+    fi
+  fi
+  await "$end" 420 "${seen:-0}" || problem "$name: $(grep FALHOU "$NOTES" | tail -1 | sed -E 's/.*FALHOU: //')"
+  closed || problem "$name: o app não fechou"
+}
+
+part evento-novo "$WORK/cartao1.dmg" "fim"
+part mais-fotos "$WORK/cartao2.dmg" "o app cai no meio da análise"
+hdiutil detach -force -quiet "$VOLUME" 2>/dev/null || true
+part continuar "" "fim"
+
+# O cartão continua igual, sem nada a mais.
+hdiutil attach -quiet -readonly -nobrowse "$WORK/cartao1.dmg" || problem "o cartão não abriu depois do teste"
+changes=$(diff -r "$WORK/DCIM" "$VOLUME/DCIM" 2>&1)
+hdiutil detach -quiet "$VOLUME" || true
+[[ -z "$changes" ]] || problem "o cartão mudou: $changes"
+
+# O diagnóstico não leva nomes.
+if unzip -p "$WORK/teste/diagnostico.zip" | grep -aqi "Culto de Teste\|IMG_0"; then problem "o diagnóstico leva nomes de eventos ou de fotos"; fi
+
+save
+echo "Teste de importação: tudo certo"

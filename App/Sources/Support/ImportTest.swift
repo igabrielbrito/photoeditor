@@ -1,0 +1,316 @@
+#if DEMO
+import AppKit
+import PhotoEditorCore
+import PhotoEditorModel
+
+/// `--import-test <pasta>`: usa o app de verdade, do cartão ao XMP, e anota o
+/// que aconteceu em `resultado.txt`, nessa pasta. Os dados também ficam nela.
+///
+/// O CI faz o papel da pessoa (`scripts/importacao.sh`): liga um cartão de
+/// mentira quando o app pede, abre o app de novo e confere os arquivos. São
+/// três partes, uma por vez que o app abre:
+/// 1. evento novo: copiar, soltar o cartão, analisar, escolher, gravar os XMP,
+///    desfazer, ver de perto, ver com a edição e salvar o diagnóstico;
+/// 2. o mesmo cartão, agora com mais fotos, vai para o mesmo evento, e o app
+///    cai no meio da análise;
+/// 3. a análise continua de onde parou.
+///
+/// Um build em que isso falha não é publicado.
+@MainActor
+enum ImportTest {
+    private struct Problem: LocalizedError {
+        var errorDescription: String?
+        init(_ text: String) { errorDescription = text }
+    }
+
+    private static let start = Date()
+    private static var file: FileHandle?
+    private static var model: AppModel { .shared }
+
+    static func startIfRequested() {
+        guard let folder = AppInfo.testFolder else { return }
+        let path = folder.appendingPathComponent("resultado.txt").path
+        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        file = FileHandle(forWritingAtPath: path)
+        _ = try? file?.seekToEnd()
+        Task {
+            do {
+                try await run(in: folder)
+                note("fim")
+                NSApp.terminate(nil)
+            } catch {
+                // Continua aberto: o CI fotografa a tela antes de fechar.
+                note("FALHOU: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private static func run(in folder: URL) async throws {
+        try await wait(30, for: "o app abrir") { model.isReady }
+        model.preferences.destinationRootPath = folder.appendingPathComponent("Fotos", isDirectory: true).path
+        guard let event = model.sessions.first else { return try await newEvent(in: folder) }
+        if event.canContinue { try await continueAnalysis(of: event.id) } else { try await morePhotos(for: event.id) }
+    }
+
+    // MARK: - 1. Evento novo
+
+    private static func newEvent(in folder: URL) async throws {
+        note("parte 1: evento novo")
+        let profile = try unwrap(model.currentProfile, "o app abriu sem perfil")
+        let presets = folder.appendingPathComponent("Presets", isDirectory: true)
+        try FileManager.default.createDirectory(at: presets, withIntermediateDirectories: true)
+        try preset(named: "Palco", "crs:Contrast2012=\"+40\" crs:Vibrance=\"+23\" crs:Exposure2012=\"+0.30\"")
+            .write(to: presets.appendingPathComponent("Palco.xmp"), atomically: true, encoding: .utf8)
+        model.importPresets([presets], into: profile.id)
+        try await wait(20, for: "o preset") { model.presets[profile.id]?.isEmpty == false }
+
+        let card = try await cardConnected(photos: 12, new: 12)
+        let id = try await importPhotos(from: card, named: "Culto de Teste")
+        try await analysisEnded(id, after: card)
+
+        let session = try unwrap(model.session(id), "o evento sumiu")
+        for photo in session.photos.sorted(by: { $0.id < $1.id }) { describe(photo) }
+        try check(session.photos.count == 12, "o evento devia ter 12 fotos, e tem \(session.photos.count)")
+        try check(Set(session.photos.map { $0.id.lowercased() }).count == 12, "duas fotos ficaram com o mesmo nome")
+        try check(session.summary.failed == 1, "só o arquivo com defeito devia falhar, e falharam \(session.summary.failed)")
+        try checkAnalysis(session)
+        try checkSequences(session)
+        try checkSidecars(session)
+
+        // Uma decisão chega ao XMP, e o desfazer também.
+        let kept = try unwrap(session.photos.first { $0.analysis != nil && $0.verdict == .keep }, "nenhuma foto foi mantida")
+        let before = rating(of: kept.id, in: session)
+        model.setVerdict(.reject, for: [kept.id], in: id)
+        try await wait(20, for: "a rejeição chegar ao XMP") { rating(of: kept.id, in: session) == -1 }
+        try check(await model.undoNow() != nil, "⌘Z não desfez a decisão")
+        try await wait(20, for: "o ⌘Z chegar ao XMP") { rating(of: kept.id, in: session) == before }
+        note("decidir e desfazer: certo")
+
+        // Ver a foto grande, de perto e com a edição.
+        let url = session.folderURL.appendingPathComponent(kept.id)
+        let large = try unwrap(await PreviewCache.shared.load(url), "a foto grande não abriu")
+        let original = try unwrap(await PreviewCache.shared.loadOriginal(url), "a foto em tamanho real não abriu")
+        let edit = try unwrap(await model.editPreview(of: kept, in: id), "a foto mantida ficou sem edição")
+        let edited = try unwrap(await EditRenderer.image(large, with: edit), "a prévia da edição não foi montada")
+        note("foto grande \(size(large)), tamanho real \(size(original)), com a edição \(size(edited))")
+
+        let diagnostics = folder.appendingPathComponent("diagnostico.zip")
+        model.saveDiagnostics(to: diagnostics)
+        try await wait(30, for: "o diagnóstico") { model.alert != nil }
+        try check(FileManager.default.fileExists(atPath: diagnostics.path), "o diagnóstico não foi salvo: \(model.alert?.message ?? "")")
+        model.alert = nil
+
+        // Uma revisão, para conferir na próxima vez que o app abrir.
+        model.setVerdict(.keep, for: [kept.id], in: id)
+    }
+
+    // MARK: - 2. Mais fotos, e o app cai
+
+    private static func morePhotos(for id: UUID) async throws {
+        note("parte 2: mais fotos no mesmo evento")
+        try await checkMemory(of: id, photos: 12)
+        let card = try await cardConnected(photos: 20, new: 8)
+        let target = try await importPhotos(from: card, named: "Outro evento")
+        try check(target == id, "as fotos novas deviam ir para o evento que já existe")
+        try await wait(90, for: "a análise das fotos novas") {
+            guard let session = model.session(id), session.status == .analyzing else { return false }
+            return session.photos.count == 20 && session.summary.waiting < 8
+        }
+        note("o app cai no meio da análise, com \(model.session(id)?.summary.waiting ?? 0) fotos por analisar")
+        kill(getpid(), SIGKILL)
+    }
+
+    // MARK: - 3. Continuar
+
+    private static func continueAnalysis(of id: UUID) async throws {
+        note("parte 3: continuar de onde parou")
+        try await checkMemory(of: id, photos: 20)
+        note("faltavam \(model.session(id)?.summary.waiting ?? 0) fotos")
+        model.resume(id)
+        try await analysisEnded(id, after: nil)
+        let session = try unwrap(model.session(id), "o evento sumiu")
+        for photo in session.photos.sorted(by: { $0.id < $1.id }) { describe(photo) }
+        try check(session.photos.count == 20 && session.summary.failed == 1, "o evento devia terminar com 20 fotos e 1 com defeito, e tem \(session.photos.count) e \(session.summary.failed)")
+        try checkAnalysis(session)
+        try checkSidecars(session)
+    }
+
+    // MARK: - Passos
+
+    private static func cardConnected(photos: Int, new: Int) async throws -> CameraCard {
+        note("pode ligar o cartão")
+        try await wait(90, for: "o cartão aparecer no app") { model.cards.first?.contents != nil }
+        let card = model.cards[0]
+        let contents = try unwrap(card.contents, "o cartão não foi lido")
+        note("cartão \(card.name): \(Format.photos(contents.photos)), \(contents.newPhotos) novas, \(Format.size(contents.bytes))")
+        try check(contents.photos == photos && contents.newPhotos == new, "o cartão devia ter \(photos) fotos, \(new) delas novas")
+        try check(Volume.isCard(holding: card.dcim), "o app não percebeu que a pasta fica num cartão")
+        return card
+    }
+
+    /// O mesmo que a tela de importação faz ao clicar em Importar.
+    private static func importPhotos(from card: CameraCard, named name: String) async throws -> UUID {
+        model.requestImport(card: card)
+        // A tela abre de verdade (e o CI a fotografa).
+        await pause(4000)
+        let request = try unwrap(model.importRequest, "a tela de importação não abriu")
+        var draft = try unwrap(model.draft(for: request), "a importação abriu sem perfil")
+        draft.read(await model.contents(of: request, profile: draft.profile), events: model.appendableSessions)
+        note("sugestão do app: \(draft.target.map { "juntar a \($0.eventName)" } ?? draft.name)")
+        draft.ejects = true
+        if draft.target == nil { draft.eventName = name }
+        let folder: URL
+        if let event = draft.target {
+            folder = event.folderURL
+        } else if case let .free(new) = model.destination(eventName: draft.name, date: draft.eventDate) {
+            folder = new
+        } else {
+            throw Problem("a pasta do evento novo já existia")
+        }
+        try check(draft.canStart(freeSpace: Volume.freeSpace(at: folder)), "o app não deixou importar: \(draft.detail(freeSpace: Volume.freeSpace(at: folder)))")
+        model.importRequest = nil
+        return try unwrap(model.startImport(draft, folder: folder), "a importação não começou")
+    }
+
+    private static func analysisEnded(_ id: UUID, after card: CameraCard?) async throws {
+        if let card {
+            try await wait(90, for: "a cópia terminar e o cartão sair") { model.cards.isEmpty && !FileManager.default.fileExists(atPath: card.dcim.path) }
+            note("o cartão saiu com \(model.session(id)?.summary.waiting ?? 0) fotos ainda por analisar")
+        }
+        try await wait(240, for: "a análise terminar") { !model.isBusy(id) }
+        let session = try unwrap(model.session(id), "o evento sumiu")
+        try check(session.status == .ready, "a análise parou: \(model.jobs[id].map { "\($0.phase)" } ?? "sem motivo")")
+        try check(await model.loadPhotos(of: id), "as fotos do evento não abriram")
+        let timings = session.timings
+        note("pronto: \(Format.kept(session.summary.kept)), \(Format.rejected(session.summary.rejected)), \(session.summary.failed) com erro; cópia \(Format.seconds(timings?.copySeconds ?? 0)), análise \(Format.seconds(timings?.analysisSeconds ?? 0))")
+        if let alert = model.alert { note("aviso na tela: \(alert.title)") }
+    }
+
+    // MARK: - Conferências
+
+    /// O que estava salvo volta igual quando o app abre de novo.
+    private static func checkMemory(of id: UUID, photos: Int) async throws {
+        try check(await model.loadPhotos(of: id), "as fotos do evento não abriram")
+        let session = try unwrap(model.session(id), "o evento sumiu")
+        try check(session.photos.count == photos, "o evento devia ter \(photos) fotos, e tem \(session.photos.count)")
+        try check(session.photos.contains { $0.override == .keep }, "a sua revisão não foi salva")
+        try check(session.photos.filter { $0.analysis?.featurePrint != nil }.count >= 11, "a análise não foi salva")
+    }
+
+    private static func checkAnalysis(_ session: ImportSession) throws {
+        for photo in session.photos {
+            guard let analysis = photo.analysis else { continue }
+            try check((analysis.featurePrint?.count ?? 0) > 100, "\(photo.id): sem a impressão da cena (Vision)")
+            try check(analysis.meteringVersion == 2, "\(photo.id): a luz não foi medida no RAW")
+            try check(analysis.asShotTemperature != nil, "\(photo.id): sem a temperatura da câmera")
+            try check(analysis.captureDate != nil && analysis.cameraSerial != nil && analysis.lensModel != nil && analysis.iso == 1600, "\(photo.id): faltam dados da câmera")
+            try check(photo.isDecided, "\(photo.id): ficou sem decisão")
+            try check(FileManager.default.fileExists(atPath: model.place.thumbnails(for: session.id).appendingPathComponent(photo.id + ".jpg").path), "\(photo.id): sem miniatura")
+        }
+    }
+
+    /// De cada sequência fica a nítida, em cada câmera.
+    private static func checkSequences(_ session: ImportSession) throws {
+        func photo(_ time: String, _ camera: String) -> SessionPhoto? {
+            session.photos.first { $0.analysis?.cameraSerial == camera && $0.analysis?.captureDate.map(clock) == time }
+        }
+        for (sharp, others, camera) in [("19:30:00.3", ["19:30:00.0", "19:30:00.6"], "101010"), ("19:36:00.0", ["19:36:00.4"], "101010"), ("19:36:00.1", ["19:36:00.5"], "202020")] {
+            let best = try unwrap(photo(sharp, camera), "a foto das \(sharp) da câmera \(camera) não está no evento")
+            try check(best.verdict == .keep, "\(best.id): a nítida da sequência foi rejeitada")
+            for time in others {
+                let other = try unwrap(photo(time, camera), "a foto das \(time) da câmera \(camera) não está no evento")
+                try check(other.verdict == .reject, "\(other.id): a desfocada da sequência foi mantida")
+            }
+        }
+    }
+
+    private static func checkSidecars(_ session: ImportSession) throws {
+        for photo in session.photos where photo.analysis != nil {
+            let written = try unwrap(rating(of: photo.id, in: session), "\(photo.id): sem XMP")
+            let expected = photo.verdict == .reject ? -1 : (photo.decision?.isHighlight == true ? 2 : 1)
+            try check(written == expected, "\(photo.id): o XMP devia ter nota \(expected), e tem \(written)")
+            if photo.verdict == .keep {
+                try check(text(of: photo.id, in: session).contains("Vibrance=\"+23\""), "\(photo.id): o preset não chegou ao XMP")
+            }
+        }
+        note("XMP: notas e preset certos")
+    }
+
+    // MARK: - Ferramentas
+
+    private static func describe(_ photo: SessionPhoto) {
+        guard let analysis = photo.analysis else {
+            note("  \(photo.id): \(photo.error ?? "sem análise")")
+            return
+        }
+        let decision = photo.decision
+        var parts = [photo.id, analysis.captureDate.map(clock) ?? "sem hora", photo.verdict.rawValue]
+        if decision?.isHighlight == true { parts.append("destaque") }
+        parts += (photo.effectiveDecision?.allReasons ?? []).map(\.rawValue)
+        parts.append("nitidez " + Format.decimal(analysis.sharpness))
+        if let focus = decision?.focus { parts.append("foco " + Format.decimal(focus)) }
+        parts.append("rostos \(analysis.faces.count)")
+        parts.append("pessoas \(analysis.peopleCount ?? 0)")
+        parts.append("luz " + Format.decimal(analysis.exposure.meanLuma))
+        parts.append("\(Int(analysis.asShotTemperature ?? 0)) K")
+        parts.append("exposição " + (photo.plan?.settings["Exposure2012"] ?? "—"))
+        if let sequence = decision?.sequenceID { parts.append("sequência \(sequence)") }
+        note("  " + parts.joined(separator: " · "))
+    }
+
+    private static func sidecar(of photo: String, in session: ImportSession) -> URL {
+        Sidecar.sidecarURL(for: session.folderURL.appendingPathComponent(photo))
+    }
+
+    private static func text(of photo: String, in session: ImportSession) -> String {
+        (try? String(contentsOf: sidecar(of: photo, in: session), encoding: .utf8)) ?? ""
+    }
+
+    private static func rating(of photo: String, in session: ImportSession) -> Int? {
+        try? Sidecar.parse(text(of: photo, in: session)).rating
+    }
+
+    /// "19:30:00.3"
+    private static func clock(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm:ss.S"
+        return formatter.string(from: date.addingTimeInterval(0.02))
+    }
+
+    private static func size(_ image: NSImage) -> String { "\(Int(image.size.width)) × \(Int(image.size.height))" }
+
+    private static func preset(named name: String, _ values: String) -> String {
+        """
+        <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:PresetType="Normal" crs:UUID="00000000000000000000000000000001" crs:ProcessVersion="15.4" \(values) crs:HasSettings="True">
+        <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">\(name)</rdf:li></rdf:Alt></crs:Name></rdf:Description></rdf:RDF></x:xmpmeta>
+        """
+    }
+
+    private static func note(_ text: String) {
+        file?.write(Data("\(Format.decimal(Date().timeIntervalSince(start), digits: 1)) s  \(text)\n".utf8))
+    }
+
+    private static func pause(_ milliseconds: Int) async {
+        try? await Task.sleep(for: .milliseconds(milliseconds))
+    }
+
+    private static func wait(_ seconds: Double, for what: String, _ condition: () -> Bool) async throws {
+        let limit = Date().addingTimeInterval(seconds)
+        while !condition() {
+            guard Date() < limit else { throw Problem("passou do tempo esperando \(what)\(model.alert.map { " (aviso na tela: \($0.title). \($0.message))" } ?? "")") }
+            await pause(20)
+        }
+    }
+
+    private static func check(_ condition: Bool, _ problem: String) throws {
+        if !condition { throw Problem(problem) }
+    }
+
+    private static func unwrap<Value>(_ value: Value?, _ problem: String) throws -> Value {
+        guard let value else { throw Problem(problem) }
+        return value
+    }
+}
+#endif

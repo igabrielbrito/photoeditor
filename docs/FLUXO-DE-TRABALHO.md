@@ -27,14 +27,18 @@ O número de build é o número da execução do CI.
    blocos `### Título (versão)` de "Não lançado", ou a seção `## [versão]`. Elas
    vão para a página da release, e o app mostra ao oferecer a atualização. Uma
    versão sem novidades escritas não é publicada.
-3. Compila com os dois SDKs, mexe na janela em todas as telas
-   (`scripts/janelas.sh`), tira as capturas (`scripts/capturas.sh`) e testa a
-   atualização pelo próprio app. Se o app fechar sozinho ou não se atualizar,
-   nada é publicado.
+3. Compila com os dois SDKs e testa o app no macOS:
+   - mexe na janela em todas as telas (`scripts/janelas.sh`);
+   - importa um cartão de mentira de verdade, do cartão ao XMP, com o app
+     caindo no meio e continuando (`scripts/importacao.sh`);
+   - tira as capturas (`scripts/capturas.sh`);
+   - atualiza o app por ele mesmo.
+
+   Se algum desses testes falhar, nada é publicado.
 4. Publica.
 
-Para só conferir se compila: em Actions › Build macOS › Run workflow, marque
-"Só compilar".
+Para só conferir se compila e se passa nos dois primeiros testes: em Actions ›
+Build macOS › Run workflow, marque "Só compilar".
 
 ## Lançar uma versão
 

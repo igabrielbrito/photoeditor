@@ -50,15 +50,20 @@ enum AppInfo {
         guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
         return arguments[index + 1]
     }
+
+    /// `--import-test <pasta>`: os dados ficam todos nessa pasta, longe dos seus.
+    static let testFolder = argument("--import-test").map { URL(fileURLWithPath: $0, isDirectory: true) }
     #else
     static let isDemo = false
     static func argument(_ name: String) -> String? { nil }
+    static let testFolder: URL? = nil
     #endif
 
     // MARK: - Pastas
 
     private static func folder(in directory: FileManager.SearchPathDirectory, fallback: String) -> URL {
-        let base = FileManager.default.urls(for: directory, in: .userDomainMask).first
+        let base = testFolder?.appendingPathComponent(fallback, isDirectory: true)
+            ?? FileManager.default.urls(for: directory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(fallback, isDirectory: true)
         let url = base.appendingPathComponent(isDemo ? bundleIdentifier + ".demo" : bundleIdentifier, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -83,6 +88,7 @@ enum AppInfo {
     /// Preferências do app.
     static let defaults: UserDefaults = {
         guard !isDemo else { return UserDefaults(suiteName: bundleIdentifier + ".demo") ?? .standard }
+        guard testFolder == nil else { return UserDefaults(suiteName: bundleIdentifier + ".teste") ?? .standard }
         if handover != nil {
             Preferences.adopt(UserDefaults.standard.persistentDomain(forName: developmentIdentifier) ?? [:], into: .standard)
         }
