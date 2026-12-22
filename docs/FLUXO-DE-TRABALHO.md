@@ -37,8 +37,8 @@ O número de build é o número da execução do CI.
    - tira as capturas (`scripts/capturas.sh`);
    - atualiza a versão publicada para este build, pelo próprio app, com um
      evento de 3.000 fotos no formato da 0.10.2 (`scripts/dados_antigos.py`),
-     e confere se tudo chegou inteiro. Depois, este build se atualiza por ele
-     mesmo (`scripts/atualizacao.sh`).
+     e confere se tudo chegou inteiro. Depois, este build recebe os mesmos dados
+     direto e se atualiza por ele mesmo assim que abre (`scripts/atualizacao.sh`).
 
    Se algum desses testes falhar, nada é publicado.
 4. Publica.
