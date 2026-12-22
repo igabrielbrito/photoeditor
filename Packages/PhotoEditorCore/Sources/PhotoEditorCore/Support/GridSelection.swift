@@ -24,14 +24,20 @@ public struct GridSelection: Equatable, Sendable {
     public var isEmpty: Bool { ids.isEmpty }
     public func contains(_ id: String) -> Bool { ids.contains(id) }
 
-    /// As escolhidas, na ordem da grade.
-    public func ordered(in order: [String]) -> [String] {
-        ids.count > 1 ? order.filter(ids.contains) : Array(ids)
+    /// As escolhidas, na ordem da grade (que só é montada se houver mais de uma).
+    public func ordered(in order: @autoclosure () -> [String]) -> [String] {
+        ids.count > 1 ? order().filter(ids.contains) : Array(ids)
     }
 
     /// A foto e as outras escolhidas, se ela for uma delas (o menu do botão direito).
-    public func including(_ id: String, in order: [String]) -> [String] {
-        ids.contains(id) ? ordered(in: order) : [id]
+    public func including(_ id: String, in order: @autoclosure () -> [String]) -> [String] {
+        ids.contains(id) ? ordered(in: order()) : [id]
+    }
+
+    /// As fotos escolhidas, na ordem do evento.
+    public func photos(in photos: [SessionPhoto]) -> [SessionPhoto] {
+        guard ids.count > 1 else { return ids.first.flatMap { id in photos.first { $0.id == id } }.map { [$0] } ?? [] }
+        return photos.filter { ids.contains($0.id) }
     }
 
     public mutating func select(_ id: String, _ click: Click = .only, in order: [String] = []) {

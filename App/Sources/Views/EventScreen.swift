@@ -24,6 +24,8 @@ final class EventScreen {
     let sessionID: UUID
     var filter = EventFilter()
     var selection = GridSelection()
+    /// As fotos que o filtro mostra, na ordem da grade (`SessionView` mantém em dia).
+    @ObservationIgnored var order: [String] = []
     var panel: EventPanel.Part = .photo
     var sheet: Sheet?
     /// Pergunta se reabre o Lightroom (ele ainda não leu os ajustes novos).

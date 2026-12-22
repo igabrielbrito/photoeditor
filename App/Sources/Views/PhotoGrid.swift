@@ -23,36 +23,17 @@ struct PhotoGrid: View {
 
     private let keysTip = ReviewKeysTip()
 
-    private var order: [String] { photos.map(\.id) }
+    private var order: [String] { screen.order }
 
     var body: some View {
-        let selection = screen.selection
-        let thumbnails = model.place.thumbnails(for: session.id)
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     EventNotices(session: session, screen: screen)
                     TipView(keysTip)
                         .tipBackground(.fill.quinary)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 16) {
-                        ForEach(photos) { photo in
-                            PhotoCell(
-                                content: PhotoCell.Content(photo),
-                                thumbnail: thumbnails.appendingPathComponent(photo.id + ".jpg"),
-                                isSelected: selection.contains(photo.id)
-                            )
-                            .equatable()
-                            .id(photo.id)
-                            .onTapGesture { click(photo.id) }
-                            .simultaneousGesture(TapGesture(count: 2).onEnded { openFrom(photo.id) })
-                            .contextMenu { menu(for: photo) }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(photo.spokenDescription)
-                            .accessibilityAddTraits(selection.contains(photo.id) ? [.isImage, .isSelected] : .isImage)
-                            .accessibilityAction { click(photo.id) }
-                            .accessibilityActions { actions(for: photo) }
-                        }
-                    }
+                    PhotoCells(photos: photos, columns: columns, thumbnails: model.place.thumbnails(for: session.id), screen: screen, cell: cell)
+                        .equatable()
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
@@ -70,11 +51,23 @@ struct PhotoGrid: View {
                 if screen.selection.isEmpty, let first = photos.first { screen.selection.select(first.id) }
                 isFocused = true
             }
-            .onChange(of: screen.selection.current) { _, current in
-                guard let current else { return }
-                withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(current) }
-            }
+            .background { SelectionFollower(screen: screen, proxy: proxy) }
         }
+    }
+
+    /// Guardada por cada célula até a foto mudar: aqui só entra o que não
+    /// envelhece (a foto, o modelo e a tela, e não a lista de fotos).
+    private func cell(_ photo: SessionPhoto, thumbnail: URL, isSelected: Bool) -> some View {
+        PhotoCell(content: PhotoCell.Content(photo), thumbnail: thumbnail, isSelected: isSelected)
+            .equatable()
+            .onTapGesture { click(photo.id) }
+            .simultaneousGesture(TapGesture(count: 2).onEnded { openFrom(photo.id) })
+            .contextMenu { PhotoMenu(model: model, event: session.id, photo: photo, screen: screen, open: open) }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(photo.spokenDescription)
+            .accessibilityAddTraits(isSelected ? [.isImage, .isSelected] : .isImage)
+            .accessibilityAction { click(photo.id) }
+            .accessibilityActions { actions(for: photo) }
     }
 
     // MARK: - Tamanho
@@ -162,31 +155,7 @@ struct PhotoGrid: View {
         if decided.map(screen.filter.matches) == true { move(1, extending: false) }
     }
 
-    // MARK: - Menu da foto
-
-    @ViewBuilder
-    private func menu(for photo: SessionPhoto) -> some View {
-        let ids = screen.selection.including(photo.id, in: order)
-        let several = ids.count > 1
-        Button(several ? "Manter \(Format.photos(ids.count))" : "Manter", systemImage: "checkmark.circle") { model.setVerdict(.keep, for: ids, in: session.id) }
-        Button(several ? "Rejeitar \(Format.photos(ids.count))" : "Rejeitar", systemImage: "xmark.circle") { model.setVerdict(.reject, for: ids, in: session.id) }
-        if several || photo.override != nil {
-            Button(several ? "Voltar às Decisões do App" : "Voltar à Decisão do App", systemImage: "arrow.uturn.backward") { model.setVerdict(nil, for: ids, in: session.id) }
-        }
-        if !several, let alternatives = photo.plan?.alternatives, !alternatives.isEmpty {
-            Menu("Usar Outra Versão", systemImage: "rectangle.2.swap") {
-                ForEach(alternatives) { alternative in
-                    Button(alternative.reason.label) { model.useAlternative(alternative.id, for: photo.id, in: session.id) }
-                }
-            }
-        }
-        Divider()
-        Button(several ? "Revisar Só Estas" : "Ver em Tamanho Grande", systemImage: "arrow.up.left.and.arrow.down.right") {
-            if !several { screen.selection.select(photo.id) }
-            open(order)
-        }
-        Button("Mostrar no Finder", systemImage: "folder") { Finder.reveal(ids.map { session.folderURL.appendingPathComponent($0) }) }
-    }
+    // MARK: - Leitor de tela
 
     /// As mesmas ações para quem usa o leitor de tela.
     @ViewBuilder
@@ -200,7 +169,109 @@ struct PhotoGrid: View {
     }
 }
 
-// MARK: - Célula
+// MARK: - Menu da foto
+
+/// O menu do botão direito: vale para todas as escolhidas, se a foto for uma
+/// delas. Olha a escolha sozinho, para as células não dependerem dela.
+private struct PhotoMenu: View {
+    let model: AppModel
+    let event: UUID
+    let photo: SessionPhoto
+    let screen: EventScreen
+    let open: ([String]) -> Void
+
+    var body: some View {
+        let ids = screen.selection.including(photo.id, in: screen.order)
+        let several = ids.count > 1
+        Button(several ? "Manter \(Format.photos(ids.count))" : "Manter", systemImage: "checkmark.circle") { model.setVerdict(.keep, for: ids, in: event) }
+        Button(several ? "Rejeitar \(Format.photos(ids.count))" : "Rejeitar", systemImage: "xmark.circle") { model.setVerdict(.reject, for: ids, in: event) }
+        if several || photo.override != nil {
+            Button(several ? "Voltar às Decisões do App" : "Voltar à Decisão do App", systemImage: "arrow.uturn.backward") { model.setVerdict(nil, for: ids, in: event) }
+        }
+        if !several, let alternatives = photo.plan?.alternatives, !alternatives.isEmpty {
+            Menu("Usar Outra Versão", systemImage: "rectangle.2.swap") {
+                ForEach(alternatives) { alternative in
+                    Button(alternative.reason.label) { model.useAlternative(alternative.id, for: photo.id, in: event) }
+                }
+            }
+        }
+        Divider()
+        Button(several ? "Revisar Só Estas" : "Ver em Tamanho Grande", systemImage: "arrow.up.left.and.arrow.down.right") {
+            if !several { screen.selection.select(photo.id) }
+            open(screen.order)
+        }
+        Button("Mostrar no Finder", systemImage: "folder") {
+            guard let folder = model.session(event)?.folderURL else { return }
+            Finder.reveal(ids.map { folder.appendingPathComponent($0) })
+        }
+    }
+}
+
+// MARK: - Células
+
+/// As células da grade. Só são conferidas quando as fotos mudam.
+private struct PhotoCells<Cell: View>: View, Equatable {
+    let photos: [SessionPhoto]
+    let columns: Int
+    let thumbnails: URL
+    let screen: EventScreen
+    let cell: (SessionPhoto, URL, Bool) -> Cell
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.columns == b.columns && a.thumbnails == b.thumbnails && a.photos == b.photos
+    }
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 16) {
+            ForEach(photos) { photo in
+                GridPhoto(photo: photo, thumbnail: thumbnails.appendingPathComponent(photo.id + ".jpg"), screen: screen, cell: cell)
+                    .id(photo.id)
+            }
+        }
+    }
+}
+
+/// Uma foto da grade. Andar só refaz a que era a escolhida e a nova.
+private struct GridPhoto<Cell: View>: View {
+    let photo: SessionPhoto
+    let thumbnail: URL
+    let screen: EventScreen
+    let cell: (SessionPhoto, URL, Bool) -> Cell
+
+    var body: some View {
+        Drawn(photo: photo, thumbnail: thumbnail, isSelected: screen.selection.contains(photo.id), cell: cell)
+            .equatable()
+    }
+
+    private struct Drawn: View, Equatable {
+        let photo: SessionPhoto
+        let thumbnail: URL
+        let isSelected: Bool
+        let cell: (SessionPhoto, URL, Bool) -> Cell
+
+        nonisolated static func == (a: Self, b: Self) -> Bool {
+            a.isSelected == b.isSelected && a.thumbnail == b.thumbnail && a.photo == b.photo
+        }
+
+        var body: some View { cell(photo, thumbnail, isSelected) }
+    }
+}
+
+/// Rola até a foto escolhida. Fica à parte para a grade não ser refeita a cada
+/// passo.
+private struct SelectionFollower: View {
+    let screen: EventScreen
+    let proxy: ScrollViewProxy
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: screen.selection.current) { _, current in
+                guard let current else { return }
+                withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(current) }
+            }
+    }
+}
 
 private struct PhotoCell: View, Equatable {
     /// Só o que a célula mostra (a foto inteira pesa para comparar).

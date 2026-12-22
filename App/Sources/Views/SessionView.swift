@@ -35,14 +35,13 @@ struct SessionView: View {
                 .animation(.smooth(duration: 0.5), value: showsStage)
                 .animation(.smooth, value: progress?.phase)
                 .sidePanel(isShown: showsPanel && !showsStage) {
-                    @Bindable var screen = screen
-                    EventPanel(session: session, chosen: visible.filter { screen.selection.contains($0.id) }, part: $screen.panel) { screen.sheet = $0 }
+                    EventPanel(session: session, screen: screen)
                 }
                 .column(minWidth: Columns.content)
                 .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { room.measured(content: $0) }
                 .navigationTitle(name(session))
                 .navigationSubtitle(subtitle(session))
-                .toolbar { toolbar(session, visible: visible) }
+                .toolbar { toolbar(session) }
                 .sheet(item: Bindable(screen).sheet) { sheet in
                     NavigationStack {
                         switch sheet {
@@ -52,7 +51,10 @@ struct SessionView: View {
                         }
                     }
                 }
-                .onChange(of: visible.map(\.id)) { old, new in screen.selection.refresh(from: old, to: new) }
+                .onChange(of: visible.map(\.id), initial: true) { old, new in
+                    screen.order = new
+                    screen.selection.refresh(from: old, to: new)
+                }
                 .focusedSceneValue(\.eventScreen, screen)
                 .task(id: sessionID) {
                     // Notas que você deu no Lightroom e fotos que estão só no iCloud.
@@ -188,7 +190,7 @@ struct SessionView: View {
     private var isNarrow: Bool { room.bar == .narrow }
 
     @ToolbarContentBuilder
-    private func toolbar(_ session: ImportSession, visible: [SessionPhoto]) -> some ToolbarContent {
+    private func toolbar(_ session: ImportSession) -> some ToolbarContent {
         let summary = session.summary
         ToolbarItem(placement: .principal) {
             Group {

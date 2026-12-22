@@ -70,6 +70,36 @@ final class GridSelectionTests: XCTestCase {
         XCTAssertEqual(selection.including("f", in: order), ["f"])
     }
 
+    /// O painel mostra as escolhidas na ordem do evento, e não na dos cliques.
+    func testThePanelShowsTheChosenPhotosInOrder() {
+        let photos = order.map { SessionPhoto(id: $0) }
+        var selection = GridSelection()
+        XCTAssertEqual(selection.photos(in: photos), [])
+        selection.select("d")
+        XCTAssertEqual(selection.photos(in: photos).map(\.id), ["d"])
+        selection.select("b", .toggle, in: order)
+        XCTAssertEqual(selection.photos(in: photos).map(\.id), ["b", "d"])
+        XCTAssertEqual(selection.photos(in: []), [], "o evento ainda não foi aberto")
+    }
+
+    /// Com uma foto só (o caso de cada passo), a lista inteira não é montada.
+    func testOnePhotoDoesNotNeedTheWholeList() {
+        var asked = 0
+        var list: [String] {
+            asked += 1
+            return order
+        }
+        var selection = GridSelection()
+        selection.select("c")
+        XCTAssertEqual(selection.ordered(in: list), ["c"])
+        XCTAssertEqual(selection.including("c", in: list), ["c"])
+        XCTAssertEqual(selection.including("a", in: list), ["a"])
+        XCTAssertEqual(asked, 0)
+        selection.select("d", .toggle, in: order)
+        XCTAssertEqual(selection.including("d", in: list), ["c", "d"])
+        XCTAssertEqual(asked, 1)
+    }
+
     func testDecidedPhotosLeaveAndTheNextOneIsChosen() {
         var selection = GridSelection()
         selection.select("c")

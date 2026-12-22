@@ -21,17 +21,15 @@ struct EventPanel: View {
 
     @Environment(AppModel.self) private var model
     let session: ImportSession
-    /// As escolhidas na grade, na ordem dela.
-    let chosen: [SessionPhoto]
-    @Binding var part: Part
-    /// Abre uma folha do evento ("Refazer", "Usar no Perfil…").
-    let onOpen: (EventScreen.Sheet) -> Void
+    /// A escolha é lida aqui, e não na tela do evento: andar pela grade não
+    /// refaz a barra de ferramentas nem as fotos.
+    @Bindable var screen: EventScreen
 
     var body: some View {
         content
             .formStyle(.grouped)
             .safeAreaBar(edge: .top, spacing: 0) {
-                Picker("Painel", selection: $part) {
+                Picker("Painel", selection: $screen.panel) {
                     ForEach(Part.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -43,8 +41,9 @@ struct EventPanel: View {
 
     @ViewBuilder
     private var content: some View {
-        switch part {
+        switch screen.panel {
         case .photo:
+            let chosen = screen.selection.photos(in: session.photos)
             if chosen.count > 1 {
                 SeveralPhotosPanel(session: session, photos: chosen)
             } else if let photo = chosen.first {
@@ -54,11 +53,11 @@ struct EventPanel: View {
             }
         case .selection:
             adjusting(symbol: "slider.horizontal.3") {
-                SelectionPanel(sessionID: session.id, initial: model.cullingSettings(for: session), onOpen: onOpen)
+                SelectionPanel(sessionID: session.id, initial: model.cullingSettings(for: session)) { screen.sheet = $0 }
             }
         case .editing:
             adjusting(symbol: "wand.and.stars") {
-                EditPanel(sessionID: session.id, initial: model.editChoice(for: session), onOpen: onOpen)
+                EditPanel(sessionID: session.id, initial: model.editChoice(for: session)) { screen.sheet = $0 }
             }
         }
     }
