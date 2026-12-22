@@ -276,7 +276,7 @@ enum DemoData {
             status: .ready,
             photos: photos
         )
-        let decisions = CullingEngine.evaluate(analyses, settings: profile.culling, output: profile.output)
+        let decisions = EventProcessor.select(analyses, settings: profile.culling, output: profile.output, learned: nil)
         // A pré-edição de verdade (preset do perfil, exposição pelo assunto, regras de cena).
         let plans = EditPlanner(presets: presets, examples: [], settings: profile.editing).planAll(analyses)
         for index in session.photos.indices {
