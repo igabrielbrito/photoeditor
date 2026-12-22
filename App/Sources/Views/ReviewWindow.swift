@@ -67,7 +67,7 @@ struct ReviewWindow: View {
                 showsEdit = true
                 return
             }
-            guard !shortcutsShown || AppInfo.isDemo else { return }
+            guard !shortcutsShown || Demo.showsReviewKeys else { return }
             shortcutsShown = true
             try? await Task.sleep(for: .milliseconds(500))
             showingShortcuts = true

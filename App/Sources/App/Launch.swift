@@ -118,6 +118,8 @@ enum Demo {
     static var opensPreview = false
     static var opensSelection = false
     static var opensReview = false
+    /// Os atalhos da revisão, como na primeira vez.
+    static var showsReviewKeys = false
     /// A revisão com a edição aparecendo (a tecla E apertada).
     static var showsEdit = false
     static var opensEditing = false
