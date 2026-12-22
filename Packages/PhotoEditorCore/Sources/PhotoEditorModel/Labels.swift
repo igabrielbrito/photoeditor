@@ -184,7 +184,7 @@ public extension SceneCategory {
         switch self {
         case .backstage: return "video"
         case .stage: return "music.mic"
-        case .worship: return "hands.sparkles"
+        case .worship: return "hands.and.sparkles"
         case .portrait: return "person.crop.square"
         case .group: return "person.3"
         case .detail: return "camera.macro"
@@ -311,16 +311,16 @@ public extension OutputSettings.RejectMarking {
         case .oneStar: return "1 estrela"
         case .rejectRating: return "Marcar como rejeitada"
         case .redLabel: return "Rótulo vermelho"
-        case .keywordOnly: return "Só palavra-chave"
+        case .keywordOnly: return "Sem nenhuma marca"
         }
     }
 
     var explanation: String {
         switch self {
-        case .oneStar: return "Rejeitadas ficam com 1 estrela e as mantidas com pelo menos 2. No Lightroom, as rejeitadas aparecem no meio das outras até você filtrar por 2 estrelas ou mais."
-        case .rejectRating: return "Usa a marca de rejeitada do Lightroom (a bandeira com X). As mantidas ficam com 2 estrelas: filtre por 2 estrelas ou mais para ver só as boas."
-        case .redLabel: return "Rejeitadas ficam com o rótulo vermelho."
-        case .keywordOnly: return "Não muda a nota nem o rótulo: só põe a palavra-chave \"rejeitada\"."
+        case .oneStar: return "Rejeitadas ficam com 1 estrela, e as mantidas passam a ter pelo menos 2."
+        case .rejectRating: return "Usa a marca de rejeitada do Lightroom (a bandeira com X), sem estrelas. Para ver só as mantidas, filtre por 1 estrela ou mais."
+        case .redLabel: return "Rejeitadas ficam com o rótulo vermelho, sem estrelas."
+        case .keywordOnly: return "Rejeitadas ficam sem estrelas e sem nenhuma outra marca."
         }
     }
 }

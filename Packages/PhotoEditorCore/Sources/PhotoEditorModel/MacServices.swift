@@ -32,7 +32,8 @@ public protocol MacServices: AnyObject {
     /// Cartões de câmera conectados.
     func cards() -> [URL]
     func volumeName(_ volume: URL) -> String
-    func eject(_ volume: URL) throws
+    /// Pode demorar alguns segundos (o macOS termina de usar o cartão antes).
+    func eject(_ volume: URL) async throws
 
     func lightroom() -> LightroomState
     /// Abre o Lightroom, com o caminho da pasta copiado e, se pedir, a pasta à mostra no Finder.

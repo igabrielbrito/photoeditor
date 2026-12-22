@@ -1,4 +1,5 @@
 import Foundation
+import PhotoEditorModel
 
 /// Informações do build: versão, canal (dev/produção) e pastas do app.
 ///
@@ -35,9 +36,6 @@ enum AppInfo {
         isDevelopmentBuild ? "\(version) (build \(build)) · Dev" : "\(version) (build \(build))"
     }
 
-    /// Gravado nos sidecars para identificar quem os escreveu.
-    static var creatorTool: String { "PhotoEditor \(version)" }
-
     // MARK: - Modo demonstração (capturas de tela e testes de interface)
 
     /// `--demo`: dados de exemplo numa pasta separada, sem tocar nos dados reais.
@@ -50,30 +48,37 @@ enum AppInfo {
         return arguments[index + 1]
     }
 
-    private static var dataFolderName: String { isDemo ? bundleIdentifier + ".demo" : bundleIdentifier }
+    // MARK: - Pastas
 
-    static var supportDirectory: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        let url = base.appendingPathComponent(dataFolderName, isDirectory: true)
+    private static func folder(in directory: FileManager.SearchPathDirectory, fallback: String) -> URL {
+        let base = FileManager.default.urls(for: directory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(fallback, isDirectory: true)
+        let url = base.appendingPathComponent(isDemo ? bundleIdentifier + ".demo" : bundleIdentifier, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }
 
-    static var cachesDirectory: URL {
-        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-            ?? URL(fileURLWithPath: NSTemporaryDirectory())
-        let url = base.appendingPathComponent(dataFolderName, isDirectory: true)
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        return url
-    }
+    /// Pastas, versão e modelo do Mac, como o app precisa.
+    static let place: AppPlace = {
+        var place = AppPlace(
+            support: folder(in: .applicationSupportDirectory, fallback: "Library/Application Support"),
+            caches: folder(in: .cachesDirectory, fallback: "Library/Caches"),
+            name: displayName,
+            version: version,
+            build: build,
+            isDemo: isDemo
+        )
+        place.crashReports = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Logs/DiagnosticReports", isDirectory: true)
+        place.machine = machine
+        return place
+    }()
 
-    static var profilesDirectory: URL { supportDirectory.appendingPathComponent("Profiles", isDirectory: true) }
-    static var sessionsDirectory: URL { supportDirectory.appendingPathComponent("Sessions", isDirectory: true) }
-    static var ledgerURL: URL { supportDirectory.appendingPathComponent("import-ledger.json") }
-
-    static func thumbnailsDirectory(for sessionID: UUID) -> URL {
-        cachesDirectory.appendingPathComponent("Thumbnails", isDirectory: true)
-            .appendingPathComponent(sessionID.uuidString, isDirectory: true)
+    /// Modelo do Mac ("MacBookPro18,3").
+    private static var machine: String {
+        var size = 0
+        guard sysctlbyname("hw.model", nil, &size, nil, 0) == 0, size > 0 else { return "" }
+        var name = [CChar](repeating: 0, count: size)
+        guard sysctlbyname("hw.model", &name, &size, nil, 0) == 0 else { return "" }
+        return String(cString: name)
     }
 }

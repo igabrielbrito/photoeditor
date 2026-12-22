@@ -29,7 +29,7 @@ final class FakeMac: MacServices {
     func cards() -> [URL] { connected }
     func volumeName(_ volume: URL) -> String { volume.lastPathComponent }
 
-    func eject(_ volume: URL) throws {
+    func eject(_ volume: URL) async throws {
         if let ejectError { throw ejectError }
         ejected.append(volume)
         connected.removeAll { $0 == volume }

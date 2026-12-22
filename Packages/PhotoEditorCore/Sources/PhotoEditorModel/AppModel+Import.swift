@@ -83,11 +83,13 @@ public extension AppModel {
     }
 
     func eject(_ card: CameraCard) {
-        do {
-            try mac.eject(card.volume)
-            refreshCards(announce: false)
-        } catch {
-            alert = AppAlert(title: "Não foi possível ejetar \(card.name)", message: error.localizedDescription)
+        Task { [weak self] in
+            do {
+                try await self?.mac.eject(card.volume)
+                self?.refreshCards(announce: false)
+            } catch {
+                self?.alert = AppAlert(title: "Não foi possível ejetar \(card.name)", message: error.localizedDescription)
+            }
         }
     }
 
@@ -340,12 +342,14 @@ extension AppModel {
 
     /// A cópia foi conferida: o cartão já pode sair, mesmo com a análise no meio.
     private func ejectAfterCopy(_ volume: URL) {
-        do {
-            try mac.eject(volume)
-            log.write("cartão ejetado depois da cópia")
-            refreshCards(announce: false)
-        } catch {
-            alert = AppAlert(title: "A cópia terminou, mas o cartão não foi ejetado", message: "\(error.localizedDescription)\n\nAs fotos já estão no Mac. Ejete o cartão pelo app ou pelo Finder antes de tirar.")
+        Task { [weak self] in
+            do {
+                try await self?.mac.eject(volume)
+                self?.log.write("cartão ejetado depois da cópia")
+                self?.refreshCards(announce: false)
+            } catch {
+                self?.alert = AppAlert(title: "A cópia terminou, mas o cartão não foi ejetado", message: "\(error.localizedDescription)\n\nAs fotos já estão no Mac. Ejete o cartão pelo app ou pelo Finder antes de tirar.")
+            }
         }
     }
 

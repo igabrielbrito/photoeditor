@@ -30,9 +30,9 @@ final class ImportFlowTests: XCTestCase {
         XCTAssertEqual(try stage.rating("IMG_0001.CR2", of: id), 1)
         XCTAssertEqual(try stage.rating("IMG_0005.CR2", of: id), -1)
         // O cartão saiu sozinho, e nada foi escrito nele.
-        XCTAssertEqual(stage.mac.ejected, [stage.volume])
+        try await stage.wait { stage.mac.ejected == [stage.volume] }
         XCTAssertEqual(stage.cardFiles(), before)
-        XCTAssertTrue(model.cards.isEmpty)
+        try await stage.wait { model.cards.isEmpty }
         XCTAssertEqual(model.jobs[id]?.phase, .done)
         XCTAssertFalse(stage.mac.isAwake)
         XCTAssertEqual(stage.mac.notices.count, 1)
@@ -51,7 +51,8 @@ final class ImportFlowTests: XCTestCase {
         stage.lab.analyzer.onEach { count in if count == 10 { hold.wait() } }
         let id = try XCTUnwrap(model.startImport(stage.order(ejects: true)))
         try await stage.wait { stage.lab.analyzer.analyzed.count > 10 }
-        XCTAssertEqual(stage.mac.ejected, [stage.volume], "o cartão não espera a análise")
+        // O cartão não espera a análise.
+        try await stage.wait { stage.mac.ejected == [stage.volume] }
         XCTAssertTrue(model.isBusy(id))
         try FileManager.default.removeItem(at: stage.card)
         hold.signal()
@@ -215,7 +216,7 @@ final class ImportFlowTests: XCTestCase {
         try await stage.idle(id)
         XCTAssertEqual(model.session(id)?.photos.count, 200)
         XCTAssertNil(model.session(id)?.missingFiles)
-        XCTAssertEqual(stage.mac.ejected, [stage.volume])
+        try await stage.wait { stage.mac.ejected == [stage.volume] }
     }
 
     @MainActor
