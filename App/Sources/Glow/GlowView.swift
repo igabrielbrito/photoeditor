@@ -1,5 +1,4 @@
 import AppKit
-import Metal
 import PhotoEditorModel
 import QuartzCore
 import SwiftUI
@@ -28,11 +27,8 @@ final class EDRGlowView: NSView {
         var strength: Float
     }
 
-    private let device = MTLCreateSystemDefaultDevice()
-    private var queue: MTLCommandQueue?
-    private var pipeline: MTLRenderPipelineState?
+    private let surface = GlowSurface(.analysis)
     private var displayLink: CADisplayLink?
-    private var metalLayer: CAMetalLayer? { layer as? CAMetalLayer }
 
     private var state = GlowState(active: false, settled: false, tempo: 0, pulses: 0, policy: .disabled)
     private var startTime: CFTimeInterval = 0
@@ -49,41 +45,15 @@ final class EDRGlowView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        setUp()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         wantsLayer = true
-        setUp()
     }
 
-    override func makeBackingLayer() -> CALayer {
-        CAMetalLayer()
-    }
-
+    override func makeBackingLayer() -> CALayer { surface?.layer ?? CALayer() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    private func setUp() {
-        guard let device, let layer = metalLayer else { return }
-        layer.device = device
-        layer.pixelFormat = .rgba16Float
-        layer.colorspace = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
-        layer.wantsExtendedDynamicRangeContent = true
-        layer.isOpaque = false
-        layer.framebufferOnly = true
-        layer.backgroundColor = NSColor.clear.cgColor
-        queue = device.makeCommandQueue()
-
-        guard let library = device.makeDefaultLibrary(),
-              let vertex = library.makeFunction(name: "glow_vertex"),
-              let fragment = library.makeFunction(name: "glow_fragment") else { return }
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.vertexFunction = vertex
-        descriptor.fragmentFunction = fragment
-        descriptor.colorAttachments[0].pixelFormat = .rgba16Float
-        pipeline = try? device.makeRenderPipelineState(descriptor: descriptor)
-    }
 
     // MARK: - Estado
 
@@ -116,7 +86,7 @@ final class EDRGlowView: NSView {
     // MARK: - Ciclo de quadros
 
     private func start() {
-        guard displayLink == nil, pipeline != nil, window != nil else { return }
+        guard displayLink == nil, surface != nil, window != nil else { return }
         let link = displayLink(target: self, selector: #selector(step(_:)))
         link.add(to: .main, forMode: .common)
         displayLink = link
@@ -160,10 +130,7 @@ final class EDRGlowView: NSView {
 
     override func layout() {
         super.layout()
-        guard let layer = metalLayer else { return }
-        let scale = window?.backingScaleFactor ?? 2
-        layer.contentsScale = scale
-        layer.drawableSize = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
+        surface?.fit(bounds.size, scale: window?.backingScaleFactor ?? 2)
     }
 
     @objc private func step(_ link: CADisplayLink) {
@@ -197,16 +164,6 @@ final class EDRGlowView: NSView {
     }
 
     private func render(time: Double) {
-        guard let layer = metalLayer, let queue, let pipeline,
-              layer.drawableSize.width > 1, let drawable = layer.nextDrawable(),
-              let buffer = queue.makeCommandBuffer() else { return }
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-
         let scale = Float(window?.backingScaleFactor ?? 2)
         var headroom: Float = 1
         if state.policy.hdr, let screen = window?.screen {
@@ -218,8 +175,6 @@ final class EDRGlowView: NSView {
         }
 
         var uniforms = [Float](repeating: 0, count: 12 + 8 * 4)
-        uniforms[0] = Float(layer.drawableSize.width)
-        uniforms[1] = Float(layer.drawableSize.height)
         uniforms[2] = Float(time)
         uniforms[3] = Float(phase)
         uniforms[4] = Float(intensity)
@@ -237,14 +192,7 @@ final class EDRGlowView: NSView {
             uniforms[14 + index * 4] = ripple.strength
         }
 
-        encoder.setRenderPipelineState(pipeline)
-        uniforms.withUnsafeBytes { bytes in
-            encoder.setFragmentBytes(bytes.baseAddress!, length: bytes.count, index: 0)
-        }
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encoder.endEncoding()
-        buffer.present(drawable)
-        buffer.commit()
+        surface?.draw(uniforms)
     }
 
     deinit {

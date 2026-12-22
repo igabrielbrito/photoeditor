@@ -1,5 +1,4 @@
 import AppKit
-import Metal
 import QuartzCore
 import SwiftUI
 
@@ -26,11 +25,8 @@ struct SwipeGlow: NSViewRepresentable {
 }
 
 final class SwipeGlowView: NSView {
-    private let device = MTLCreateSystemDefaultDevice()
-    private var queue: MTLCommandQueue?
-    private var pipeline: MTLRenderPipelineState?
+    private let surface = GlowSurface(.review)
     private var displayLink: CADisplayLink?
-    private var metalLayer: CAMetalLayer? { layer as? CAMetalLayer }
 
     private var state = SwipeGlowState(progress: 0, flashes: 0, flashKeep: true, hdr: false, headroomFactor: 1, frameRate: 60)
     private var shown: Double = 0
@@ -43,37 +39,15 @@ final class SwipeGlowView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        setUp()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
         wantsLayer = true
-        setUp()
     }
 
-    override func makeBackingLayer() -> CALayer { CAMetalLayer() }
+    override func makeBackingLayer() -> CALayer { surface?.layer ?? CALayer() }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    private func setUp() {
-        guard let device, let layer = metalLayer else { return }
-        layer.device = device
-        layer.pixelFormat = .rgba16Float
-        layer.colorspace = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)
-        layer.wantsExtendedDynamicRangeContent = true
-        layer.isOpaque = false
-        layer.framebufferOnly = true
-        layer.backgroundColor = NSColor.clear.cgColor
-        queue = device.makeCommandQueue()
-        guard let library = device.makeDefaultLibrary(),
-              let vertex = library.makeFunction(name: "glow_vertex"),
-              let fragment = library.makeFunction(name: "swipe_fragment") else { return }
-        let descriptor = MTLRenderPipelineDescriptor()
-        descriptor.vertexFunction = vertex
-        descriptor.fragmentFunction = fragment
-        descriptor.colorAttachments[0].pixelFormat = .rgba16Float
-        pipeline = try? device.makeRenderPipelineState(descriptor: descriptor)
-    }
 
     func update(_ newState: SwipeGlowState) {
         if newState.flashes != state.flashes {
@@ -87,7 +61,7 @@ final class SwipeGlowView: NSView {
     }
 
     private func start() {
-        guard displayLink == nil, pipeline != nil, window != nil else { return }
+        guard displayLink == nil, surface != nil, window != nil else { return }
         let link = displayLink(target: self, selector: #selector(step(_:)))
         let fps = Float(max(60, state.frameRate))
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: fps, preferred: fps)
@@ -108,10 +82,7 @@ final class SwipeGlowView: NSView {
 
     override func layout() {
         super.layout()
-        guard let layer = metalLayer else { return }
-        let scale = window?.backingScaleFactor ?? 2
-        layer.contentsScale = scale
-        layer.drawableSize = CGSize(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
+        surface?.fit(bounds.size, scale: window?.backingScaleFactor ?? 2)
     }
 
     @objc private func step(_ link: CADisplayLink) {
@@ -139,16 +110,6 @@ final class SwipeGlowView: NSView {
     }
 
     private func render(wave: Double) {
-        guard let layer = metalLayer, let queue, let pipeline,
-              layer.drawableSize.width > 1, let drawable = layer.nextDrawable(),
-              let buffer = queue.makeCommandBuffer() else { return }
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = drawable.texture
-        pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].storeAction = .store
-        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: pass) else { return }
-
         let scale = Float(window?.backingScaleFactor ?? 2)
         var headroom: Float = 1.4
         if state.hdr, let screen = window?.screen {
@@ -157,18 +118,10 @@ final class SwipeGlowView: NSView {
             let usable = max(available, min(potential, 3))
             headroom = max(1.4, 1 + (usable - 1) * Float(state.headroomFactor))
         }
-        var uniforms: [Float] = [
-            Float(layer.drawableSize.width), Float(layer.drawableSize.height), headroom,
+        surface?.draw([
+            0, 0, headroom,
             16 * scale, 150 * scale, 3 * scale,
             Float(min(1, shown)), Float(direction), Float(wave), Float(waveDirection)
-        ]
-        encoder.setRenderPipelineState(pipeline)
-        uniforms.withUnsafeMutableBytes { bytes in
-            encoder.setFragmentBytes(bytes.baseAddress!, length: bytes.count, index: 0)
-        }
-        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encoder.endEncoding()
-        buffer.present(drawable)
-        buffer.commit()
+        ])
     }
 }
