@@ -45,6 +45,9 @@ enum SpeedTest {
             note(line)
         }
 
+        /// As que já têm uma decisão sua: prova que as teclas chegaram à tela.
+        func decided() -> Int { model.session(id)?.photos.filter { $0.override != nil }.count ?? 0 }
+
         await measure("parado") {}
         await measure("abrir o evento", then: 2500) { model.selection = .session(id) }
         var rolled = false
@@ -53,7 +56,9 @@ enum SpeedTest {
         await measure("mostrar só as rejeitadas") { EventScreen.current?.filter.show = .rejected }
         await measure("mostrar todas") { EventScreen.current?.filter.show = .all }
         await measure("andar pelas miniaturas") { await press(["\u{F703}"], times: 30, every: 60, in: window) }
+        var before = decided()
         await measure("decidir nas miniaturas") { await press(["p", "x"], times: 20, every: 120, in: window) }
+        note("  \(decided() - before) de 20 teclas decidiram")
         let ids = Set((model.session(id)?.photos ?? []).prefix(1000).map(\.id))
         await measure("rejeitar 1.000 de uma vez") { model.setVerdict(.reject, for: ids, in: id) }
         await measure("desfazer") { _ = await model.undoNow() }
@@ -65,12 +70,14 @@ enum SpeedTest {
         }
         await measure("abrir a revisão", then: 2500) {
             UserDefaults.standard.set(true, forKey: "reviewShortcutsShown")
-            model.requestReview(id, scope: .all)
+            model.requestReview(id, scope: .remaining)
             MainWindow.review?(id)
         }
         if let review = NSApp.windows.first(where: { $0.isReview && $0.isVisible }) {
             review.makeKeyAndOrderFront(nil)
+            before = decided()
             await measure("decidir na revisão") { await press(["\u{F703}", "\u{F702}"], times: 40, every: 120, in: review) }
+            note("  \(decided() - before) de 40 teclas decidiram")
             await measure("fechar a revisão") { review.close() }
         } else {
             note("a revisão não abriu")
