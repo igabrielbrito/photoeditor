@@ -332,8 +332,9 @@ public enum SidecarWriter {
 
     // MARK: - Nota, rótulo, bandeira e palavras-chave
 
-    /// Se o app não mudou de ideia (e você não acabou de decidir a foto
-    /// aqui), ficam a nota e o rótulo que estão no arquivo.
+    /// A nota e o rótulo que você deu no Lightroom são seus: o app só troca os
+    /// que ele mesmo tinha posto, se mudou de ideia (ou quando você acabou de
+    /// decidir a foto aqui).
     private static func finalMarks(_ ours: Sidecar, file: Sidecar, base: WrittenSidecar?, decision: DecisionSource) -> WrittenSidecar.Marks {
         switch decision {
         case .here: return ours.marks
@@ -341,10 +342,17 @@ public enum SidecarWriter {
         case .app:
             guard let requested = base?.requested else { return ours.marks }
             return WrittenSidecar.Marks(
-                rating: ours.rating == requested.rating ? file.rating : ours.rating,
-                label: ours.label == requested.label ? file.label : ours.label
+                rating: ours.rating == requested.rating || isYours(file.rating, asked: requested.rating) ? file.rating : ours.rating,
+                label: ours.label == requested.label || file.label != requested.label ? file.label : ours.label
             )
         }
+    }
+
+    /// A nota do arquivo é outra: foi você. Sem nota é o mesmo que zero, e o
+    /// Lightroom troca a marca de rejeitada (−1) por zero sozinho.
+    private static func isYours(_ rating: Int?, asked: Int?) -> Bool {
+        let now = rating ?? 0, asked = asked ?? 0
+        return now != asked && !(asked == -1 && now == 0)
     }
 
     /// A bandeira é sua: o app só tira a que contradiz o que você acabou de decidir aqui.

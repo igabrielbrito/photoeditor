@@ -113,6 +113,23 @@ public extension ImportSession {
         refreshSummary()
     }
 
+    /// Até a 0.10, o registro do que foi gravado não dizia o que o app tinha
+    /// pedido, e as estrelas que você deu no Lightroom pareciam do app (e eram
+    /// trocadas na atualização seguinte). Completa os registros.
+    /// - Parameter output: as marcas que o evento usava.
+    mutating func completeOldRecords(output: OutputSettings) {
+        for index in photos.indices {
+            guard let written = photos[index].written, written.appMarks == nil else { continue }
+            let wanted = photos[index].wantedMarks(output)
+            var marks = WrittenSidecar.Marks(rating: written.rating, label: written.label)
+            // Uma mantida com outras estrelas: foi você. (Rejeitada com 1 estrela
+            // é marca antiga do próprio app.)
+            if let stars = written.rating, stars > 0, let asked = wanted.rating, asked > 0 { marks.rating = asked }
+            if written.label?.lowercased() != "red" { marks.label = wanted.label }
+            photos[index].written?.appMarks = marks
+        }
+    }
+
     /// Tira da fila de revisão as fotos que faltam, do jeito que estão. Elas
     /// ficam travadas, mas não ensinam a seleção. Devolve como eram.
     @discardableResult

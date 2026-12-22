@@ -67,8 +67,9 @@ final class SidecarBatchTests: XCTestCase {
         XCTAssertEqual(Set(found.keys), ["IMG_1.CR2", "IMG_2.CR2", "IMG_3.CR2"])
         XCTAssertEqual(found.filter(\.value.isNewEdit).map(\.key).sorted(), ["IMG_2.CR2", "IMG_3.CR2"])
         let decisions = event.merge(lightroom: found, output: profile.output)
-        XCTAssertEqual(Dictionary(uniqueKeysWithValues: decisions.map { ($0.photoID, $0.verdict) }), ["IMG_1.CR2": .reject, "IMG_2.CR2": .reject])
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: decisions.map { ($0.photoID, $0.verdict) }), ["IMG_1.CR2": .reject, "IMG_2.CR2": .reject, "IMG_3.CR2": .keep])
         XCTAssertNil(event.photos[0].reviewedInBulk, "esta você decidiu")
+        XCTAssertEqual(event.photos[2].override, .keep, "4 estrelas suas: não vira rejeitada depois")
         // A mesma nota não vale duas vezes: se você mudar de ideia aqui, fica o que decidiu aqui.
         event.editPhotos(["IMG_2.CR2"]) { $0.override = .keep }
         XCTAssertTrue(event.merge(lightroom: SidecarBatch.check(event), output: profile.output).isEmpty)
@@ -79,6 +80,77 @@ final class SidecarBatchTests: XCTestCase {
         XCTAssertEqual(report.protected, 2)
         XCTAssertEqual(try text("IMG_3.CR2"), before)
         XCTAssertEqual(event.photos[1].verdict, .keep)
+    }
+
+    /// As estrelas que você deu no Lightroom nunca são trocadas pelas do app,
+    /// por mais vezes que o evento seja refeito.
+    func testYourStarsStayHoweverManyTimesTheEventIsRedone() throws {
+        var event = try event(4)
+        event.photos[1].decision = CullDecision(verdict: .reject, rejectReasons: [.blurry])
+        event.refreshSummary()
+        SidecarBatch.write(&event, profile: profile, options: options())
+        try lightroom("IMG_1.CR2", rating: 3)
+        try lightroom("IMG_2.CR2", rating: 4)
+        event.merge(lightroom: SidecarBatch.check(event), output: profile.output)
+        XCTAssertEqual(event.photos[1].override, .keep, "você recuperou a foto lá")
+        for round in 1...3 {
+            for index in event.photos.indices {
+                event.photos[index].plan?.settings.values["Contrast2012"] = "+\(round)"
+                // O app muda de ideia sobre todas: destaque, depois rejeitada, depois mantida.
+                event.photos[index].decision = CullDecision(verdict: round == 2 ? .reject : .keep, rejectReasons: round == 2 ? [.blurry] : [], isHighlight: round == 1)
+            }
+            SidecarBatch.write(&event, profile: profile, options: options())
+            event.merge(lightroom: SidecarBatch.check(event), output: profile.output)
+            XCTAssertEqual(try file("IMG_1.CR2").rating, 3, "vez \(round)")
+            XCTAssertEqual(try file("IMG_2.CR2").rating, 4, "vez \(round)")
+            XCTAssertEqual(try file("IMG_3.CR2").rating, [2, -1, 1][round - 1], "vez \(round)")
+            XCTAssertEqual(try file("IMG_1.CR2").settings.values["Contrast2012"], "+\(round)", "os ajustes continuam sendo atualizados")
+        }
+        // Decidir aqui vale mais.
+        event.editPhotos(["IMG_2.CR2"]) { $0.override = .reject }
+        SidecarBatch.write(&event, profile: profile, options: options(decided: ["IMG_2.CR2"]))
+        XCTAssertEqual(try file("IMG_2.CR2").rating, -1)
+    }
+
+    /// O Lightroom troca a marca de rejeitada por "sem estrelas" sozinho: não é você.
+    func testRejectedThatLightroomTurnedIntoZeroStillGetsAStar() throws {
+        var event = try event(1)
+        event.photos[0].decision = CullDecision(verdict: .reject, rejectReasons: [.blurry])
+        event.refreshSummary()
+        SidecarBatch.write(&event, profile: profile, options: options())
+        for rating in [0, nil] as [Int?] {
+            try lightroom("IMG_1.CR2", rating: rating)
+            XCTAssertTrue(event.merge(lightroom: SidecarBatch.check(event), output: profile.output).isEmpty)
+        }
+        let same = try text("IMG_1.CR2")
+        XCTAssertEqual(SidecarBatch.write(&event, profile: profile, options: options()).written, 0)
+        XCTAssertEqual(try text("IMG_1.CR2"), same)
+        event.photos[0].decision = CullDecision(verdict: .keep)
+        event.refreshSummary()
+        SidecarBatch.write(&event, profile: profile, options: options())
+        XCTAssertEqual(try file("IMG_1.CR2").rating, 1)
+    }
+
+    /// Registros da 0.10 não diziam o que o app tinha pedido.
+    func testStarsGivenBeforeTheUpdateAreRecognized() throws {
+        var event = try event(4)
+        var old = profile
+        old.output = OutputSettings(keptRating: 2, highlightRating: 3)
+        event.photos[2].decision = CullDecision(verdict: .reject, rejectReasons: [.blurry])
+        event.refreshSummary()
+        SidecarBatch.write(&event, profile: old, options: options())
+        try lightroom("IMG_1.CR2", rating: 5)
+        // Como a 0.10 deixava: a nota do arquivo como se fosse do app.
+        event.merge(lightroom: SidecarBatch.check(event), output: old.output)
+        for index in event.photos.indices { event.photos[index].written?.appMarks = nil }
+        // Uma rejeitada com 1 estrela é marca antiga do próprio app.
+        event.photos[2].written?.rating = 1
+        event.completeOldRecords(output: old.output)
+        XCTAssertEqual(event.photos.map { $0.written?.appMarks?.rating }, [2, 2, 1, 2])
+        for index in event.photos.indices { event.photos[index].plan?.settings.values["Contrast2012"] = "+1" }
+        SidecarBatch.write(&event, profile: old, options: options())
+        XCTAssertEqual(try file("IMG_1.CR2").rating, 5)
+        XCTAssertEqual(try file("IMG_2.CR2").rating, 2)
     }
 
     func testACheckThatBecameOldIsIgnored() throws {

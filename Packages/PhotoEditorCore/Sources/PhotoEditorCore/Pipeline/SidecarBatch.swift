@@ -73,9 +73,8 @@ public enum SidecarBatch {
             source = .here(photo.verdict)
         } else if let written = photo.written, let file = status.file {
             // A nota (ou a bandeira) que você deu no Lightroom desde a última gravação.
-            if let verdict = SidecarComposer.verdictChange(from: written, to: file, output: profile.output), verdict != photo.verdict {
-                photo.override = verdict
-                photo.reviewedInBulk = nil
+            if let verdict = SidecarComposer.verdictChange(from: written, to: file, output: profile.output) {
+                photo.decideInLightroom(verdict)
                 source = .lightroom
             }
             // Foto editada lá: a nota de agora vira a referência (não volta a valer depois).
@@ -216,16 +215,17 @@ public enum SidecarBatch {
 public extension ImportSession {
     /// Traz para o evento o que mudou no Lightroom: a nota (ou a bandeira) que
     /// você deu lá vira a decisão da foto. Devolve as decisões que vieram de lá.
+    @discardableResult
     mutating func merge(lightroom found: [String: SidecarBatch.Change], output: OutputSettings) -> [(photoID: String, verdict: Verdict)] {
         var decisions: [(photoID: String, verdict: Verdict)] = []
         editPhotos(Set(found.keys)) { photo in
             // O app gravou esta foto depois da conferência: a leitura ficou velha.
             guard let change = found[photo.id], let file = change.status.file,
                   (photo.written?.hash ?? photo.writtenSidecarHash) == change.knownHash else { return }
-            if let written = photo.written, let verdict = SidecarComposer.verdictChange(from: written, to: file, output: output), verdict != photo.verdict {
-                photo.override = verdict
-                photo.reviewedInBulk = nil
-                decisions.append((photo.id, verdict))
+            var decided = false
+            if let written = photo.written, let verdict = SidecarComposer.verdictChange(from: written, to: file, output: output) {
+                decided = true
+                if photo.decideInLightroom(verdict) { decisions.append((photo.id, verdict)) }
             }
             // O que foi conferido vira a referência (a mesma mudança não volta a valer).
             if case let .appSettings(_, hash) = change.status {
@@ -233,7 +233,30 @@ public extension ImportSession {
             } else {
                 photo.written?.sawInLightroom(file)
             }
+            // A sua nota já responde ao que o app pediria agora: ele não a troca pela dele.
+            if decided {
+                let wanted = photo.wantedMarks(output)
+                photo.written?.appMarks = wanted
+            }
         }
         return decisions
+    }
+}
+
+extension SessionPhoto {
+    /// Você classificou a foto no Lightroom: vale como decidida por você, mesmo
+    /// quando concorda com o app (uma foto com 4 estrelas suas não vira
+    /// rejeitada depois). Devolve se mudou algo.
+    @discardableResult
+    mutating func decideInLightroom(_ verdict: Verdict) -> Bool {
+        guard override != verdict || reviewedInBulk != nil else { return false }
+        override = verdict
+        reviewedInBulk = nil
+        return true
+    }
+
+    /// A nota e o rótulo que o app daria à foto agora.
+    func wantedMarks(_ output: OutputSettings) -> WrittenSidecar.Marks {
+        SidecarComposer.compose(decision: effectiveDecision, plan: nil, output: output, creatorTool: "").marks
     }
 }

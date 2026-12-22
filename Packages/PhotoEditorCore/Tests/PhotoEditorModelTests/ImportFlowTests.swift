@@ -104,7 +104,8 @@ final class ImportFlowTests: XCTestCase {
         let hold = DispatchSemaphore(value: 0)
         stage.lab.analyzer.onEach { count in if count > 70 { _ = hold.wait(timeout: .now() + 3) } }
         let id = try XCTUnwrap(model.startImport(stage.order()))
-        try await stage.wait { model.session(id)?.summary.analyzed ?? 0 >= 50 }
+        let disk = SessionStore(root: stage.support.appendingPathComponent("Sessions"))
+        try await stage.wait { disk.loadIndex().first?.summary.analyzed ?? 0 >= 50 }
         // O app cai: nada mais é salvo.
         let second = await stage.open()
         XCTAssertEqual(second.session(id)?.status, .paused)

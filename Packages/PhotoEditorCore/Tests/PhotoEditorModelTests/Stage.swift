@@ -86,7 +86,8 @@ final class FakeAnalyzer: PhotoAnalyzing, @unchecked Sendable {
             sharpness: isBlurry(id) ? 6 : 400 + number.truncatingRemainder(dividingBy: 7),
             exposure: ExposureStats(meanLuma: 0.3 + number.truncatingRemainder(dividingBy: 10) / 100, highlightClip: 0.01, shadowClip: 0.05),
             faces: [],
-            featurePrint: (0..<16).map { Float($0) * Float(number) * 0.3 }
+            // Fotos seguidas se parecem.
+            featurePrint: (0..<16).map { Float($0) * Float(number) * 0.004 }
         )
         analysis.tone = ToneStats(p5: 0.05, p50: 0.3, p95: 0.8, localContrast: 0.1, haze: 0.1, brightLights: 0, coloredLights: 0)
         analysis.meteringVersion = 2
@@ -199,6 +200,27 @@ final class Stage {
         let id = try XCTUnwrap(model.startImport(order(name, change)))
         try await idle(id)
         return id
+    }
+
+    /// Dois presets no primeiro perfil: um colorido (o padrão) e um P&B.
+    func addPresets() throws {
+        let model = model, id = model.profiles[0].id, folder = root.appendingPathComponent("Presets")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        func preset(_ name: String, _ attributes: String) -> String {
+            """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+            <rdf:Description rdf:about="" xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:PresetType="Normal" crs:UUID="\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))" crs:ProcessVersion="15.4" \(attributes) crs:HasSettings="True">
+            <crs:Name><rdf:Alt><rdf:li xml:lang="x-default">\(name)</rdf:li></rdf:Alt></crs:Name></rdf:Description></rdf:RDF></x:xmpmeta>
+            """
+        }
+        try preset("Palco", "crs:Contrast2012=\"+40\" crs:Vibrance=\"+20\" crs:Exposure2012=\"+0.30\"").write(to: folder.appendingPathComponent("Palco.xmp"), atomically: true, encoding: .utf8)
+        try preset("PB", "crs:Contrast2012=\"+60\" crs:ConvertToGrayscale=\"True\"").write(to: folder.appendingPathComponent("PB.xmp"), atomically: true, encoding: .utf8)
+        _ = try model.profileStore.importPresets(from: [folder], into: id)
+        let presets = model.profileStore.loadPresets(for: id)
+        model.presets[id] = presets
+        var profile = model.profiles[0]
+        profile.editing.defaultPresetID = presets.first { $0.name == "Palco" }?.id
+        model.save(profile)
     }
 
     // MARK: - Esperar

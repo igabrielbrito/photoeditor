@@ -148,6 +148,7 @@ extension AppModel {
         guard let owner else { return }
         session.output = owner.output
         session.profileSnapshot = owner
+        session.completeOldRecords(output: owner.output)
         let own = feedback.filter { $0.sessionID == session.id }
         // "Marcar todas como revisadas" gravava a resposta do app como se fosse sua.
         let bulk = EventReviews.markedInBulk(own)

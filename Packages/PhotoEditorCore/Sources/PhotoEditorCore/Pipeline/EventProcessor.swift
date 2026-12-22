@@ -126,7 +126,7 @@ public enum EventProcessor {
                 guard var adopted = reference.adopting(file, hash: hash) else { continue }
                 // Você classificou esta foto no Lightroom: enquanto o app não
                 // mudar de ideia sobre ela, vale a nota do arquivo.
-                adopted.appMarks = SidecarComposer.compose(decision: photo.effectiveDecision, plan: nil, output: output, creatorTool: "").marks
+                adopted.appMarks = photo.wantedMarks(output)
                 session.photos[index].recordWritten(adopted)
             default:
                 continue
