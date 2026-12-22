@@ -97,7 +97,7 @@ public final class Preferences {
     }
 
     /// Copia as preferências de outro canal que ainda não foram escolhidas aqui.
-    public static func adopt(_ values: [String: Any], into defaults: UserDefaults) {
+    public nonisolated static func adopt(_ values: [String: Any], into defaults: UserDefaults) {
         // Quando procurou versões e onde o app está são de cada um; as do macOS
         // (posição das janelas, idioma), também.
         let own: Set<String> = ["lastUpdateCheck", "declinedMoveFrom", "keptAppCopies"]
