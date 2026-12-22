@@ -93,6 +93,16 @@ public struct MacTools: Sendable {
     }
 }
 
+extension MacTools {
+    /// Sem espaço no Mac, o macOS deixa até os XMP só no iCloud, e ler um deles
+    /// espera o download. Pedidos todos de uma vez, eles chegam juntos.
+    func bringSidecars(of photos: [String], in folder: URL) {
+        guard isInCloud(folder) else { return }
+        let missing = onlyInCloud(folder, photos.map { Sidecar.sidecarURL(for: folder.file($0)).lastPathComponent })
+        if !missing.isEmpty { download(folder, missing) }
+    }
+}
+
 /// Pastas e versão do app.
 public struct AppPlace: Sendable {
     /// Perfis, eventos e cópias de segurança.

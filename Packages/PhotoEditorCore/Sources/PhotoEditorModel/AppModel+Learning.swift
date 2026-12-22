@@ -79,7 +79,8 @@ extension AppModel {
         log.write("aprendeu com \(examples.count) fotos (o perfil tem \(total))")
         if let id = request.event {
             update(id) {
-                $0.learnedAt = Date()
+                // O que você editou enquanto ele lia ainda é novidade.
+                $0.learnedAt = started
                 $0.lastActivityAt = Date()
             }
             lightroomEdits[id] = 0

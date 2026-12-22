@@ -23,7 +23,19 @@ public extension AppModel {
     /// decisão aqui, e as fotos que você editou lá são contadas.
     func checkLightroomEdits(_ id: UUID) {
         guard !place.isDemo else { return }
-        Task { await checkLightroom(id) }
+        // Uma de cada vez: ir e voltar do Lightroom não empilha leituras.
+        guard lightroomChecks[id] == nil else {
+            lightroomChecks[id] = true
+            return
+        }
+        lightroomChecks[id] = false
+        Task {
+            repeat {
+                lightroomChecks[id] = false
+                await checkLightroom(id)
+            } while lightroomChecks[id] == true
+            lightroomChecks[id] = nil
+        }
     }
 
     /// Fotos do evento que você editou no Lightroom.
@@ -95,13 +107,15 @@ public extension AppModel {
 extension AppModel {
     func checkLightroom(_ id: UUID) async {
         guard let session = session(id), session.isLoaded, session.status == .ready, !isBusy(id) else { return }
-        let onCard = tools.isOnCard, folder = session.folderURL
+        let tools = tools, folder = session.folderURL
         let (found, isOnCard, oldLens) = await Disk.run {
-            (SidecarBatch.check(session), onCard(folder), Set(session.photos.filter(\.usesPresetLens).map(\.id)))
+            tools.bringSidecars(of: session.photos.map(\.id), in: folder)
+            return (SidecarBatch.check(session), tools.isOnCard(folder), Set(session.photos.filter(\.usesPresetLens).map(\.id)))
         }
-        guard self.session(id) != nil else { return }
+        // Enquanto lia, o app pode ter aprendido com estas mesmas fotos.
+        guard let learnedAt = self.session(id).map(\.learnedAt) else { return }
         if isOnCard { eventsOnCard.insert(id) } else { eventsOnCard.remove(id) }
-        lightroomEdits[id] = found.values.reduce(0) { $0 + ($1.isNewEdit ? 1 : 0) }
+        lightroomEdits[id] = found.values.reduce(0) { $0 + ($1.isNewEdit(since: learnedAt) ? 1 : 0) }
         let edited = Set(found.filter { !$0.value.status.isAppOwned }.keys)
         lightroomEdited[id] = edited
         lightroomEditedAt[id] = edited.compactMap { found[$0]?.modifiedAt }.max()

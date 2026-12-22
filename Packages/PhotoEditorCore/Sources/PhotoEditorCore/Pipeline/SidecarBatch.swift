@@ -190,10 +190,16 @@ public enum SidecarBatch {
         public var status: SidecarStatus
         /// O que o app tinha gravado quando conferiu (se gravar de novo, a conferência não vale mais).
         var knownHash: String?
-        /// Edição sua que ainda não virou exemplo.
-        public var isNewEdit: Bool
         /// Quando o arquivo mudou.
         public var modifiedAt: Date?
+
+        /// Edição sua que ainda não virou exemplo.
+        /// - Parameter learnedAt: quando o app começou a ler o evento para aprender.
+        public func isNewEdit(since learnedAt: Date?) -> Bool {
+            guard status.isExample else { return false }
+            guard let learnedAt, let modifiedAt else { return true }
+            return modifiedAt > learnedAt
+        }
     }
 
     /// Lê os XMP do evento e devolve só os que mudaram. Não altera nada.
@@ -205,13 +211,7 @@ public enum SidecarBatch {
             let status = SidecarWriter.status(for: image, reference: reference, fileManager: fileManager)
             if status == .missing || status == .unchanged { continue }
             let modified = (try? fileManager.attributesOfItem(atPath: Sidecar.sidecarURL(for: image).path))?[.modificationDate] as? Date
-            var isNewEdit = false
-            if case .edited = status {
-                // Editada antes do último aprendizado: já virou exemplo.
-                let learned = session.learnedAt.flatMap { since in modified.map { $0 <= since } } ?? false
-                isNewEdit = status.isExample && !learned
-            }
-            found[photo.id] = Change(status: status, knownHash: reference.written?.hash ?? reference.legacyHash, isNewEdit: isNewEdit, modifiedAt: modified)
+            found[photo.id] = Change(status: status, knownHash: reference.written?.hash ?? reference.legacyHash, modifiedAt: modified)
         }
         return found
     }

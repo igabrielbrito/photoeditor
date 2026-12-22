@@ -37,6 +37,46 @@ final class LightroomFlowTests: XCTestCase {
         XCTAssertEqual(try stage.rating("IMG_0001.CR2", of: id), -1)
     }
 
+    /// Sem espaço no Mac, o macOS deixa até os XMP só no iCloud: o app pede
+    /// todos juntos antes de ler, e não baixa as fotos sem você pedir.
+    @MainActor
+    func testSidecarsOnlyInICloudComeTogether() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        stage.lab.isInCloud = true
+        try stage.shoot(5)
+        let model = await stage.open()
+        let id = try await stage.importEvent()
+        try await stage.idle(id)
+        let away: Set = ["IMG_0001.CR2", "IMG_0001.xmp", "IMG_0002.xmp"]
+        stage.lab.onlyInCloud = away
+        await model.checkLightroom(id)
+        XCTAssertEqual(stage.lab.onlyInCloud, ["IMG_0001.CR2"])
+        // Antes de gravar também, mas só o que vai ser gravado.
+        stage.lab.onlyInCloud = away
+        model.setVerdict(.reject, for: ["IMG_0002.CR2"], in: id)
+        try await stage.idle(id)
+        XCTAssertEqual(stage.lab.onlyInCloud, ["IMG_0001.CR2", "IMG_0001.xmp"])
+    }
+
+    /// Ir e voltar do Lightroom várias vezes não empilha conferências, e a última mudança aparece.
+    @MainActor
+    func testChecksDoNotPileUp() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        try stage.shoot(5)
+        let model = await stage.open()
+        let id = try await stage.importEvent()
+        try await stage.idle(id)
+        try await stage.wait { model.lightroomChecks.isEmpty }
+        for _ in 0..<5 { model.checkLightroomEdits(id) }
+        XCTAssertEqual(model.lightroomChecks, [id: true])
+        try stage.editInLightroom("IMG_0001.CR2", of: id, ["Exposure2012": "+1.35"], rating: 1)
+        model.checkLightroomEdits(id)
+        try await stage.wait { model.lightroomChecks.isEmpty }
+        XCTAssertEqual(model.editedCount(id), 1)
+    }
+
     @MainActor
     func testOpenInLightroomWritesWhatWasWaiting() async throws {
         let stage = try Stage()
@@ -110,6 +150,23 @@ final class LightroomFlowTests: XCTestCase {
         // Não ensina duas vezes a mesma coisa.
         await model.checkLightroom(id)
         XCTAssertEqual(model.lightroomEdits[id], 0)
+    }
+
+    /// Uma conferência que começou antes de o app aprender não oferece as mesmas fotos de novo.
+    @MainActor
+    func testACheckInTheMiddleOfLearning() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await ready(stage, photos: 5), model = stage.model
+        try stage.editInLightroom("IMG_0001.CR2", of: id, ["Exposure2012": "+0.90"], rating: 1)
+        await model.checkLightroom(id)
+        XCTAssertEqual(model.lightroomEdits[id], 1)
+        let check = Task { await model.checkLightroom(id) }
+        await Task.yield()
+        model.update(id) { $0.learnedAt = Date().addingTimeInterval(1) }
+        await check.value
+        XCTAssertEqual(model.lightroomEdits[id], 0)
+        XCTAssertEqual(model.editedCount(id), 1)
     }
 
     // MARK: - Aprender com as revisões

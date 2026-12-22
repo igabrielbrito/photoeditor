@@ -65,7 +65,11 @@ final class SidecarBatchTests: XCTestCase {
 
         let found = SidecarBatch.check(event)
         XCTAssertEqual(Set(found.keys), ["IMG_1.CR2", "IMG_2.CR2", "IMG_3.CR2"])
-        XCTAssertEqual(found.filter(\.value.isNewEdit).map(\.key).sorted(), ["IMG_2.CR2", "IMG_3.CR2"])
+        XCTAssertEqual(found.filter { $0.value.isNewEdit(since: nil) }.map(\.key).sorted(), ["IMG_2.CR2", "IMG_3.CR2"])
+        // O que você editou antes de o app ler para aprender já virou exemplo; o que veio depois, não.
+        let edit = try XCTUnwrap(found["IMG_2.CR2"]), changed = try XCTUnwrap(edit.modifiedAt)
+        XCTAssertFalse(edit.isNewEdit(since: changed.addingTimeInterval(1)))
+        XCTAssertTrue(edit.isNewEdit(since: changed.addingTimeInterval(-1)))
         let decisions = event.merge(lightroom: found, output: profile.output)
         XCTAssertEqual(Dictionary(uniqueKeysWithValues: decisions.map { ($0.photoID, $0.verdict) }), ["IMG_1.CR2": .reject, "IMG_2.CR2": .reject, "IMG_3.CR2": .keep])
         XCTAssertNil(event.photos[0].reviewedInBulk, "esta você decidiu")

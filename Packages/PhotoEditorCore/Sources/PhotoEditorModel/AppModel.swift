@@ -305,6 +305,8 @@ public final class AppModel {
     @ObservationIgnored var choicesBefore: [UUID: EventChoices] = [:]
     @ObservationIgnored var undoWork: Task<Void, Never>?
     @ObservationIgnored var cloudWatch: [UUID: Task<Void, Never>] = [:]
+    /// Eventos com os XMP sendo conferidos (true = é para conferir de novo no fim).
+    @ObservationIgnored var lightroomChecks: [UUID: Bool] = [:]
     @ObservationIgnored private var waitingAlerts: [AppAlert] = []
     @ObservationIgnored private var alertClosedAt = Date.distantPast
     @ObservationIgnored var started = false

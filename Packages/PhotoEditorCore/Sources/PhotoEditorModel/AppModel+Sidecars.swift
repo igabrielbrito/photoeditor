@@ -130,7 +130,8 @@ extension AppModel {
 
     nonisolated private static func write(_ order: SidecarOrder, _ entry: PendingSidecars, tools: MacTools) -> SidecarResults.Item {
         var after = order.session
-        let isOnCard = tools.isOnCard(order.session.folderURL)
+        let folder = order.session.folderURL, isOnCard = tools.isOnCard(folder)
+        if !isOnCard { tools.bringSidecars(of: entry.ids.map(Array.init) ?? order.session.photos.map(\.id), in: folder) }
         let report = isOnCard ? SidecarBatch.Report() : SidecarBatch.write(&after, profile: order.profile, options: order.options) { entry.progress?($0) }
         func touched(_ photos: [SessionPhoto]) -> [SessionPhoto] {
             guard let ids = entry.ids else { return photos }
