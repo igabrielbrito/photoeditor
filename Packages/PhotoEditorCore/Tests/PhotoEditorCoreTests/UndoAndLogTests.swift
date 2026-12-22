@@ -66,6 +66,37 @@ final class UndoTests: XCTestCase {
         XCTAssertEqual(history.undoName, "um")
     }
 
+    func testStepsOfTheSamePanelBecomeOne() {
+        let panel = UUID(), other = UUID()
+        var event = event()
+        let choices = EventChoices(event), original = event.photos
+        var history = UndoHistory<EventVersion>()
+        func adjust(_ ids: Set<String>, group: UUID) {
+            let before = EventVersion(choices: EventChoices(event), photos: event.editPhotos(ids) { $0.decision?.score += 0.1 })
+            event.intensity = event.intensity == .natural ? .balanced : .natural
+            history.record(.init(name: "Ajustar Seleção", event: event.id, weight: before.photos.count, group: group, change: before)) {
+                let both = $0.merged(with: $1)
+                return (both, weight: both.photos.count)
+            }
+        }
+        adjust(["IMG_1.CR2", "IMG_2.CR2"], group: panel)
+        adjust(["IMG_2.CR2", "IMG_3.CR2"], group: panel)
+        XCTAssertEqual(history.next?.weight, 3)
+        let middle = event
+        adjust(["IMG_3.CR2"], group: other)
+        let last = event
+        history.undo { event.apply($0.change) }
+        XCTAssertEqual(event.photos, middle.photos)
+        history.undo { event.apply($0.change) }
+        XCTAssertEqual(event.photos, original, "um ⌘Z desfaz tudo o que foi feito no painel")
+        XCTAssertEqual(EventChoices(event), choices)
+        XCTAssertFalse(history.canUndo)
+        history.redo { event.apply($0.change) }
+        history.redo { event.apply($0.change) }
+        XCTAssertEqual(event.photos, last.photos)
+        XCTAssertEqual(event.intensity, last.intensity)
+    }
+
     func testDecisionsAndVersionsGoBackButTheFileRecordStays() {
         var event = event()
         let original = event.photos

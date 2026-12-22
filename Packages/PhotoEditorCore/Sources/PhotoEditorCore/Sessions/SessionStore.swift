@@ -415,11 +415,37 @@ public final class SessionStore: @unchecked Sendable {
 
     // MARK: - Remover
 
-    public func delete(_ id: UUID) {
+    /// Tira o evento do app. Com `keepingIn`, a pasta dele vai para lá (dá para
+    /// voltar atrás com `restore`).
+    public func delete(_ id: UUID, keepingIn trash: URL? = nil) throws {
         lock.lock(); defer { lock.unlock() }
         known[id] = nil
-        try? fileManager.removeItem(at: folder(for: id))
+        let folder = folder(for: id)
+        if fileManager.fileExists(atPath: folder.path) {
+            if let trash {
+                try fileManager.createDirectory(at: trash, withIntermediateDirectories: true)
+                let target = trash.appendingPathComponent(folder.lastPathComponent, isDirectory: true)
+                if fileManager.fileExists(atPath: target.path) { try fileManager.removeItem(at: target) }
+                try fileManager.moveItem(at: folder, to: target)
+                // A data da pasta passa a ser a de quando ela saiu (para a limpeza).
+                try? fileManager.setAttributes([.modificationDate: Date()], ofItemAtPath: target.path)
+            } else {
+                try fileManager.removeItem(at: folder)
+            }
+        }
         try? fileManager.removeItem(at: legacyFile(id))
+    }
+
+    /// Traz de volta um evento tirado com `delete(_:keepingIn:)`. Devolve o
+    /// evento sem as fotos.
+    public func restore(_ id: UUID, from trash: URL) throws -> ImportSession? {
+        lock.lock(); defer { lock.unlock() }
+        let source = trash.appendingPathComponent(id.uuidString, isDirectory: true)
+        guard fileManager.fileExists(atPath: source.path), !fileManager.fileExists(atPath: folder(for: id).path) else { return nil }
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        try fileManager.moveItem(at: source, to: folder(for: id))
+        known[id] = nil
+        return loadHeader(in: folder(for: id))
     }
 
     // MARK: - Eventos das versões antigas (até a 0.10)

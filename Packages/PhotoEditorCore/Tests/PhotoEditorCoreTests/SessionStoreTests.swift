@@ -311,9 +311,26 @@ final class SessionStoreTests: XCTestCase {
         let event = event(3)
         let store = store()
         try store.save(event)
-        store.delete(event.id)
+        try store.delete(event.id)
         XCTAssertNil(store.load(event.id))
         XCTAssertTrue(store.loadIndex().isEmpty)
+    }
+
+    func testRemovedEventCanComeBack() throws {
+        let event = event(60)
+        let store = store(), trash = root.appendingPathComponent("Removidos")
+        try store.save(event)
+        try store.delete(event.id, keepingIn: trash)
+        XCTAssertNil(store.load(event.id))
+        XCTAssertTrue(store.loadIndex().isEmpty)
+        let back = try XCTUnwrap(store.restore(event.id, from: trash))
+        XCTAssertFalse(back.isLoaded)
+        XCTAssertEqual(back.eventName, event.eventName)
+        XCTAssertEqual(store.load(event.id)?.photos, event.photos)
+        XCTAssertNil(try store.restore(event.id, from: trash), "já voltou")
+        // Removido de novo: fica a cópia mais nova.
+        try store.delete(event.id, keepingIn: trash)
+        XCTAssertEqual(try store.restore(event.id, from: trash)?.id, event.id)
     }
 
     func testPackedSettingsAreExactlyTheSame() {

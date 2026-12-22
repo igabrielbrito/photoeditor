@@ -12,12 +12,16 @@ public struct UndoHistory<Change: Sendable>: Sendable {
         public var event: UUID?
         /// Quantas fotos ele guarda (o que ocupa memória).
         public var weight: Int
+        /// Vários passos seguidos do mesmo grupo viram um só (cada clique num
+        /// painel de ajustes, por exemplo).
+        public var group: UUID?
         public var change: Change
 
-        public init(name: String, event: UUID? = nil, weight: Int = 1, change: Change) {
+        public init(name: String, event: UUID? = nil, weight: Int = 1, group: UUID? = nil, change: Change) {
             self.name = name
             self.event = event
             self.weight = weight
+            self.group = group
             self.change = change
         }
     }
@@ -40,9 +44,16 @@ public struct UndoHistory<Change: Sendable>: Sendable {
     public var nextRedo: Step? { undone.last }
 
     /// Uma ação nova: o que tinha sido desfeito não volta mais.
-    public mutating func record(_ step: Step) {
+    /// - Parameter merging: junta o passo anterior do mesmo grupo com este e
+    ///   devolve a mudança e o peso dos dois juntos.
+    public mutating func record(_ step: Step, merging: ((_ previous: Change, _ new: Change) -> (Change, weight: Int))? = nil) {
         undone = []
-        done.append(step)
+        if let merging, let group = step.group, let last = done.last, last.group == group, last.event == step.event {
+            let (change, weight) = merging(last.change, step.change)
+            done[done.count - 1] = Step(name: step.name, event: step.event, weight: weight, group: group, change: change)
+        } else {
+            done.append(step)
+        }
         trim()
     }
 

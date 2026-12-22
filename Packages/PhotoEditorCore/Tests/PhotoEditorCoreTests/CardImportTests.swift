@@ -210,3 +210,72 @@ final class CardImportTests: XCTestCase {
         XCTAssertEqual(ImportLedger.load(from: url, safety: safety).entries.count, 1, "o arquivo foi refeito")
     }
 }
+
+/// O que o cartão mostra, e para onde vão as fotos de um evento novo.
+final class SourceContentsTests: XCTestCase {
+    private var root: URL!
+
+    override func setUpWithError() throws {
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("contents-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: root) }
+
+    private func write(_ path: String, _ text: String, at date: Date) throws {
+        let url = root.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(text.utf8).write(to: url)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+    }
+
+    func testCardShowsOnlyWhatIsMissing() throws {
+        let sunday = Date(timeIntervalSince1970: 1_790_000_000), wednesday = sunday.addingTimeInterval(3 * 86_400)
+        for index in 1...4 {
+            try write("DCIM/100CANON/IMG_000\(index).CR2", "culto \(index)", at: sunday.addingTimeInterval(Double(index)))
+            try write("DCIM/100CANON/IMG_000\(index).JPG", "j\(index)", at: sunday.addingTimeInterval(Double(index)))
+        }
+        for index in 5...6 { try write("DCIM/100CANON/IMG_000\(index).CR2", "quarta \(index)!", at: wednesday.addingTimeInterval(Double(index))) }
+        let card = root.appendingPathComponent("DCIM"), extensions: Set<String> = ["cr2", "jpg"]
+        let ledger = ImportLedgerStore(url: root.appendingPathComponent("ledger.json"))
+        let before = SourceContents.read(card, extensions: extensions, ledger: ledger)
+        XCTAssertEqual(before.photos, 6, "o JPEG que acompanha o RAW não é outra foto")
+        XCTAssertEqual(before.newPhotos, 6)
+        XCTAssertTrue(before.imported.isEmpty)
+
+        let event = root.appendingPathComponent("Culto Domingo")
+        try FileManager.default.createDirectory(at: event, withIntermediateDirectories: true)
+        let files = ImportScanner.scan(card, extensions: extensions)
+        ledger.record(files.filter { $0.modificationDate! < wednesday }, eventName: "Culto Domingo", folder: event)
+        let after = SourceContents.read(card, extensions: extensions, ledger: ledger)
+        XCTAssertEqual(after.photos, 6)
+        XCTAssertEqual(after.newPhotos, 2)
+        XCTAssertEqual(after.newBytes, 18)
+        XCTAssertEqual(after.firstDate, wednesday.addingTimeInterval(5))
+        XCTAssertEqual(after.eventDate.map { $0 >= wednesday }, true, "a data sugerida é a do que falta")
+        XCTAssertEqual(after.imported.map(\.eventName), ["Culto Domingo"])
+        XCTAssertEqual(after.importedPhotos, 4)
+
+        // Apagou a pasta do evento: as fotos contam como novas de novo.
+        try FileManager.default.removeItem(at: event)
+        XCTAssertEqual(SourceContents.read(card, extensions: extensions, ledger: ledger).newPhotos, 6)
+    }
+
+    func testSameNameAndDateNeverMixesTwoEvents() throws {
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        let name = EventNaming.folderName(eventName: "Culto", date: date)
+        let folder = root.appendingPathComponent(name, isDirectory: true)
+        XCTAssertEqual(EventDestination.find(eventName: "Culto", date: date, in: root, events: []), .free(folder))
+        // Pasta vazia (só com o arquivo escondido do Finder): pode usar.
+        try write("\(name)/.DS_Store", "x", at: date)
+        XCTAssertEqual(EventDestination.find(eventName: "Culto", date: date, in: root, events: []), .free(folder))
+        try write("\(name)/IMG_1.CR2", "x", at: date)
+        XCTAssertEqual(EventDestination.find(eventName: "Culto", date: date, in: root, events: []), .occupied(folder))
+        XCTAssertEqual(EventDestination.another(eventName: "Culto", date: date, in: root, events: []).lastPathComponent, "\(name) 2")
+
+        let event = ImportSession(eventName: "culto", folderPath: folder.path.replacingOccurrences(of: "Culto", with: "culto"), profileID: UUID(), eventDate: date)
+        let second = ImportSession(eventName: "Culto", folderPath: folder.path + " 2", profileID: UUID(), eventDate: date)
+        XCTAssertEqual(EventDestination.find(eventName: "Culto", date: date, in: root, events: [event]), .event(event.id, event.folderURL))
+        XCTAssertEqual(EventDestination.another(eventName: "Culto", date: date, in: root, events: [event, second]).lastPathComponent, "\(name) 3")
+    }
+}

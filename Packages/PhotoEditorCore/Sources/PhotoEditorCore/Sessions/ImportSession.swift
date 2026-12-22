@@ -60,9 +60,9 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
     public var quickAnalysis: Bool?
     /// false: nenhuma foto do evento em preto e branco (nil = como o perfil decidir).
     public var allowMonochrome: Bool?
-    /// false: importado sem pré-seleção (nil = com).
+    /// Com ou sem pré-seleção, como foi importado (nil = como o perfil).
     public var cullingEnabled: Bool?
-    /// false: importado sem pré-edição (nil = com).
+    /// Com ou sem pré-edição, como foi importado (nil = como o perfil).
     public var editingEnabled: Bool?
     /// Estrelas e marcas deste evento (nil = as do perfil).
     public var output: OutputSettings?
@@ -92,6 +92,10 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
     }
 
     public var folderURL: URL { URL(fileURLWithPath: folderPath, isDirectory: true) }
+
+    /// A seleção e a pré-edição já terminaram alguma vez: o evento continua
+    /// utilizável mesmo se chegarem mais fotos e a análise delas parar no meio.
+    public var wasFinished: Bool { timings?.finishedAt != nil || photos.contains { $0.decision != nil } }
 
     public var keptCount: Int { isLoaded ? photos.reduce(0) { $0 + ($1.verdict == .keep ? 1 : 0) } : summary.kept }
     public var rejectedCount: Int { isLoaded ? photos.reduce(0) { $0 + ($1.verdict == .reject ? 1 : 0) } : summary.rejected }

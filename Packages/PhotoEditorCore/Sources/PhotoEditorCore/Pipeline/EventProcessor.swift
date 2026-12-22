@@ -33,7 +33,7 @@ public enum EventProcessor {
     /// importado sem pré-seleção continua sem ela.
     public static func culling(for session: ImportSession, profile: Profile?) -> CullingSettings {
         var settings = session.cullingOverride ?? profile?.culling ?? CullingSettings()
-        if session.cullingEnabled == false { settings.enabled = false }
+        if let enabled = session.cullingEnabled { settings.enabled = enabled }
         return settings
     }
 
@@ -41,7 +41,7 @@ public enum EventProcessor {
     /// importado sem pré-edição continua sem ela.
     public static func editing(for session: ImportSession, profile: Profile) -> EditingSettings {
         var settings = profile.editing
-        if session.editingEnabled == false { settings.enabled = false }
+        if let enabled = session.editingEnabled { settings.enabled = enabled }
         settings.cropping = session.cropping ?? profile.editing.cropping
         return settings
     }
