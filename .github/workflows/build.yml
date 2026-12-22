@@ -217,10 +217,11 @@ jobs:
           gh release download dev --dir publicado --pattern "*-$SUFFIX.zip" || echo "::notice::Nenhuma versão publicada para testar"
           PUBLISHED=$(ls publicado/*.zip 2>/dev/null | head -1)
           if [[ -n "$PUBLISHED" ]]; then
-            # A versão publicada, com um evento grande dela, vira esta.
+            # A versão publicada, com um evento grande, vira esta.
             scripts/atualizacao.sh "$PUBLISHED" "$ZIP" shots/atualizada.screen.png 3000
           fi
-          scripts/atualizacao.sh "$APP" "$ZIP"
+          # E esta recebe direto os dados da 0.10.2, sem passar por outra versão.
+          scripts/atualizacao.sh "$APP" "$ZIP" "" 3000
 
       - name: Publicar capturas
         if: "!cancelled() && steps.shots.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/develop'"
