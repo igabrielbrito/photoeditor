@@ -6,7 +6,8 @@ import SwiftUI
 
 /// `--speed-test <arquivo>`, com `--photos 3000`: usa um evento enorme como
 /// numa revisão de verdade e anota por quanto tempo a janela demorou a atender
-/// em cada coisa. O CI mostra os números (`scripts/velocidade.sh`).
+/// em cada coisa. O CI mostra os números (`scripts/velocidade.sh`). Com
+/// `--samples <pasta>`, guarda também onde o tempo foi gasto em cada medida.
 @MainActor
 enum SpeedTest {
     static func startIfRequested() {
@@ -32,6 +33,7 @@ enum SpeedTest {
 
         /// Faz uma coisa e mede quanto a janela demorou a responder, até um tempo depois dela.
         func measure(_ name: String, then rest: Int = 1200, _ action: () async -> Void) async {
+            let sampler = await startSampler(name)
             _ = pulse.take()
             await action()
             await wait(rest)
@@ -43,6 +45,7 @@ enum SpeedTest {
             }
             if !waits.isEmpty { line += "; em 95% das vezes, até \(Format.decimal(waits[waits.count * 95 / 100], digits: 1)) ms" }
             note(line)
+            while sampler?.isRunning == true { await wait(100) }
         }
 
         /// As que já têm uma decisão sua: prova que as teclas chegaram à tela.
@@ -95,6 +98,21 @@ enum SpeedTest {
         await measure("sair do evento") { model.selection = .home }
         await measure("abrir de novo", then: 2500) { model.selection = .session(id) }
         note("fim")
+    }
+
+    /// O `sample` do macOS anota, a cada milésimo de segundo, o que a janela está
+    /// fazendo. Os tempos medidos saem piores com ele ligado.
+    private static func startSampler(_ name: String) async -> Process? {
+        guard let folder = AppInfo.argument("--samples") else { return nil }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/sample")
+        process.arguments = ["\(ProcessInfo.processInfo.processIdentifier)", "5", "1", "-file", "\(folder)/\(name).txt"]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return nil }
+        // Leva um instante para começar a olhar.
+        await wait(700)
+        return process
     }
 
     /// Rola as miniaturas até o meio do evento e volta, como no trackpad.

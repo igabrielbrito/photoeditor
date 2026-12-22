@@ -36,10 +36,14 @@ on:
         description: Com "Só compilar", outra máquina (ex. macos-15), se a fila estiver parada
         type: string
         default: ""
+      samples:
+        description: Com "Só compilar", só medir a velocidade e mostrar onde o tempo é gasto
+        type: boolean
+        default: false
 
 concurrency:
   # "Só compilar" não derruba um build que vai ser publicado.
-  group: build-${{ github.ref }}${{ inputs.quick && format('-{0}{1}', inputs.sdk, inputs.machine) || '' }}
+  group: build-${{ github.ref }}${{ inputs.quick && format('-{0}{1}{2}', inputs.sdk, inputs.machine, inputs.samples && '-velocidade' || '') || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -161,7 +165,7 @@ jobs:
         # Em cada tela, a janela passa por dezenas de larguras. Se o app fechar
         # sozinho em alguma, nada é publicado.
         id: windows
-        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !(inputs.quick && inputs.machine)"
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !(inputs.quick && (inputs.machine || inputs.samples))"
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
           scripts/janelas.sh "$APP" janelas
@@ -169,7 +173,7 @@ jobs:
       - name: Testar uma importação de verdade
         # Um cartão de mentira (imagem de disco com fotos RAW desenhadas na
         # hora), do cartão ao XMP. Se algo falhar, nada é publicado.
-        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !(inputs.quick && inputs.machine)"
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !(inputs.quick && (inputs.machine || inputs.samples))"
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
           scripts/importacao.sh "$APP" shots/importacao
@@ -180,7 +184,7 @@ jobs:
         if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !(inputs.quick && inputs.machine)"
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
-          scripts/velocidade.sh "$APP" velocidade
+          scripts/velocidade.sh "$APP" velocidade 3000 ${{ inputs.samples && 'amostras' || '' }}
 
       - uses: actions/upload-artifact@v4
         if: "!cancelled() && (steps.windows.outcome == 'success' || steps.windows.outcome == 'failure')"
@@ -192,7 +196,7 @@ jobs:
       - name: Capturas de tela (modo demonstração)
         id: shots
         # Os comandos de teste só existem no canal Dev.
-        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !(inputs.quick && inputs.machine)"
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !(inputs.quick && (inputs.machine || inputs.samples))"
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
           # As telas todas saem no macOS 27; no 26 e no "Só compilar", só as principais.
@@ -271,13 +275,15 @@ jobs:
         run: |
           gh release view dev >/dev/null 2>&1 || gh release create dev --prerelease --target "$GITHUB_SHA" \
             --title "PhotoEditor Dev" --notes "Última versão de desenvolvimento." || true
-          # Remove o arquivo anterior deste SDK (e os de formato antigo, sem sufixo).
+          gh release upload dev "$ZIP" --clobber
+          # Só com o novo publicado sai o anterior deste SDK (e os de formato
+          # antigo, sem sufixo): se o envio falhar, a página não fica vazia.
           gh release view dev --json assets -q '.assets[].name' | while read -r asset; do
+            [[ "$asset" == "$(basename "$ZIP")" ]] && continue
             if [[ "$asset" == *"-$SUFFIX.zip" || "$asset" != *"-sdk"* ]]; then
               gh release delete-asset dev "$asset" -y || true
             fi
           done
-          gh release upload dev "$ZIP" --clobber
           cat >> novidades.md <<NOTAS
 
           ---

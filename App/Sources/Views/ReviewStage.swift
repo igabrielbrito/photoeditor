@@ -212,7 +212,7 @@ struct ReviewStage: View {
             .contentShape(Rectangle())
             .overlay(alignment: .topLeading) { if let photo { name(photo) } }
             .overlay(alignment: .topTrailing) { if let photo { decision(photo) } }
-            .overlay(alignment: .bottom) { hints }
+            .overlay(alignment: .bottom) { if !closeUp { hints } }
             .gesture(drag(width: size.width))
             .onContinuousHover { phase in
                 motion.hover(phase, size: size, decides: mouseGestures && photo != nil && !closeUp, onDecide: onDecide)
@@ -296,11 +296,14 @@ struct ReviewStage: View {
         let keys = commands.map { $0.hint(in: .review) }
         return Text((keys + [mouseGestures ? "ponteiro para os lados também decide" : "arraste a foto para os lados"]).joined(separator: "  ·  "))
             .font(.caption)
-            .foregroundStyle(Color.white.opacity(0.7))
+            .foregroundStyle(Color.white.opacity(0.75))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 14)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(.black.opacity(0.7), in: Capsule())
+            .padding(.horizontal, 18)
+            .padding(.bottom, 9)
             .allowsHitTesting(false)
     }
 
