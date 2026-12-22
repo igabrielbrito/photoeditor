@@ -100,11 +100,13 @@ public extension AppModel {
     // MARK: - Pedir uma importação
 
     func requestImport(card: CameraCard) {
+        guard started else { return }
         importRequest = ImportRequest(source: card.dcim, volume: card.volume, isCard: true, title: card.name)
     }
 
     /// Uma pasta escolhida por você. Se ela estiver num cartão, as fotos são sempre copiadas.
     func requestImport(folder: URL) {
+        guard started else { return }
         let tools = tools
         Task { [weak self] in
             let onCard = await Disk.run { tools.isOnCard(folder) }

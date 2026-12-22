@@ -96,6 +96,17 @@ public final class Preferences {
         finishedSetup = defaults.bool(forKey: "finishedSetup")
     }
 
+    /// Copia as preferências de outro canal que ainda não foram escolhidas aqui.
+    public static func adopt(_ values: [String: Any], into defaults: UserDefaults) {
+        // Quando procurou versões e onde o app está são de cada um; as do macOS
+        // (posição das janelas, idioma), também.
+        let own: Set<String> = ["lastUpdateCheck", "declinedMoveFrom", "keptAppCopies"]
+        for (key, value) in values where !own.contains(key) && defaults.object(forKey: key) == nil {
+            guard let first = key.first, first.isLowercase, !key.contains(".") else { continue }
+            defaults.set(value, forKey: key)
+        }
+    }
+
     /// Imagens/PhotoEditor: fora do iCloud (a Mesa e os Documentos podem
     /// estar sincronizados, e aí o macOS tira as fotos do Mac).
     public static var defaultDestination: String {

@@ -126,7 +126,8 @@ apps baixados fora da App Store: abra **Ajustes do Sistema → Privacidade e
 Segurança** e clique em **Abrir Mesmo Assim**.
 
 "PhotoEditor Dev" e "PhotoEditor" podem ficar instalados juntos; cada um tem
-os próprios perfis e configurações.
+os próprios perfis e configurações. Na primeira vez, o PhotoEditor copia do Dev
+os perfis, os eventos e o que o app aprendeu.
 
 ## Desenvolver
 

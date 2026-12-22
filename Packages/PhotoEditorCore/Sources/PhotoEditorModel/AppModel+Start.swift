@@ -1,14 +1,45 @@
 import Foundation
 import PhotoEditorCore
 
-/// Passando os eventos das versões antigas para o formato novo.
+/// O que o app põe em ordem antes de abrir os seus eventos.
 public struct Preparation: Equatable, Sendable {
+    public enum Work: Sendable {
+        /// Os eventos das versões antigas passam para o formato novo.
+        case converting
+        /// Os dados do Dev vêm para a versão final.
+        case bringing
+        /// O Dev está aberto: os dados só vêm quando ele fechar.
+        case waiting
+    }
+
+    public var work: Work
     public var done: Int
     public var total: Int
 
-    public init(done: Int, total: Int) {
+    public init(_ work: Work = .converting, done: Int = 0, total: Int = 0) {
+        self.work = work
         self.done = done
         self.total = total
+    }
+
+    /// Sem eventos antigos, não há o que mostrar.
+    public var isShown: Bool { work != .converting || total > 0 }
+
+    public var title: String {
+        switch work {
+        case .converting: return "Preparando os seus eventos para a versão nova…"
+        case .bringing: return "Trazendo os seus dados do PhotoEditor Dev…"
+        case .waiting: return "Feche o PhotoEditor Dev para continuar"
+        }
+    }
+
+    public var detail: String {
+        let count = "\(Format.number(min(done + 1, max(total, 1)))) de \(Format.number(max(total, 1)))"
+        switch work {
+        case .converting: return "\(count). Uma cópia de tudo ficou guardada antes."
+        case .bringing: return "\(count). Os originais continuam lá."
+        case .waiting: return "Os seus perfis, eventos e o que o app aprendeu vêm para cá assim que ele fechar."
+        }
     }
 }
 

@@ -47,7 +47,7 @@ Para só conferir se compila: em Actions › Build macOS › Run workflow, marqu
 |---|---|---|
 | Nome | PhotoEditor Dev | PhotoEditor |
 | Identificador | `io.github.igabrielbrito.photoeditor.dev` | `io.github.igabrielbrito.photoeditor` |
-| Dados | separados | separados |
+| Dados | separados | separados (na primeira vez, copia os do Dev) |
 
 ## Para vender no futuro
 

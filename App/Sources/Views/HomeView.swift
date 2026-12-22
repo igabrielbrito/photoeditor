@@ -29,7 +29,7 @@ struct HomeView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 36) {
-                        if let preparing = model.preparing, preparing.total > 0 {
+                        if let preparing = model.preparing, preparing.isShown {
                             PreparingRow(preparing: preparing)
                         }
                         if let setup = model.setup { SetupSection(setup: setup) }
@@ -188,17 +188,19 @@ private struct SetupSection: View {
     }
 }
 
-/// Os eventos das versões antigas passando para o formato novo (uma vez só).
+/// O que o app põe em ordem antes de abrir os seus eventos (uma vez só).
 private struct PreparingRow: View {
     let preparing: Preparation
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Preparando os seus eventos para a versão nova…")
+            Text(preparing.title)
                 .font(.headline)
-            ProgressView(value: Double(preparing.done), total: Double(max(preparing.total, 1)))
-                .accessibilityLabel("Eventos preparados")
-            Text("\(Format.number(min(preparing.done + 1, preparing.total))) de \(Format.number(preparing.total)). Uma cópia de tudo ficou guardada antes.")
+            if preparing.work != .waiting {
+                ProgressView(value: Double(preparing.done), total: Double(max(preparing.total, 1)))
+                    .accessibilityLabel(preparing.title)
+            }
+            Text(preparing.detail)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()

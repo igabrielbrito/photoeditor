@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import PhotoEditorCore
 import PhotoEditorModel
 
 /// Informações do build: versão, canal (dev/produção) e pastas do app.
@@ -78,6 +79,37 @@ enum AppInfo {
         place.machine = machine
         return place
     }()
+
+    /// Preferências do app.
+    static let defaults: UserDefaults = {
+        guard !isDemo else { return UserDefaults(suiteName: bundleIdentifier + ".demo") ?? .standard }
+        if handover != nil {
+            Preferences.adopt(UserDefaults.standard.persistentDomain(forName: developmentIdentifier) ?? [:], into: .standard)
+        }
+        return .standard
+    }()
+
+    // MARK: - Do Dev para a versão final
+
+    /// Para o macOS, o Dev e a versão final são dois apps, cada um com a sua pasta.
+    private static var developmentIdentifier: String { bundleIdentifier + ".dev" }
+
+    /// Os dados do Dev, quando a versão final abre pela primeira vez.
+    static let handover: DataHandover? = {
+        guard !isDevelopmentBuild, !isDemo else { return nil }
+        func development(_ folder: URL) -> URL {
+            folder.deletingLastPathComponent().appendingPathComponent(developmentIdentifier, isDirectory: true)
+        }
+        let handover = DataHandover(
+            from: DataHandover.Folders(support: development(place.support), caches: development(place.caches)),
+            to: DataHandover.Folders(support: place.support, caches: place.caches)
+        )
+        return handover.isNeeded ? handover : nil
+    }()
+
+    static var isDevelopmentAppOpen: Bool {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: developmentIdentifier).isEmpty
+    }
 
     /// Modelo do Mac ("MacBookPro18,3").
     private static var machine: String {

@@ -8,7 +8,7 @@ extension AppModel {
         place: AppInfo.place,
         mac: Mac(),
         tools: .live,
-        preferences: Preferences(defaults: AppInfo.isDemo ? UserDefaults(suiteName: AppInfo.bundleIdentifier + ".demo") ?? .standard : .standard)
+        preferences: Preferences(defaults: AppInfo.defaults)
     )
 
     var updater: Updater { .shared }
@@ -76,12 +76,20 @@ enum Launch {
             return
         }
         #endif
-        model.start()
-        events.start()
-
         let updater = Updater.shared
         updater.prepareForQuit = { model.flushPendingWrites() }
         Updater.removeLeftovers()
+        if let handover = AppInfo.handover {
+            model.bringData(handover, isOtherOpen: { AppInfo.isDevelopmentAppOpen }, then: { open(model, updater) })
+        } else {
+            open(model, updater)
+        }
+    }
+
+    /// Com os dados no lugar, o app abre.
+    private static func open(_ model: AppModel, _ updater: Updater) {
+        model.start()
+        events?.start()
         #if DEMO
         updater.installFromArgumentIfRequested()
         #endif

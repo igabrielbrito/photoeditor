@@ -45,6 +45,9 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - **Nada se perde.** Evento em dois arquivos (a análise, grande, e as escolhas,
   pequeno), cópias automáticas dos dados (`DataSafety`) e arquivo estragado
   separado, com aviso, em vez de lido como vazio.
+- **Do Dev para a versão final.** Para o macOS são dois apps, com pastas
+  separadas. Na primeira abertura, a versão final copia os dados do Dev
+  (`DataHandover`), sem mexer no original.
 - **Tudo dá para desfazer.** Cada ação guarda no `UndoHistory` como voltar.
   Só o que não volta pede confirmação.
 - **Aprendizado por semelhança (vizinhos mais próximos).** Funciona com poucas
