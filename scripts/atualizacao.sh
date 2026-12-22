@@ -1,0 +1,74 @@
+#!/bin/bash
+# Põe uma versão do app em /Applications e pede para ela se atualizar com o zip
+# novo, pelo mesmo caminho do botão "Instalar e Reabrir". Confere se o app foi
+# trocado, se abriu de novo e se continua aberto (usado pelo CI).
+# Uso: scripts/atualizacao.sh <app ou zip que está instalado> <zip novo> [captura.png]
+set -uo pipefail
+FROM="$1"
+ZIP="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
+SHOT="${3:-}"
+WORK=$(mktemp -d)
+
+unpack() {
+  ditto -x -k "$1" "$2" && find "$2" -maxdepth 1 -name "*.app" | head -1
+}
+number() {
+  /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleVersion" "$1/Contents/Info.plist" 2>/dev/null | paste -sd " " -
+}
+
+[[ "$FROM" == *.zip ]] && FROM=$(unpack "$FROM" "$WORK/instalado")
+NEW=$(unpack "$ZIP" "$WORK/novo")
+NAME=$(basename "$FROM")
+if [[ "$NAME" != PhotoEditor*.app || ! -d "$NEW" ]]; then
+  echo "::error::Atualização pelo app: faltam os arquivos para testar"
+  exit 1
+fi
+EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$FROM/Contents/Info.plist")
+TARGET="/Applications/$NAME"
+PROCESS="$TARGET/Contents/MacOS/$EXE"
+rm -rf "/Applications/$NAME"
+ditto "$FROM" "$TARGET"
+BEFORE=$(stat -f %i "$TARGET")
+echo "Instalado: $(number "$TARGET"). Novo: $(number "$NEW")."
+
+open -n "$TARGET" --args --install-update "$ZIP"
+old=""
+for _ in $(seq 1 40); do
+  old=$(pgrep -f "$PROCESS" | head -1 || true)
+  [[ -n "$old" ]] && break
+  sleep 0.5
+done
+new=""
+for _ in $(seq 1 120); do
+  if [[ -n "$old" ]] && ! kill -0 "$old" 2>/dev/null; then
+    new=$(pgrep -f "$PROCESS" | head -1 || true)
+    [[ -n "$new" ]] && break
+  fi
+  sleep 0.5
+done
+AFTER=$(stat -f %i "$TARGET" 2>/dev/null || echo nenhum)
+
+result=ok
+if [[ -z "$new" ]]; then
+  echo "::error::Atualização pelo app: o app não fechou e abriu de novo (pid ${old:-nenhum})"
+  result=falhou
+elif [[ "$AFTER" == "$BEFORE" || "$(number "$TARGET")" != "$(number "$NEW")" ]]; then
+  echo "::error::Atualização pelo app: o app não foi trocado (ficou $(number "$TARGET"))"
+  result=falhou
+else
+  # Abre com os dados que a versão anterior deixou, e continua aberto.
+  sleep 6
+  if ! kill -0 "$new" 2>/dev/null; then
+    echo "::error::Atualização pelo app: a versão nova abriu e fechou sozinha"
+    result=falhou
+  fi
+  if ls -a /Applications | grep -q "^\.$NAME\.antigo"; then
+    echo "::warning::Atualização pelo app: a cópia da versão anterior ficou para trás"
+  fi
+fi
+[[ -n "$SHOT" ]] && screencapture -x -o "$SHOT"
+[[ "$result" == ok ]] && echo "Atualização pelo app funcionou: $(number "$TARGET"), pid $old → $new"
+pkill -f "$PROCESS" || true
+sleep 1
+rm -rf "/Applications/$NAME"
+[[ "$result" == ok ]]

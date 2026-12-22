@@ -32,7 +32,8 @@ O número de build é o número da execução do CI.
    - importa um cartão de mentira de verdade, do cartão ao XMP, com o app
      caindo no meio e continuando (`scripts/importacao.sh`);
    - tira as capturas (`scripts/capturas.sh`);
-   - atualiza o app por ele mesmo.
+   - atualiza a versão publicada para este build, pelo próprio app, e este
+     build por ele mesmo (`scripts/atualizacao.sh`).
 
    Se algum desses testes falhar, nada é publicado.
 4. Publica.
