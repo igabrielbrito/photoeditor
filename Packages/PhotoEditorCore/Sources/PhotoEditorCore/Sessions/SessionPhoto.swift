@@ -79,13 +79,9 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
 
     /// Aplica um plano novo respeitando a versão que você escolheu antes.
     public mutating func setPlan(_ newPlan: EditPlan?) {
-        var plan = newPlan
-        if let preferredVersion, var current = plan,
-           let alternative = current.alternatives?.first(where: { $0.reason == preferredVersion }) {
-            current.useAlternative(alternative.id)
-            plan = current
-        }
-        self.plan = plan
+        let version = preferredVersion
+        plan = newPlan
+        plan?.useVersion(version)
     }
 
     /// Troca para uma versão alternativa e lembra a escolha.
@@ -99,6 +95,16 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
     }
 
     public var verdict: Verdict { override ?? decision?.verdict ?? .keep }
+
+    /// A decisão automática passa a ser a de `photo`.
+    /// - Parameter keepsSide: a foto continua mantida (ou rejeitada) como está.
+    mutating func takeDecision(from photo: SessionPhoto, keepingSide keepsSide: Bool) {
+        if keepsSide, let old = decision, let new = photo.decision {
+            decision = new.onTheSide(of: old)
+        } else {
+            decision = photo.decision
+        }
+    }
 
     /// O que o app sabe sobre o XMP da foto.
     public var sidecarReference: SidecarWriter.Reference {

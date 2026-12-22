@@ -10,8 +10,7 @@ extension AppModel {
     /// Depois de abrir: um evento de cada vez.
     func finishPendingWork() async {
         for id in sessions.filter({ $0.status == .ready && $0.pending?.isEmpty == false }).map(\.id) { await finishPendingWork(of: id) }
-        // As revisões que ainda não tinham ido para o perfil.
-        for id in sessions.filter({ $0.reviewsChanged == true }).map(\.id) where await loadPhotos(of: id) { await learnReviews(of: id) }
+        await learnWaitingReviews()
     }
 
     /// Termina o que ficou pela metade neste evento: a seleção e a edição com os
@@ -53,12 +52,12 @@ extension AppModel {
 
     private func readInterruptedWrite(_ id: UUID) async -> Bool {
         guard await loadPhotos(of: id), let session = session(id), let profile = profile(of: session) else { return false }
-        await profileLoads[session.profileID]?.value
+        await knowledgeLoads.wait(for: session.profileID)
         let options = SidecarBatch.Options(presetNames: presetNames(profile.id), creatorTool: place.creatorTool), tools = tools, folder = session.folderURL
         let found = await Disk.run(on: Disk.sidecars) { () -> [String: WrittenSidecar]? in
             guard FileManager.default.fileExists(atPath: folder.path) else { return nil }
             tools.bringSidecars(of: session.photos.map(\.id), in: folder)
-            return SidecarBatch.unrecorded(session, profile: profile, options: options)
+            return SidecarBatch.unrecorded(session, except: session.pending?.edited ?? [], profile: profile, options: options)
         }
         noteFolder(of: id, isGone: found == nil)
         guard let found, self.session(id) != nil else { return false }
@@ -75,6 +74,7 @@ extension AppModel {
         update(id) { event in
             event.pending?.writes = false
             event.pending?.decided = []
+            event.pending?.edited = []
         }
         return true
     }

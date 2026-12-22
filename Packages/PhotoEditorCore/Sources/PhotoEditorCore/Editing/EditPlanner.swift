@@ -150,18 +150,29 @@ public struct EditPlan: Equatable, Codable, Sendable {
         alternatives = Array(list.prefix(limit))
     }
 
-    /// Passa a usar uma alternativa; a versão atual fica guardada como alternativa.
+    /// A versão em uso, como ela fica guardada quando você troca.
+    var current: EditAlternative {
+        EditAlternative(reason: activeAlternative ?? .original, presetID: presetID, settings: settings, confidence: confidence)
+    }
+
+    /// Passa a usar uma alternativa. A versão atual fica guardada no lugar dela
+    /// (trocar de volta deixa tudo como era).
     @discardableResult
     public mutating func useAlternative(_ id: String) -> Bool {
         guard var list = alternatives, let index = list.firstIndex(where: { $0.id == id }) else { return false }
-        let chosen = list.remove(at: index)
-        let current = EditAlternative(reason: activeAlternative ?? .original, presetID: presetID, settings: settings, confidence: confidence)
-        list.insert(current, at: 0)
+        let chosen = list[index]
+        list[index] = current
+        alternatives = list
         settings = chosen.settings
         presetID = chosen.presetID
         activeAlternative = chosen.reason == .original ? nil : chosen.reason
-        alternatives = list
         return true
+    }
+
+    /// Passa a usar a versão com esse motivo (nil = a primeira escolha do app), se houver uma.
+    mutating func useVersion(_ reason: EditAlternative.Reason?) {
+        guard activeAlternative != reason, let version = alternatives?.first(where: { $0.reason == reason ?? .original }) else { return }
+        useAlternative(version.id)
     }
 }
 

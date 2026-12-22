@@ -7,8 +7,8 @@ import PhotoEditorCore
 /// das miniaturas, sem analisar tudo de novo.
 extension AppModel {
     /// O que ficou para depois de abrir: trabalhos que pararam no meio, exemplos
-    /// com a conta antiga e perfis que ainda não aprenderam com todos os exemplos
-    /// (ou tiveram a precisão medida por uma versão antiga do app).
+    /// com a conta antiga e perfis treinados com outros exemplos que não os de
+    /// agora (ou que tiveram a precisão medida por uma versão antiga do app).
     func catchUp() async {
         await finishPendingWork()
         var retrain: [UUID] = []
@@ -16,11 +16,14 @@ extension AppModel {
             let changed = await refreshExamplePrints(of: id), report = reports[id]
             if changed || report?.isOutdated == true || report?.exampleCount != exampleCounts[id] { retrain.append(id) }
         }
-        for id in retrain where (exampleCounts[id] ?? 0) >= LearningTrainer.minimumExamples {
-            log.write("treinar com o que ainda não entrou no perfil")
+        for id in retrain where (exampleCounts[id] ?? 0) >= LearningTrainer.minimumExamples || hasTraining(id) {
+            log.write("treinar com o que mudou no perfil")
             await trainWhenIdle(id)
         }
     }
+
+    /// O perfil já foi treinado com as suas edições.
+    func hasTraining(_ id: UUID) -> Bool { models[id] != nil || reports[id] != nil }
 
     /// Treina sem avisar: um perfil de cada vez, e nunca no meio de uma importação.
     func trainWhenIdle(_ id: UUID) async {

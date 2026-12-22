@@ -351,6 +351,21 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(try store.restore(event.id, from: trash)?.id, event.id)
     }
 
+    /// Uma gravação que ainda estava na fila quando o evento saiu da lista.
+    func testALateSaveDoesNotBringARemovedEventBack() throws {
+        var event = event(3)
+        let store = store(), trash = root.appendingPathComponent("Removidos")
+        try store.save(event)
+        try store.delete(event.id, keepingIn: trash)
+        try store.save(event)
+        XCTAssertTrue(store.loadIndex().isEmpty)
+        XCTAssertNotNil(try store.restore(event.id, from: trash))
+        // De volta, ele grava como sempre.
+        event.eventName = "Outro nome"
+        try store.save(event)
+        XCTAssertEqual(store.loadIndex().map(\.eventName), ["Outro nome"])
+    }
+
     func testPackedSettingsAreExactlyTheSame() {
         var table = SettingsTable()
         var all: [(DevelopSettings, PackedSettings)] = []

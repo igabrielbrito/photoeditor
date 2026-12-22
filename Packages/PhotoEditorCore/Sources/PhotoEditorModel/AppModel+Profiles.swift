@@ -158,27 +158,22 @@ extension AppModel {
     // MARK: - O que cada perfil sabe
 
     /// Lê (em segundo plano) os presets e o que o perfil aprendeu.
-    func loadKnowledge(of id: UUID) {
-        let previous = profileLoads[id]
-        profileLoads[id] = Task { [weak self] in
-            await previous?.value
-            await self?.readKnowledge(of: id)
-        }
+    @discardableResult
+    func loadKnowledge(of id: UUID) -> Task<Void, Never> {
+        knowledgeLoads.add(id) { [weak self] in await self?.readKnowledge(of: id) }
     }
 
-    func reloadKnowledge(of id: UUID) async {
-        loadKnowledge(of: id)
-        await profileLoads[id]?.value
-    }
+    func reloadKnowledge(of id: UUID) async { await loadKnowledge(of: id).value }
 
     private func readKnowledge(of id: UUID) async {
-        let store = profileStore
+        let store = profileStore, learned = lessonsLearned[id]
         let known = await Disk.run {
             let presets = store.loadPresets(for: id), examples = store.examplesInfo(for: id), reviews = store.loadReviews(for: id)
-            let training = store.loadSelection(for: id)
-            let feedback = reviews.teaching(nil).flatMap(\.feedback)
+            let training = store.loadSelection(for: id), teaching = reviews.teaching(nil)
+            let feedback = teaching.flatMap(\.feedback)
             let calibration = feedback.isEmpty ? nil : CullingCalibration.compute(feedback)
-            return (presets: presets, examples: examples, model: store.loadModel(for: id), corrector: store.loadCorrector(for: id), report: store.loadReport(for: id), training: training, calibration: calibration)
+            let isBehind = training.map { $0.signature != teaching.signature } ?? !feedback.isEmpty
+            return (presets: presets, examples: examples, model: store.loadModel(for: id), corrector: store.loadCorrector(for: id), report: store.loadReport(for: id), training: training, calibration: calibration, isBehind: isBehind)
         }
         showProblems()
         guard profile(id) != nil else { return }
@@ -188,15 +183,21 @@ extension AppModel {
         models[id] = known.model
         correctors[id] = known.corrector
         reports[id] = known.report
+        // Enquanto lia, o app aprendeu com revisões mais novas: vale o que ele já sabe.
+        guard lessonsLearned[id] == learned else { return }
         selectionModels[id] = known.training?.model
         selectionLearning[id] = known.training.map { SelectionLearningState(outcome: $0.outcome) }
         reviewResults[id] = known.calibration
+        // O app fechou (ou o perfil foi apagado) antes de aprender com todas as revisões guardadas.
+        if known.isBehind { Task { await learnFromReviews(profileID: id) } }
     }
 
     /// Tudo o que serve para escolher e pré-editar as fotos deste evento.
     func knowledge(for session: ImportSession) async -> ProfileKnowledge {
         let id = session.profileID, event = session.id
-        await profileLoads[id]?.value
+        await knowledgeLoads.wait(for: id)
+        // O evento acabou de trocar de perfil: o que vale só para ele está vindo junto.
+        await reviewSaves.wait(for: event)
         let store = profileStore
         // As correções de outros eventos só valem aqui se ensinaram o perfil.
         let examples = await Disk.run { store.loadExamples(for: id).teaching(event) }
@@ -223,6 +224,8 @@ extension AppModel {
 
     /// Tira o perfil do app e guarda a pasta dele. Os eventos dele ficam com uma cópia dos ajustes.
     func takeProfileOut(_ id: UUID) async -> URL? {
+        // O que você acabou de ensinar ainda vai para a pasta dele.
+        for session in sessions where session.profileID == id { await reviewSaves.wait(for: session.id) }
         guard let profile = profile(id), profiles.count > 1 else { return nil }
         for session in sessions where session.profileID == id { update(session.id) { $0.profileSnapshot = profile } }
         let store = profileStore, folder = newRemovedFolder()
@@ -250,6 +253,19 @@ extension AppModel {
         profiles.append(profile)
         profiles.sort { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         await reloadKnowledge(of: id)
+        Task { await profilesCameBack([id]) }
         return true
+    }
+
+    /// Enquanto estes perfis não estavam aqui, você pode ter revisado os eventos
+    /// deles ou passado algum para outro perfil: o que você ensinou vai para o
+    /// lugar certo.
+    func profilesCameBack(_ ids: [UUID]) async {
+        let store = profileStore
+        for id in ids {
+            let events = await Disk.run { store.eventsWithLessons(in: id) }
+            for event in sessions where event.profileID != id && events.contains(event.id) { update(event.id) { $0.reviewsChanged = true } }
+        }
+        await learnWaitingReviews()
     }
 }

@@ -42,6 +42,12 @@ struct EventJobHost: JobHost {
     func show(_ progress: JobProgress) async { await model.show(progress, of: event, copy: copy) }
     func show(_ activity: PipelineEvent) async { await model.show(activity, of: event, copy: copy) }
 
+    func editsStaying(with decided: [SessionPhoto]) async -> Set<String> {
+        // Você mandou atualizar também as que editou no Lightroom.
+        guard await model.replacingAfterJob[event] == nil, let session = await current() else { return [] }
+        return await model.editedChangingSides(in: session, with: decided)
+    }
+
     func writeSidecars(onProgress: @escaping @Sendable (Int) -> Void) async -> SidecarBatch.Report {
         await model.writeSidecarsForJob(event, onProgress: onProgress)
     }

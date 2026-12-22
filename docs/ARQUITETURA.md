@@ -37,7 +37,9 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - **Nunca sobrescrever edições.** O app guarda os ajustes que gravou em cada foto
   e compara com o que está no arquivo. Mudou só a nota: a foto continua
   automática. Mudou qualquer ajuste, conhecido ou não: a foto é do usuário, e o
-  app não toca mais nela (a não ser que ele peça, com cópia para o ⌘Z).
+  app não toca mais nela (a não ser que ele peça, com cópia para o ⌘Z). Como o
+  XMP fica, a decisão também fica: refazer a seleção não muda essa foto de lado
+  (`editedChangingSides`), e o app e o Lightroom dizem sempre o mesmo.
 - **Regravar troca só o que é do app.** O resto do XMP (título, copyright, GPS,
   recursos novos do Lightroom) fica como estava.
 - **De uma foto para outra só passa o que está na lista de liberados**
@@ -49,7 +51,10 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
   estava fazendo (`PendingWork`) e vai para o disco antes de uma gravação grande.
   Ao abrir de novo, `finishPendingWork` recalcula e grava o que faltava. Os XMP
   que já estavam como o app queria são reconhecidos como dele
-  (`SidecarBatch.unrecorded`), e não como edições ou notas do usuário.
+  (`SidecarBatch.unrecorded`), e não como edições ou notas do usuário. Os que já
+  eram edições do usuário quando a gravação começou (`PendingWork.edited`)
+  continuam sendo, mesmo iguais: depois de aprender com uma edição, o app quer
+  para a foto exatamente o que o usuário fez.
 - **Ler e gravar ao mesmo tempo.** Cada pedido de gravação tem um número
   (`SidecarRequests`): quem lê os XMP em segundo plano sabe quais fotos o app
   mudou enquanto lia, e a última decisão do usuário vale. Se a edição muda no
@@ -58,10 +63,19 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
   separadas. Na primeira abertura, a versão final copia os dados do Dev
   (`DataHandover`), sem mexer no original.
 - **Tudo dá para desfazer.** Cada ação guarda no `UndoHistory` como voltar.
-  Só o que não volta pede confirmação.
+  Só o que não volta pede confirmação. Um passo só sai da história depois de
+  aplicado: o que o usuário faz enquanto o app desfaz não se perde nem se repete.
+- **O que foi ensinado vai com o evento.** As revisões e as correções dizem para
+  quem valem (`LearningScope`) e ficam no perfil do evento. Trocar o perfil,
+  responder à pergunta ou apagar um perfil leva tudo para o lugar certo
+  (`moveLessons`, `follow`, `profilesCameBack`), uma coisa de cada vez: há uma
+  fila por evento e outra por perfil (`WorkQueues`). Se o app fecha antes de
+  aprender com o que já guardou, ele aprende ao abrir (`readKnowledge`).
 - **Em qualquer ordem.** `RandomUseTests` usa o app ao acaso (decidir, ajustar,
   ⌘Z, editar no Lightroom, fechar e cair no meio) e confere as regras que não
-  podem falhar. Uma semente repete sempre os mesmos passos.
+  podem falhar. `RandomLearningTests` faz o mesmo com o aprendizado: trocar,
+  apagar e trazer de volta perfis, responder, desfazer e fechar no meio. Uma
+  semente repete sempre os mesmos passos.
 - **Aprendizado por semelhança (vizinhos mais próximos).** Funciona com poucas
   centenas de exemplos, não precisa de treino demorado e melhora a cada evento.
   O preset de cada exemplo é reconhecido pela "assinatura" (curvas, HSL,

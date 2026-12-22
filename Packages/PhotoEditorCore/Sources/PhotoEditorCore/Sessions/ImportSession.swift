@@ -260,14 +260,19 @@ public struct PendingWork: Equatable, Sendable {
     /// Fotos que você decidiu aqui e que ainda não chegaram aos XMP: a sua
     /// escolha vale mais que a nota do Lightroom, mesmo nas que você editou lá.
     public var decided: Set<String>
+    /// Fotos que já eram edições suas quando a gravação começou. Depois de
+    /// aprender com elas, o app pode querer exatamente o que você fez: mesmo
+    /// iguais, elas continuam suas.
+    public var edited: Set<String>
     /// Quantas vezes o app já tentou terminar sozinho.
     public var attempts: Int
 
-    public init(selects: Bool = false, edits: Bool = false, writes: Bool = false, decided: Set<String> = [], attempts: Int = 0) {
+    public init(selects: Bool = false, edits: Bool = false, writes: Bool = false, decided: Set<String> = [], edited: Set<String> = [], attempts: Int = 0) {
         self.selects = selects
         self.edits = edits
         self.writes = writes
         self.decided = decided
+        self.edited = edited
         self.attempts = attempts
     }
 
@@ -283,11 +288,11 @@ public struct PendingWork: Equatable, Sendable {
 }
 
 extension PendingWork: Codable {
-    enum CodingKeys: String, CodingKey { case selects, edits, writes, decided, attempts }
+    enum CodingKeys: String, CodingKey { case selects, edits, writes, decided, edited, attempts }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(selects: c.value(.selects, or: false), edits: c.value(.edits, or: false), writes: c.value(.writes, or: false), decided: Set(c.value(.decided, or: [String]())), attempts: c.value(.attempts, or: 0))
+        self.init(selects: c.value(.selects, or: false), edits: c.value(.edits, or: false), writes: c.value(.writes, or: false), decided: Set(c.value(.decided, or: [String]())), edited: Set(c.value(.edited, or: [String]())), attempts: c.value(.attempts, or: 0))
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -296,6 +301,7 @@ extension PendingWork: Codable {
         try c.encode(edits, forKey: .edits)
         try c.encode(writes, forKey: .writes)
         if !decided.isEmpty { try c.encode(decided.sorted(), forKey: .decided) }
+        if !edited.isEmpty { try c.encode(edited.sorted(), forKey: .edited) }
         try c.encode(attempts, forKey: .attempts)
     }
 }

@@ -59,17 +59,40 @@ public extension ImportSession {
     /// - Parameters:
     ///   - decided: fotos com o que foi calculado.
     ///   - plans: false = só a seleção mudou.
-    mutating func merge(decided: [SessionPhoto], plans: Bool = true) {
+    ///   - edited: as que ficam mantidas ou rejeitadas como estão (ver `edited(among:)`).
+    mutating func merge(decided: [SessionPhoto], plans: Bool = true, keeping edited: Set<String> = []) {
         let fresh = Dictionary(decided.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for index in photos.indices {
             guard let photo = fresh[photos[index].id] else { continue }
-            photos[index].decision = photo.decision
+            photos[index].takeDecision(from: photo, keepingSide: edited.contains(photo.id))
             guard plans else { continue }
             photos[index].setPlan(photo.plan)
             // XMP de versão antiga reconhecido antes de trocar o plano.
             if photos[index].written == nil, let written = photo.written { photos[index].recordWritten(written) }
         }
         refreshSummary()
+    }
+
+    /// As fotos que você não decidiu e que estas contas mudariam de lado
+    /// (mantida, destaque ou rejeitada).
+    func changingSides(with decided: [SessionPhoto]) -> [String] {
+        let fresh = Dictionary(decided.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return photos.filter { photo in
+            guard photo.override == nil, let old = photo.decision, let new = fresh[photo.id]?.decision else { return false }
+            return !old.isOnTheSameSide(as: new)
+        }.map(\.id)
+    }
+
+    /// Destas, as que você editou no Lightroom. O app não mexe no XMP delas,
+    /// então a decisão também fica: ele e o Lightroom dizem sempre o mesmo.
+    /// - Parameter known: as que o app já sabia que você editou (vale quando não dá para ler o XMP).
+    func edited(among ids: [String], known: Set<String>, fileManager: FileManager = .default) -> Set<String> {
+        let ids = Set(ids)
+        return Set(photos.filter { photo in
+            guard ids.contains(photo.id) else { return false }
+            let status = SidecarWriter.status(for: folderURL.file(photo.id), reference: photo.sidecarReference, fileManager: fileManager)
+            return status == .missing ? known.contains(photo.id) : !status.isAppOwned
+        }.map(\.id))
     }
 
     /// O que foi gravado nos XMP em segundo plano.

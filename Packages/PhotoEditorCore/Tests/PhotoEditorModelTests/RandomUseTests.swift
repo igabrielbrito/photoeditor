@@ -57,26 +57,6 @@ final class RandomUseTests: XCTestCase {
     }
 }
 
-/// Um sorteio que dá sempre a mesma sequência para a mesma semente.
-private struct Dice: RandomNumberGenerator {
-    private var state: UInt64
-
-    init(_ seed: Int) { state = UInt64(seed) }
-
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var value = state
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        return value ^ (value >> 31)
-    }
-
-    mutating func chance(_ percent: Int) -> Bool { number(0...99) < percent }
-    mutating func number(_ range: ClosedRange<Int>) -> Int { Int.random(in: range, using: &self) }
-    mutating func pick<Value>(_ list: [Value]) -> Value { list[number(0...list.count - 1)] }
-    mutating func some(_ list: [String], _ range: ClosedRange<Int>) -> [String] { Array(list.shuffled(using: &self).prefix(number(range))) }
-}
-
 /// Um evento sendo usado, com uma cópia (fora do app) do que não pode mudar sem você pedir.
 @MainActor
 private final class RandomUse {
@@ -117,8 +97,8 @@ private final class RandomUse {
     private var rated: [String: Verdict] = [:]
     /// As fotos editadas no Lightroom, com os ajustes como você deixou.
     private var edited: [String: DevelopSettings] = [:]
-    /// Tudo o que você já fez lá em cada foto (o ⌘Z pode trazer de volta).
-    private var allEdits: [String: [DevelopSettings]] = [:]
+    /// As edições suas que você mandou trocar, pela pasta onde o app guardou os arquivos.
+    private var replaced: [URL: [String: DevelopSettings]] = [:]
     /// Pode pedir para trocar as editadas no Lightroom.
     private var mayReplace = true
 
@@ -239,11 +219,11 @@ private final class RandomUse {
             try await settle()
             guard let name = names.randomElement(using: &dice) else { return }
             note("editar \(short(name)) no Lightroom")
-            let exposure = String(format: "+%.2f", Double(dice.number(101...190)) / 100)
-            try stage.editInLightroom(name, of: id, ["Exposure2012": exposure], rating: stage.rating(name, of: id))
-            let settings = try Sidecar.parse(stage.text(name, of: id)).settings
-            edited[name] = settings
-            allEdits[name, default: []].append(settings)
+            var exposure = Double(dice.number(101...190)) / 100
+            // Uma diferença de 0,01 é arredondamento do Lightroom, e não edição (ver `DevelopComparison`).
+            if let now = try Sidecar.parse(stage.text(name, of: id)).settings.values["Exposure2012"].flatMap(Double.init), abs(now - exposure) < 0.05 { exposure += 0.1 }
+            try stage.editInLightroom(name, of: id, ["Exposure2012": String(format: "+%.2f", exposure)], rating: stage.rating(name, of: id))
+            edited[name] = try Sidecar.parse(stage.text(name, of: id)).settings
         case .rateInLightroom:
             try await settle()
             guard let name = names.randomElement(using: &dice) else { return }
@@ -336,30 +316,41 @@ private final class RandomUse {
             try await settle()
             model.applyEditing(choice, to: id, replacingEdits: true)
             try await stage.idle(id)
-            edited = [:]
+            replace(Set(edited.keys), in: model.history.next)
         default:
             note("refazer o evento")
             model.reprocess(id)
         }
     }
 
+    /// O app trocou estas edições suas, neste passo, e guardou os arquivos para o ⌘Z.
+    private func replace(_ names: Set<String>, in step: UndoStep?) {
+        if case let .event(version)? = step?.change, case let .restore(_, folder)? = version.edits {
+            replaced[folder] = edited.filter { names.contains($0.key) }
+        }
+        for name in names { edited[name] = nil }
+    }
+
     private func travel(back: Bool) async throws {
         note(back ? "⌘Z (\(model.undoName ?? "nada"))" : "⇧⌘Z (\(model.redoName ?? "nada"))")
         if usesLightroom { try await settle() }
+        let change = (back ? model.history.next : model.history.nextRedo)?.change, name = back ? model.undoName : model.redoName
         let step = back ? await model.undoNow() : await model.redoNow()
+        if step?.name != name { problem("o menu dizia “\(name ?? "nada")”, e foi “\(step?.name ?? "nada")”") }
         if model.session(id) == nil { await comeBackToTheList() }
         // As decisões que o passo trouxe passam a ser as suas.
         for photo in photos { decided[photo.id] = photo.override }
         guard usesLightroom, step != nil else { return }
         try await stage.idle(id)
-        // As editadas no Lightroom podem ter voltado (ou sido trocadas de novo): vale o arquivo.
-        for name in names {
-            guard let text = try? stage.text(name, of: id), let file = try? Sidecar.parse(text) else { continue }
-            if allEdits[name]?.contains(file.settings) == true {
-                edited[name] = file.settings
-            } else if step?.name == "Ajustar Edição" {
-                edited[name] = nil
-            }
+        guard case let .event(version)? = change else { return }
+        switch version.edits {
+        case let .restore(names, folder)?:
+            // Voltam como você tinha deixado. A que você editou de novo depois da troca fica com a edição nova.
+            edited.merge((replaced[folder] ?? [:]).filter { names.contains($0.key) }) { newer, _ in newer }
+        case let .replace(names)?:
+            replace(names, in: model.history.next)
+        case nil:
+            break
         }
     }
 
@@ -477,8 +468,8 @@ private final class RandomUse {
                 problem("\(moment): \(name) sem XMP")
                 continue
             }
-            // Numa foto editada lá, o app só grava a nota se a decisão é sua.
-            if rated[photo.id] == nil, edited[photo.id] == nil || photo.override != nil, isRejected(rating: file.rating ?? 0) != (photo.verdict == .reject) {
+            // Também nas editadas lá, que o app não regrava: elas não mudam de lado sozinhas.
+            if rated[photo.id] == nil, isRejected(rating: file.rating ?? 0) != (photo.verdict == .reject) {
                 problem("\(moment): \(name) está com nota \(file.rating ?? 0) no disco (esperada: \(photo.wantedMarks(output).rating ?? 0))")
             }
             if let mine = edited[photo.id] {

@@ -255,15 +255,53 @@ final class DataSafetyTests: XCTestCase {
         XCTAssertTrue(SelectionLearning.samples(from: recovered).isEmpty, "sem as medidas, só calibra o foco")
     }
 
-    func testMovingReviewsToAnotherProfile() throws {
-        let old = Profile(name: "A"), new = Profile(name: "B")
-        try store().save(old)
-        try store().save(new)
-        let reviews = EventReviews(reviewedEvent(5))
-        try store().saveReviews(reviews, for: old.id)
-        store().moveReviews(of: reviews.id, from: old.id, to: new.id)
-        XCTAssertTrue(store().loadReviews(for: old.id).isEmpty)
-        XCTAssertEqual(store().loadReviews(for: new.id).first?.photos.count, 5)
+    func testLessonsFollowTheEvent() throws {
+        let old = Profile(name: "A"), new = Profile(name: "B"), third = Profile(name: "C"), store = store()
+        for profile in [old, new, third] { try store.save(profile) }
+        let reviews = EventReviews(reviewedEvent(5)), event = reviews.id, all = [old.id, new.id, third.id]
+        try store.saveReviews(reviews, for: old.id)
+        try store.saveExamples([example(1), example(2, event: event), example(3, event: event)], for: old.id)
+        try store.setExamplesScope(.pending, of: event, for: old.id)
+        try store.addExamples([example(4, event: event)], to: old.id)
+
+        XCTAssertEqual(store.collectLessons(of: event, to: new.id, scope: .pending, from: all), [old.id, new.id])
+        XCTAssertTrue(store.loadReviews(for: old.id).isEmpty)
+        XCTAssertEqual(store.loadReviews(for: new.id).first?.photos.count, 5)
+        // As correções que já ensinam o perfil continuam nele.
+        XCTAssertEqual(Set(store.loadExamples(for: old.id).map(\.id)), [example(1).id, example(4).id])
+        XCTAssertEqual(Set(store.loadExamples(for: new.id).map(\.id)), [example(2).id, example(3).id])
+        XCTAssertEqual(store.collectLessons(of: event, to: new.id, scope: .pending, from: all), [], "já está tudo no lugar")
+        // Você respondeu, e as que esperavam seguem a resposta.
+        XCTAssertEqual(store.collectLessons(of: event, to: new.id, scope: .profile, from: all), [new.id])
+        XCTAssertEqual(store.examplesInfo(for: new.id).teaching, 2)
+        // Com o perfil do evento apagado, as revisões não ensinam nenhum outro.
+        XCTAssertEqual(store.collectLessons(of: event, to: nil, scope: .profile, from: all), [new.id])
+        XCTAssertTrue(store.loadReviews(for: new.id).isEmpty)
+    }
+
+    /// Vários eventos do mesmo perfil guardam as revisões ao mesmo tempo.
+    func testEventsSaveTheirReviewsTogether() throws {
+        let store = store()
+        for _ in 0..<20 {
+            let profile = Profile(name: "Cultos"), events = (0..<8).map { _ in EventReviews(reviewedEvent(2)) }
+            try store.save(profile)
+            DispatchQueue.concurrentPerform(iterations: events.count) { try? store.saveReviews(events[$0], for: profile.id) }
+            XCTAssertEqual(Set(store.loadReviews(for: profile.id).map(\.id)), Set(events.map(\.id)))
+        }
+    }
+
+    /// Um trabalho que termina depois de o perfil ser apagado não traz a pasta dele de volta.
+    func testADeletedProfileStaysDeleted() throws {
+        let profile = Profile(name: "Cultos"), store = store(), aside = root.appendingPathComponent("Fora")
+        try store.save(profile)
+        try store.saveExamples([example(1)], for: profile.id)
+        try store.delete(profile.id, keepingIn: aside)
+        XCTAssertThrowsError(try store.saveReviews(EventReviews(reviewedEvent(5)), for: profile.id))
+        XCTAssertThrowsError(try store.saveExamples([example(2)], for: profile.id))
+        XCTAssertThrowsError(try store.saveSelection(SelectionTraining(outcome: SelectionLearning.train([]), signature: ""), for: profile.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.folder(for: profile.id).path))
+        XCTAssertEqual(try store.restore(profile.id, from: aside)?.name, "Cultos")
+        XCTAssertEqual(store.loadExamples(for: profile.id).map(\.id), [example(1).id])
     }
 
     func testCorrectionsOfAnEventChangeScope() throws {

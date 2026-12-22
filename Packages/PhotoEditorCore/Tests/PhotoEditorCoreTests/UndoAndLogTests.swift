@@ -2,6 +2,21 @@ import Foundation
 import XCTest
 @testable import PhotoEditorCore
 
+private extension UndoHistory {
+    /// Desfaz na hora: `apply` aplica o passo e devolve o contrário dele.
+    @discardableResult
+    mutating func undo(_ apply: (Step) -> Change?) -> Step? {
+        guard let step = next else { return nil }
+        undid(step, inverse: apply(step))
+        return step
+    }
+
+    mutating func redo(_ apply: (Step) -> Change?) {
+        guard let step = nextRedo else { return }
+        redid(step, inverse: apply(step))
+    }
+}
+
 final class UndoTests: XCTestCase {
     private func event() -> ImportSession {
         let photos = (1...6).map { index -> SessionPhoto in
@@ -39,6 +54,29 @@ final class UndoTests: XCTestCase {
         XCTAssertEqual(value, 0)
         XCTAssertFalse(history.canUndo)
         XCTAssertNil(history.undo(swap))
+    }
+
+    /// Desfazer um ajuste leva um instante, e você já decidiu outra foto.
+    func testSomethingNewWhileUndoing() throws {
+        var history = UndoHistory<Int>()
+        history.record(.init(name: "um", change: 1))
+        history.record(.init(name: "dois", change: 2))
+        let step = try XCTUnwrap(history.next)
+        history.record(.init(name: "três", change: 3))
+        history.undid(step, inverse: -2)
+        XCTAssertFalse(history.canRedo)
+        XCTAssertEqual(history.undoName, "três")
+        history.undo { -$0.change }
+        XCTAssertEqual(history.undoName, "um", "o que já foi desfeito não aparece de novo")
+
+        // Refazendo: o passo volta a poder ser desfeito.
+        let again = try XCTUnwrap(history.nextRedo)
+        history.record(.init(name: "quatro", change: 4))
+        history.redid(again, inverse: 3)
+        XCTAssertFalse(history.canRedo)
+        XCTAssertEqual(history.undoName, "três")
+        history.undo { -$0.change }
+        XCTAssertEqual(history.undoName, "quatro")
     }
 
     func testHistoryHasALimitButKeepsTheLastStep() {

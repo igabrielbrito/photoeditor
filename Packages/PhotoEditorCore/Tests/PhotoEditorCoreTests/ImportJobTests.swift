@@ -78,6 +78,11 @@ actor FakeHost: JobHost {
     func show(_ progress: JobProgress) { self.progress.append(progress) }
     func show(_ event: PipelineEvent) { if case let .decided(summary) = event { self.summary = summary } }
 
+    func editsStaying(with decided: [SessionPhoto]) -> Set<String> {
+        guard let session else { return [] }
+        return session.edited(among: session.changingSides(with: decided), known: [])
+    }
+
     func writeSidecars(onProgress: @escaping @Sendable (Int) -> Void) -> SidecarBatch.Report {
         guard var after = session else { return SidecarBatch.Report() }
         let before = after.photos

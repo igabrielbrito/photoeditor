@@ -8,6 +8,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 ### Lightroom (0.11.0)
 - **Mantida = 1 estrela, destaque = 2 estrelas.** Rejeitada fica sem estrela, com a marca de rejeitada do Lightroom. Vale para os eventos novos; os que você já tem continuam com as estrelas de antes.
 - **O app reconhece direito o que você editou no Lightroom.** Mudar só a nota não conta como edição: a foto continua sendo atualizada. Mudar qualquer ajuste, até um que o app não conhece, conta: a foto é sua e ele não mexe.
+- **Uma foto que você editou lá não muda de lado sozinha.** Se você mexer na seleção, ela continua mantida (ou rejeitada) no app, igual ao que está no Lightroom. Para mudar, é só decidir a foto.
 - **De uma foto para outra só passa o que está liberado**, como luz, cor, curva, nitidez e vinheta. Um recurso novo do Lightroom não passa mais sozinho (foi assim que surgiram a dupla exposição e a lente errada).
 - **Regravar não apaga mais nada do arquivo.** Título, copyright, cidade, GPS e giro ficam como estão.
 - **Vale a sua última decisão.** Decidir uma foto no app enquanto ele lia as notas do Lightroom podia voltar atrás sozinho.
@@ -41,6 +42,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Cada evento com as escolhas dele (0.11.0)
 - **O que você ensina num evento fica nele** até você dizer que vale para o perfil: o que você manteve e rejeitou, o que editou no Lightroom e os ajustes que mudou. Vale para os eventos novos; os de antes já ensinam o perfil.
+- **Trocou o perfil do evento? O que você ensinou nele vai junto**, mesmo que você troque de novo, desfaça ou apague um perfil no meio.
 - **Três dias depois da última mexida, o app pergunta no Início**: "Usar no Perfil", "Só Neste Evento" ou "Escolher…", parte por parte. Não interrompe nada, e ⌘Z desfaz. Para decidir antes, use "Usar no Perfil…" no menu do evento.
 - **O perfil diz como um evento novo começa** também na intensidade e no preto e branco. A última importação não muda mais a próxima.
 
@@ -61,8 +63,8 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **Decidir e andar ficou mais leve em eventos grandes.** A janela não espera mais a placa de vídeo terminar o brilho, que continua igual, e as outras telas só se atualizam quando você faz uma pausa na revisão.
 
 ### Nada se perde (0.11.0)
-- **⌘Z no app inteiro**: decisões, ajustes, "Remover da Lista", perfis apagados, mesmo com um ajuste ainda no meio. A tecla U volta mesmo para a decisão do app.
-- **O que ficou pela metade termina sozinho.** Se o app fechar ou o Mac desligar no meio de um ajuste ou de uma gravação, ele continua quando abrir de novo, sem confundir o que gravou com o que você fez no Lightroom.
+- **⌘Z no app inteiro**: decisões, ajustes, "Remover da Lista", perfis apagados, mesmo com um ajuste ainda no meio ou se você fizer outra coisa enquanto ele desfaz. A tecla U volta mesmo para a decisão do app.
+- **O que ficou pela metade termina sozinho.** Se o app fechar ou o Mac desligar no meio de um ajuste, de uma gravação ou do aprendizado, ele continua quando abrir de novo, sem confundir o que gravou com o que você fez no Lightroom.
 - **A pasta do evento num disco desconectado não atrapalha mais.** Você pode decidir e ajustar sem ela: o app avisa e grava tudo quando a pasta voltar.
 - **Eventos grandes muito mais leves.** Num evento de 3 mil fotos, cada escolha sua grava menos de 0,1 MB, em vez dos mais de 30 MB do evento inteiro, e só os eventos que você abre ficam na memória. Se o macOS deixou os XMP só no iCloud, o app pede todos juntos, em vez de esperar um por um.
 - **O que o app aprendeu não some mais.** Se um arquivo estragar, ele é separado, o que está bom é recuperado e o app avisa. Há cópias automáticas dos seus dados.

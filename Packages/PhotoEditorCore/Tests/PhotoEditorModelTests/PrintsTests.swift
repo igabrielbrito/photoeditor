@@ -107,6 +107,16 @@ final class PrintsTests: XCTestCase {
         await stage.model.waitForCatchUp()
         XCTAssertEqual(stage.model.reports[profileID]?.exampleCount, 24)
         XCTAssertNil(stage.model.alert)
+
+        // Você respondeu que elas valem só no evento, e o app fechou antes de
+        // esquecer o que tinha treinado com elas.
+        _ = try stage.model.profileStore.setExamplesScope(.event, of: id, for: profileID)
+        await stage.open()
+        await stage.model.waitForCatchUp()
+        XCTAssertEqual(stage.model.exampleCounts[profileID], 0)
+        XCTAssertNil(stage.model.models[profileID])
+        XCTAssertNil(stage.model.reports[profileID])
+        XCTAssertNil(stage.model.alert)
     }
 
     /// A precisão medida do jeito antigo é medida de novo, uma vez, sem aviso.

@@ -17,7 +17,7 @@ struct PendingSidecars {
     /// Chamados quando a gravação terminar.
     var completions: [@MainActor (SidecarBatch.Report) -> Void] = []
 
-    struct Replacement {
+    struct Replacement: Sendable {
         /// nil = todas as fotos do evento.
         var ids: Set<String>?
         /// Onde ficam guardados os arquivos de antes.
@@ -97,10 +97,12 @@ struct SidecarRequests {
 final class SidecarWrite: @unchecked Sendable {
     /// Fotos que você tinha acabado de decidir.
     let decided: Set<String>
+    /// As editadas no Lightroom que ela troca, porque você mandou.
+    let replacement: PendingSidecars.Replacement?
     private let lock = NSLock()
     private var stopped = false
 
-    init(decided: Set<String>) { self.decided = decided }
+    init(_ entry: PendingSidecars) { (decided, replacement) = (entry.decided, entry.replacement) }
 
     var isStopped: Bool { lock.withLock { stopped } }
     func stop() { lock.withLock { stopped = true } }
@@ -272,7 +274,7 @@ extension AppModel {
             return
         }
         guard let (order, entry) = takeSidecars(id) else { return }
-        let results = sidecarResults, tools = tools, work = SidecarWrite(decided: entry.decided)
+        let results = sidecarResults, tools = tools, work = SidecarWrite(entry)
         sidecarsInFlight[id] = work
         // O evento vai para o disco antes dos XMP: se o app fechar no meio, ele
         // sabe o que estava gravando. (Uma decisão sua não precisa: ela está no XMP.)
@@ -347,17 +349,31 @@ extension AppModel {
         if item.report.written > 0 { workPulses += 1 }
         if item.report.failed > 0 { sidecarsFailed(item) }
         // As que você mandou trocar deixaram de ser edições suas.
-        if !item.report.replaced.isEmpty { checkLightroomEdits(id) }
+        if !item.report.replaced.isEmpty {
+            lightroomEdited[id]?.subtract(item.report.replaced)
+            checkLightroomEdits(id)
+        }
     }
 
     /// Os XMP do evento ficam para quando der (ver `finishPendingWork`).
     private func keepForLater(_ id: UUID, decided: Set<String>) {
+        let edited = editsToKeep(id)
         update(id) { event in
             event.pending = (event.pending ?? PendingWork()).with {
                 $0.writes = true
                 $0.decided.formUnion(decided)
+                $0.edited.formUnion(edited)
             }
         }
+    }
+
+    /// As fotos que você editou no Lightroom, menos as que mandou trocar.
+    func editsToKeep(_ id: UUID) -> Set<String> {
+        var edited = lightroomEdited[id] ?? []
+        for replacement in [sidecarsInFlight[id]?.replacement, pendingSidecars[id]?.replacement].compactMap({ $0 }) {
+            edited = replacement.ids.map { edited.subtracting($0) } ?? []
+        }
+        return edited
     }
 
     private func sidecarsFailed(_ item: SidecarResults.Item) {

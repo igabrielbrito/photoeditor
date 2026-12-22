@@ -1,4 +1,3 @@
-import Dispatch
 import Foundation
 import XCTest
 @testable import PhotoEditorCore
@@ -38,6 +37,61 @@ final class LightroomFlowTests: XCTestCase {
         XCTAssertEqual(try stage.rating("IMG_0001.CR2", of: id), -1)
     }
 
+    /// O app não regrava uma foto que você editou no Lightroom. Por isso ela
+    /// também não muda de lado no app quando a seleção é refeita: os dois
+    /// dizem o mesmo até você decidir.
+    @MainActor
+    func testEditedPhotosDoNotChangeSides() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await ready(stage), model = stage.model
+        func edit(_ number: Int) throws {
+            let name = String(format: "IMG_%04d.CR2", number)
+            try stage.editInLightroom(name, of: id, ["Exposure2012": "+1.35"], rating: stage.rating(name, of: id))
+        }
+        func select(_ blur: RuleAction) async throws {
+            var rules = model.cullingSettings(for: model.session(id)!)
+            rules.blur = blur
+            model.applyCulling(rules, to: id)
+            try await stage.idle(id)
+        }
+        /// As rejeitadas no app, que têm que ser as mesmas dos arquivos.
+        func rejected(line: UInt = #line) throws -> [Int] {
+            let photos = model.session(id)!.photos, files = try photos.filter { try stage.rating($0.id, of: id) == -1 }.map(\.id)
+            XCTAssertEqual(files, photos.filter { $0.verdict == .reject }.map(\.id), "o app e o Lightroom dizem o mesmo", line: line)
+            return files.map(FakeAnalyzer.number)
+        }
+        XCTAssertEqual(try rejected(), [5, 10, 15, 20])
+        // Rejeitada pelo app e editada por você, que o app ainda nem conferiu.
+        try edit(5)
+        try await select(.ignore)
+        XCTAssertEqual(try rejected(), [5])
+        // Mantida e editada: não é rejeitada sozinha, nem analisando tudo de novo.
+        try edit(10)
+        try await select(.reject)
+        XCTAssertEqual(try rejected(), [5, 15, 20])
+        // Editada depois do ajuste: ⌘Z traz as outras de volta, e refazer também.
+        try edit(15)
+        await model.undoNow()
+        try await stage.idle(id)
+        XCTAssertEqual(try rejected(), [5, 15])
+        await model.redoNow()
+        try await stage.idle(id)
+        XCTAssertEqual(try rejected(), [5, 15, 20])
+        model.reanalyze(id, all: true)
+        try await stage.wait { model.isBusy(id) }
+        try await stage.idle(id)
+        XCTAssertEqual(try rejected(), [5, 15, 20])
+        // Você decidiu: aí a nota muda, e a sua edição fica.
+        model.setVerdict(.keep, for: ["IMG_0005.CR2"], in: id)
+        model.setVerdict(.reject, for: ["IMG_0010.CR2"], in: id)
+        try await stage.idle(id)
+        XCTAssertEqual(try rejected(), [10, 15, 20])
+        for name in ["IMG_0005.CR2", "IMG_0010.CR2", "IMG_0015.CR2"] {
+            XCTAssertEqual(try Sidecar.parse(stage.text(name, of: id)).settings.values["Exposure2012"], "+1.35")
+        }
+    }
+
     /// Sem espaço no Mac, o macOS deixa até os XMP só no iCloud: o app pede
     /// todos juntos antes de ler, e não baixa as fotos sem você pedir.
     @MainActor
@@ -58,6 +112,14 @@ final class LightroomFlowTests: XCTestCase {
         model.setVerdict(.reject, for: ["IMG_0002.CR2"], in: id)
         try await stage.idle(id)
         XCTAssertEqual(stage.lab.onlyInCloud, ["IMG_0001.CR2", "IMG_0001.xmp"])
+        // E, num ajuste, as que mudariam de lado, para ver se são edições suas.
+        stage.lab.onlyInCloud = away.union(["IMG_0005.xmp"])
+        let session = try XCTUnwrap(model.session(id))
+        var decided = session.photos
+        decided[4].decision?.verdict = .keep
+        let edited = await model.editedChangingSides(in: session, with: decided)
+        XCTAssertEqual(edited, [])
+        XCTAssertEqual(stage.lab.onlyInCloud, away)
     }
 
     /// Ir e voltar do Lightroom várias vezes não empilha conferências, e a última mudança aparece.
@@ -89,21 +151,13 @@ final class LightroomFlowTests: XCTestCase {
         try stage.editInLightroom("IMG_0001.CR2", of: id, ["Exposure2012": "+1.35"], rating: 3)
         try stage.editInLightroom("IMG_0002.CR2", of: id, rating: -1)
         try stage.editInLightroom("IMG_0005.CR2", of: id, rating: 1)
-        let read = DispatchSemaphore(value: 0), goOn = DispatchSemaphore(value: 0)
-        stage.lab.onChecked {
-            read.signal()
-            goOn.wait()
+        try await stage.checkLightroom(id) {
+            // Uma já foi gravada quando a leitura termina; a outra ainda espera.
+            model.setVerdict(.reject, for: ["IMG_0001.CR2"], in: id)
+            await model.settleSidecars(id)
+            model.setVerdict(.keep, for: ["IMG_0002.CR2"], in: id)
+            XCTAssertTrue(model.hasSidecarWork(id))
         }
-        let check = Task { await model.checkLightroom(id) }
-        try await stage.wait { read.wait(timeout: .now()) == .success }
-        stage.lab.onChecked(nil)
-        // Uma já foi gravada quando a leitura termina; a outra ainda espera.
-        model.setVerdict(.reject, for: ["IMG_0001.CR2"], in: id)
-        await model.settleSidecars(id)
-        model.setVerdict(.keep, for: ["IMG_0002.CR2"], in: id)
-        XCTAssertTrue(model.hasSidecarWork(id))
-        goOn.signal()
-        await check.value
         XCTAssertEqual(stage.photo("IMG_0001.CR2", of: id)?.override, .reject)
         XCTAssertEqual(stage.photo("IMG_0002.CR2", of: id)?.override, .keep)
         XCTAssertEqual(stage.photo("IMG_0005.CR2", of: id)?.override, .keep, "a nota do Lightroom")
@@ -246,10 +300,7 @@ final class LightroomFlowTests: XCTestCase {
         try stage.editInLightroom("IMG_0001.CR2", of: id, ["Exposure2012": "+0.90"], rating: 1)
         await model.checkLightroom(id)
         XCTAssertEqual(model.lightroomEdits[id], 1)
-        let check = Task { await model.checkLightroom(id) }
-        await Task.yield()
-        model.update(id) { $0.learnedAt = Date().addingTimeInterval(1) }
-        await check.value
+        try await stage.checkLightroom(id) { model.update(id) { $0.learnedAt = Date().addingTimeInterval(1) } }
         XCTAssertEqual(model.lightroomEdits[id], 0)
         XCTAssertEqual(model.editedCount(id), 1)
     }
@@ -343,8 +394,10 @@ final class LightroomFlowTests: XCTestCase {
         XCTAssertNotNil(model.session(id))
         model.remove(lesson, using: Set(lesson.parts))
         try await stage.wait { model.session(id) == nil }
-        model.flushPendingWrites()
-        let again = await stage.open()
+        // O app fecha antes de terminar de aprender com elas.
+        try await stage.closeNow()
+        try await stage.settleLessons()
+        let again = stage.model
         XCTAssertNotNil(again.selectionModels[profile], "o que você ensinou continua")
         XCTAssertNotNil(again.reviewResults[profile])
     }

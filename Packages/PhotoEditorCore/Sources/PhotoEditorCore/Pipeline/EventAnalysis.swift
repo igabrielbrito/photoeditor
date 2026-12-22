@@ -47,9 +47,10 @@ public struct EventAnalysis: Sendable {
         guard var decided = await host.current() else { throw JobError.eventGone }
         EventProcessor.decide(&decided, profile: profile, knowledge: knowledge)
         try Task.checkCancellation()
-        let photos = decided.photos, decideSeconds = Date().timeIntervalSince(decideStart)
+        let photos = decided.photos, edited = await host.editsStaying(with: photos)
+        let decideSeconds = Date().timeIntervalSince(decideStart)
         await host.change { session in
-            session.merge(decided: photos)
+            session.merge(decided: photos, keeping: edited)
             session.addTimings { $0.decisionSeconds += decideSeconds }
         }
         guard let current = await host.current() else { throw JobError.eventGone }

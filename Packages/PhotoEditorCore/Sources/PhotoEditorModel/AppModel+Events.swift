@@ -171,7 +171,7 @@ extension AppModel {
         keep.formUnion(interruptedChecks.keys)
         keep.formUnion(finishing)
         keep.formUnion(calculations.keys)
-        keep.formUnion(reviewWork.keys)
+        keep.formUnion(reviewSaves.busy)
         keep.formUnion(reviewTimers.keys)
         keep.formUnion(refreshingPrints)
         let store = sessionStore
@@ -219,8 +219,11 @@ extension AppModel {
             pending.writes = true
             pending.decided.formUnion(sidecarsInFlight[id]?.decided ?? [])
             pending.decided.formUnion(pendingSidecars[id]?.decided ?? [])
+            pending.edited.formUnion(editsToKeep(id))
         }
         session.pending = pending.isEmpty ? nil : pending
+        // Ainda não chegaram ao perfil.
+        if savingReviews.contains(id) { session.reviewsChanged = true }
         return session
     }
 
@@ -306,7 +309,9 @@ extension AppModel {
         repeat {
             await settleCalculation(id)
             await settleSidecars(id)
-            await learnReviews(of: id)
+            // O perfil aprende com elas depois, sem segurar o evento na lista.
+            startLearning(reviewsOf: id)
+            await reviewSaves.wait(for: id)
         } while calculations[id] != nil
         guard !isBusy(id), let session = snapshot(id) else { return nil }
         log.write("\(ActivityLog.label(id)): saiu da lista")

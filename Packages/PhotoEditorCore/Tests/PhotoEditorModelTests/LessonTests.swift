@@ -83,6 +83,7 @@ final class LessonTests: XCTestCase {
         XCTAssertTrue(model.lessons.isEmpty)
         try await stage.wait { model.undoName == "Usar no Perfil" }
         try await stage.idle(id)
+        try await stage.settleLessons()
 
         XCTAssertEqual(model.session(id)?.learningScope, .profile)
         XCTAssertEqual(model.session(id)?.scopeOfCorrections, .profile)
@@ -102,6 +103,7 @@ final class LessonTests: XCTestCase {
 
         // ⌘Z devolve o perfil, e a pergunta volta.
         let undone = await model.undoNow()
+        try await stage.settleLessons()
         XCTAssertEqual(undone?.name, "Usar no Perfil")
         XCTAssertEqual(model.profiles[0].culling, rules)
         XCTAssertTrue(model.profiles[0].editing.allowMonochrome)
@@ -112,8 +114,69 @@ final class LessonTests: XCTestCase {
         await model.findLessons(now: later)
         XCTAssertEqual(model.lessons, [lesson])
         await model.redoNow()
+        try await stage.settleLessons()
         XCTAssertEqual(model.profiles[0].culling.focusLevel, .minimal)
         XCTAssertEqual(model.exampleCounts[profile], 3)
+    }
+
+    /// ⇧⌘Z e, antes de o app terminar de gravar, você já fez outra coisa.
+    @MainActor
+    func testRedoingAnAnswerKeepsTheOrder() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await taught(stage), model = stage.model
+        await model.findLessons(now: later)
+        let lesson = try XCTUnwrap(model.lessons.first)
+        await model.answerNow(lesson, using: Set(lesson.parts))
+        await model.undoNow()
+        await model.answerNow(lesson, using: [])
+        await model.undoNow()
+        XCTAssertEqual(model.session(id)?.learningScope, .pending)
+        async let redone = model.redoNow()
+        async let answered: Void = model.answerNow(lesson, using: Set(lesson.parts))
+        _ = await (redone, answered)
+        while model.undoName?.hasPrefix("Usar") == true { await model.undoNow() }
+        XCTAssertEqual(model.session(id)?.learningScope, .pending)
+        try await stage.settleLessons()
+        XCTAssertEqual(model.exampleCounts[model.profiles[0].id], 0)
+    }
+
+    /// Você responde e, enquanto o app aprende com as suas edições, muda um
+    /// ajuste do evento: na história, a resposta fica depois dele.
+    @MainActor
+    func testAdjustingWhileAnAnswerIsLearned() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await taught(stage), model = stage.model
+        let question = await model.lesson(of: id), lesson = try XCTUnwrap(question)
+        let first = EventChoices(model.session(id)!)
+        model.history = UndoHistory()
+
+        // O ajuste só termina depois de o app aprender.
+        let goOn = stage.hold(model.reviewSaves, id)
+        model.eventLearning[id] = nil
+        Disk.other.suspend()
+        let answer = model.startAnswer(lesson, using: [.corrections])
+        try await stage.wait { model.learning != nil }
+        var rules = model.cullingSettings(for: model.session(id)!)
+        rules.blur = .flag
+        model.applyCulling(rules, to: id)
+        Disk.other.resume()
+        try await stage.wait { model.learning == nil }
+        try await Task.sleep(for: .milliseconds(20))
+        XCTAssertNotNil(model.calculations[id])
+        goOn()
+        await answer.value
+        try await stage.idle(id)
+        XCTAssertEqual(model.session(id)?.correctionsScope, .profile)
+        XCTAssertEqual(model.undoName, "Usar no Perfil")
+        await model.undoNow()
+        XCTAssertEqual(model.undoName, "Ajustar Seleção")
+        await model.undoNow()
+        try await stage.idle(id)
+        XCTAssertNil(model.undoName)
+        XCTAssertEqual(EventChoices(model.session(id)!), first)
+        XCTAssertEqual(model.session(id)?.scopeOfCorrections, .pending)
     }
 
     @MainActor
@@ -144,6 +207,7 @@ final class LessonTests: XCTestCase {
         let id = try await taught(stage), model = stage.model, profile = model.profiles[0].id
         await model.findLessons(now: later)
         await model.answerNow(try XCTUnwrap(model.lessons.first), using: [.corrections])
+        try await stage.settleLessons()
         XCTAssertEqual(model.session(id)?.learningScope, .event)
         XCTAssertEqual(model.session(id)?.scopeOfCorrections, .profile)
         XCTAssertEqual(model.exampleCounts[profile], 3)
@@ -217,12 +281,14 @@ final class LessonTests: XCTestCase {
         model.remove(try XCTUnwrap(model.leavingLesson), using: [.reviews, .corrections])
         XCTAssertNil(model.leavingLesson)
         try await stage.wait { model.session(id) == nil && model.undoName?.hasPrefix("Remover") == true }
+        try await stage.settleLessons()
         XCTAssertEqual(model.exampleCounts[profile], 3)
         XCTAssertEqual(model.reviewResults[profile]?.reviewed, 8)
         // ⌘Z traz o evento e, de novo, a resposta.
         await model.undoNow()
         XCTAssertEqual(model.session(id)?.learningScope, .profile)
         await model.undoNow()
+        try await stage.settleLessons()
         XCTAssertEqual(model.session(id)?.learningScope, .pending)
         XCTAssertEqual(model.exampleCounts[profile], 0)
         XCTAssertNil(model.reviewResults[profile])

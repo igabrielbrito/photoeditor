@@ -42,17 +42,15 @@ public extension AppModel {
     /// preset). A escolha vale também quando o evento for refeito.
     func useAlternative(_ alternativeID: String, for photoID: String, in id: UUID) {
         guard session(id)?.isLoaded == true else { return }
-        let before = update(id) { $0.editPhotos([photoID]) { $0.useAlternative(alternativeID) } } ?? []
-        guard !before.isEmpty else { return }
-        update(id) { $0.lastActivityAt = Date() }
-        record(UndoStep(name: "Trocar Versão", event: id, change: .event(EventVersion(photos: before))))
-        queueSidecars(id, ids: [photoID], delay: .milliseconds(300)) { [weak self] report in
+        let before = changeVersion(of: [photoID], in: id, { $0.useAlternative(alternativeID) }) { [weak self] report in
             guard report.protected > 0 else { return }
             self?.alert = AppAlert(
                 title: "A foto não mudou no Lightroom",
                 message: "\(photoID) já tem uma edição sua no Lightroom, então o app não mexeu nela. A versão escolhida fica guardada aqui."
             )
         }
+        guard !before.isEmpty else { return }
+        record(UndoStep(name: "Trocar Versão", event: id, change: .versions(before.map(PhotoVersion.init))))
     }
 
     // MARK: - Revisão
@@ -100,6 +98,15 @@ extension AppModel {
         // Decidir e passar para a próxima é instantâneo: o disco vem depois.
         queueSidecars(id, ids: changed, decided: changed, delay: .milliseconds(400))
         learnLater(id)
+        return before
+    }
+
+    /// Muda a versão da edição de fotos do evento e grava os XMP. Devolve as que mudaram, como eram.
+    func changeVersion(of ids: Set<String>, in id: UUID, _ change: (inout SessionPhoto) -> Void, completion: (@MainActor (SidecarBatch.Report) -> Void)? = nil) -> [SessionPhoto] {
+        let before = update(id) { $0.editPhotos(ids, change) } ?? []
+        guard !before.isEmpty else { return [] }
+        update(id) { $0.lastActivityAt = Date() }
+        queueSidecars(id, ids: Set(before.map(\.id)), delay: .milliseconds(300), completion: completion)
         return before
     }
 }

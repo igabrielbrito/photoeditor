@@ -267,9 +267,17 @@ public final class AppModel {
     @ObservationIgnored var models: [UUID: TrainedModel] = [:]
     @ObservationIgnored var correctors: [UUID: ResidualCorrector] = [:]
     @ObservationIgnored var selectionModels: [UUID: SelectionModel] = [:]
-    @ObservationIgnored var profileLoads: [UUID: Task<Void, Never>] = [:]
-    @ObservationIgnored var reviewWork: [UUID: Task<Void, Never>] = [:]
+    /// Ler o que cada perfil sabe.
+    @ObservationIgnored let knowledgeLoads = WorkQueues()
+    /// Guardar no perfil as revisões de cada evento.
+    @ObservationIgnored let reviewSaves = WorkQueues()
+    /// Aprender com as revisões de cada perfil.
+    @ObservationIgnored let reviewLessons = WorkQueues()
     @ObservationIgnored var reviewTimers: [UUID: Task<Void, Never>] = [:]
+    /// Eventos com as revisões indo para o perfil agora.
+    @ObservationIgnored var savingReviews: Set<UUID> = []
+    /// Quantas vezes cada perfil já aprendeu com as revisões (o que foi lido do disco antes disso não vale mais).
+    @ObservationIgnored var lessonsLearned: [UUID: Int] = [:]
 
     /// Trabalhos de cada evento (cópias e análise).
     @ObservationIgnored var running: [UUID: EventWork] = [:]

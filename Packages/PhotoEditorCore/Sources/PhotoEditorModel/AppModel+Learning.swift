@@ -36,6 +36,8 @@ extension AppModel {
         var reading = read.reading
         // Ele não parou de gravar edições enquanto lia: uma dele não pode ensinar como se fosse sua.
         if let requests = sidecarRequests[id], requests.editsChanged(since: mark) { reading.edits.removeAll { requests.touched($0.relative, since: mark) } }
+        // As que a última conferência ainda não tinha visto também são suas.
+        if let session = session(id) { lightroomEdited[id, default: []].formUnion(Set(session.photos.map(\.id)).intersection(reading.edits.map(\.relative))) }
         await learn(read.request, from: reading, profileID: profileID, quietly: quietly)
     }
 
@@ -57,7 +59,7 @@ extension AppModel {
     }
 
     private func learn(_ request: LearningPipeline.Request, from reading: LearningPipeline.Reading, profileID: UUID, quietly: Bool = false) async {
-        await profileLoads[profileID]?.value
+        await knowledgeLoads.wait(for: profileID)
         let started = Date()
         let pipeline = LearningPipeline(presets: presets[profileID] ?? [], analyzer: tools.analyzer(nil, false, false), plan: analysisPlan) { @MainActor [weak self] done, total in
             guard let self, self.learning != nil else { return }
@@ -82,7 +84,8 @@ extension AppModel {
         learning = nil
         await reloadKnowledge(of: profileID)
         if case let .failure(error) = saved {
-            alert = AppAlert(title: "Não foi possível guardar os exemplos", message: error.localizedDescription)
+            // Você apagou o perfil enquanto isso: não há o que avisar.
+            if profile(profileID) != nil { alert = AppAlert(title: "Não foi possível guardar os exemplos", message: error.localizedDescription) }
             return
         }
         let total = exampleCounts[profileID] ?? 0
@@ -93,6 +96,12 @@ extension AppModel {
                 $0.lastActivityAt = Date()
             }
             lightroomEdits[id] = 0
+            // Enquanto aprendia, você trocou o perfil do evento ou respondeu para quem isso vale.
+            if let now = session(id), now.profileID != profileID {
+                moveLessons(of: id)
+            } else if let now = session(id), now.scopeOfCorrections != request.scope ?? .profile {
+                follow(now.scopeOfCorrections, withCorrectionsOf: id, in: profileID)
+            }
         }
         guard !quietly else { return }
         let willTrain = total >= LearningTrainer.minimumExamples && !examples.isEmpty && request.scope == nil
@@ -151,14 +160,15 @@ extension AppModel {
     ///   - notify: sem janela, avisa pela Central de Notificações.
     func trainNow(profileID: UUID, announce: Bool, notify: Bool = true) async {
         defer { training = nil }
-        await profileLoads[profileID]?.value
+        await knowledgeLoads.wait(for: profileID)
         let store = profileStore
         let examples = await Disk.run { store.loadExamples(for: profileID).teaching(nil) }
         guard let profile = profile(profileID) else { return }
         guard examples.count >= LearningTrainer.minimumExamples else {
             if announce {
                 alert = AppAlert(title: "Poucos exemplos", message: "Para treinar são necessárias pelo menos \(LearningTrainer.minimumExamples) fotos editadas por você. Este perfil tem \(examples.count).")
-            } else if models[profileID] != nil {
+            }
+            if hasTraining(profileID) {
                 // As correções que tinham treinado o perfil não valem mais para ele.
                 await Disk.run {
                     try? store.saveModel(nil, for: profileID)
@@ -188,12 +198,13 @@ extension AppModel {
             outcome?.report.duration = Date().timeIntervalSince(started)
             return outcome
         }.value
-        guard var updated = self.profile(profileID) else { return }
         await Disk.run {
             try? store.saveModel(outcome?.model, for: profileID)
             try? store.saveReport(outcome?.report, for: profileID)
             try? store.saveCorrector(outcome?.corrector, for: profileID)
         }
+        // O perfil de agora: você pode ter mudado um ajuste dele durante o treino.
+        guard var updated = self.profile(profileID) else { return }
         if let outcome {
             updated.editing.neighborWeights = outcome.weights
             save(updated)

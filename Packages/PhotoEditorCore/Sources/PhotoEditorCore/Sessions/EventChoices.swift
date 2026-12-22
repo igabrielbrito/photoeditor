@@ -46,6 +46,28 @@ public struct PhotoDecision: Equatable, Sendable, Identifiable {
     }
 }
 
+/// A versão da edição em uso numa foto.
+public struct PhotoVersion: Equatable, Sendable, Identifiable {
+    public var id: String
+    /// nil = a primeira escolha do app.
+    public var reason: EditAlternative.Reason?
+    /// Qual delas (duas versões podem ter o mesmo motivo).
+    public var alternative: String?
+
+    public init(_ photo: SessionPhoto) {
+        id = photo.id
+        reason = photo.preferredVersion
+        alternative = photo.plan?.current.id
+    }
+
+    /// Volta para esta versão, na edição como ela está agora.
+    public func apply(to photo: inout SessionPhoto) {
+        photo.preferredVersion = reason
+        if let alternative, photo.plan?.useAlternative(alternative) == true { return }
+        photo.plan?.useVersion(reason)
+    }
+}
+
 public extension ImportSession {
     mutating func restore(_ choices: EventChoices) {
         profileID = choices.profileID
@@ -63,12 +85,13 @@ public extension ImportSession {
     /// Traz de volta a seleção automática e a edição que as fotos tinham (a
     /// análise, as suas decisões e o que foi gravado no XMP continuam os de
     /// agora). Devolve como elas estavam, para refazer.
+    /// - Parameter edited: as que ficam mantidas ou rejeitadas como estão (ver `edited(among:)`).
     @discardableResult
-    mutating func restore(_ old: [SessionPhoto]) -> [SessionPhoto] {
+    mutating func restore(_ old: [SessionPhoto], keeping edited: Set<String> = []) -> [SessionPhoto] {
         let versions = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return editPhotos(Set(versions.keys)) { photo in
             guard let version = versions[photo.id] else { return }
-            photo.decision = version.decision
+            photo.takeDecision(from: version, keepingSide: edited.contains(photo.id))
             photo.plan = version.plan
             photo.preferredVersion = version.preferredVersion
         }
@@ -107,13 +130,12 @@ public struct EventVersion: Sendable, Equatable {
         case replace(Set<String>)
     }
 
-    /// As escolhas do evento (nil = a ação não mexeu nelas, e desfazer também não mexe).
-    public var choices: EventChoices?
+    public var choices: EventChoices
     /// Só as fotos que mudaram.
     public var photos: [SessionPhoto]
     public var edits: Edits?
 
-    public init(choices: EventChoices? = nil, photos: [SessionPhoto], edits: Edits? = nil) {
+    public init(choices: EventChoices, photos: [SessionPhoto], edits: Edits? = nil) {
         self.choices = choices
         self.photos = photos
         self.edits = edits
@@ -123,7 +145,6 @@ public struct EventVersion: Sendable, Equatable {
     public func merged(with newer: EventVersion) -> EventVersion {
         let known = Set(photos.map(\.id))
         var result = self
-        result.choices = choices ?? newer.choices
         result.photos += newer.photos.filter { !known.contains($0.id) }
         if result.edits == nil { result.edits = newer.edits }
         return result
@@ -132,13 +153,9 @@ public struct EventVersion: Sendable, Equatable {
 
 public extension ImportSession {
     /// O evento volta ao que era. Devolve como ele estava, para refazer.
-    mutating func apply(_ version: EventVersion) -> EventVersion {
-        var now = EventVersion(photos: [])
-        if let choices = version.choices {
-            now.choices = EventChoices(self)
-            restore(choices)
-        }
-        now.photos = restore(version.photos)
-        return now
+    mutating func apply(_ version: EventVersion, keeping edited: Set<String> = []) -> EventVersion {
+        let choices = EventChoices(self)
+        restore(version.choices)
+        return EventVersion(choices: choices, photos: restore(version.photos, keeping: edited))
     }
 }

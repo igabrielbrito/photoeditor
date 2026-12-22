@@ -34,9 +34,8 @@ struct Calculation {
     var backup: URL?
     /// Continuação de um ajuste que ficou pela metade quando o app fechou (não dá para desfazer).
     var isResumed = false
+    /// Quando você pediu: o que fizer depois é desfeito antes.
     var startedAt = Date()
-    /// O último passo do ⌘Z quando ele começou: os que vierem depois são desfeitos antes.
-    var follows: UUID?
     var work: Task<Void, Never>?
     var completions: [@MainActor (SidecarBatch.Report) -> Void] = []
 
@@ -99,7 +98,7 @@ public extension AppModel {
             event.allowMonochrome = choice.allowMonochrome ? nil : false
             event.editingEnabled = choice.editingEnabled == newProfile.editing.enabled && event.editingEnabled == nil ? nil : choice.editingEnabled
         }
-        if session.profileID != choice.profileID { moveReviews(of: id, from: session.profileID, to: choice.profileID) }
+        if session.profileID != choice.profileID { moveLessons(of: id) }
         replan(id, name: "Ajustar Edição", group: group, replacingEdits: replacingEdits)
     }
 
@@ -182,7 +181,6 @@ extension AppModel {
             calculation.selects = calculation.selects || pending.selects
             calculation.edits = calculation.edits || pending.edits
         }
-        calculation.follows = history.next?.id
         calculation.work = Task { [weak self, calculation] in await self?.work(on: calculation, of: id) }
         calculations[id] = calculation
         if calculation.edits { replanning.insert(id) }
@@ -215,12 +213,27 @@ extension AppModel {
                 }
             }
         }
+        // As que você editou no Lightroom só mudam de lado se você mandou trocar.
+        var edited = Set<String>()
+        if calculation.backup == nil { edited = await editedChangingSides(in: session, with: decided) }
         // Você mudou de ideia enquanto calculava: esta conta não vale mais.
         guard calculations[id]?.id == calculation.id else { return }
         // Com uma gravação grande no meio, ela para: o que falta dela já ficou velho.
         await changingEdits(of: id) {
             guard calculations[id]?.id == calculation.id else { return }
-            finish(calculation, of: id, with: decided)
+            finish(calculation, of: id, with: decided, keeping: edited)
+        }
+    }
+
+    /// As fotos que você editou no Lightroom e que estas contas mudariam de lado
+    /// (ver `ImportSession.edited(among:)`).
+    func editedChangingSides(in session: ImportSession, with decided: [SessionPhoto]) async -> Set<String> {
+        let known = lightroomEdited[session.id] ?? [], tools = tools
+        return await Disk.run {
+            let changing = session.changingSides(with: decided)
+            guard !changing.isEmpty else { return [] }
+            tools.bringSidecars(of: changing, in: session.folderURL)
+            return session.edited(among: changing, known: known)
         }
     }
 
@@ -239,7 +252,7 @@ extension AppModel {
         choicesBefore[id] = nil
     }
 
-    private func finish(_ calculation: Calculation, of id: UUID, with decided: [SessionPhoto]) {
+    private func finish(_ calculation: Calculation, of id: UUID, with decided: [SessionPhoto], keeping edited: Set<String>) {
         guard let session = session(id), session.isLoaded else { return drop(id) }
         calculations[id] = nil
         replanning.remove(id)
@@ -248,7 +261,7 @@ extension AppModel {
         // Do cálculo vêm só a decisão automática e a edição; o que você mudou
         // enquanto isso fica como está.
         update(id) { event in
-            event.merge(decided: decided, plans: calculation.edits)
+            event.merge(decided: decided, plans: calculation.edits, keeping: edited)
             if calculation.edits, let live = self.profile(event.profileID) { event.profileSnapshot = live }
             if calculation.selects { event.pending?.selects = false }
             if calculation.edits { event.pending?.edits = false }
@@ -258,7 +271,7 @@ extension AppModel {
         var version = EventVersion(choices: choices, photos: calculation.backup == nil ? now.versions(changedSince: before) : before)
         if let backup = calculation.backup { version.edits = .restore(Set(before.map(\.id)), from: backup) }
         if !calculation.isResumed, !version.photos.isEmpty || choices != EventChoices(now) {
-            record(UndoStep(name: calculation.name, event: id, weight: max(1, version.photos.count), group: calculation.group, change: .event(version)))
+            record(UndoStep(name: calculation.name, event: id, weight: max(1, version.photos.count), group: calculation.group, date: calculation.startedAt, change: .event(version)))
         }
         flashWorkGlow()
         let completions = calculation.completions
@@ -270,7 +283,7 @@ extension AppModel {
     /// O ajuste que ainda está sendo calculado, se foi a última coisa que você fez.
     var unfinishedAdjustment: (event: UUID, calculation: Calculation)? {
         guard let (id, calculation) = calculations.filter({ !$0.value.isResumed }).max(by: { $0.value.startedAt < $1.value.startedAt }),
-              calculation.follows == history.next?.id else { return nil }
+              calculation.startedAt > history.next?.date ?? .distantPast else { return nil }
         return (id, calculation)
     }
 
@@ -281,7 +294,7 @@ extension AppModel {
         guard let choices, let session = session(id) else { return }
         let profileID = session.profileID
         update(id) { $0.restore(choices) }
-        if profileID != choices.profileID { moveReviews(of: id, from: profileID, to: choices.profileID) }
+        if profileID != choices.profileID { moveLessons(of: id) }
         // O que faltava da última vez ia terminar junto com ele.
         if session.pending?.isEmpty == false { Task { await finishPendingWork(of: id) } }
     }

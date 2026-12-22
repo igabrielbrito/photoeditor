@@ -194,18 +194,149 @@ final class UndoFlowTests: XCTestCase {
         XCTAssertEqual(try stage.rating("IMG_0001.CR2", of: id), 1)
     }
 
-    /// Trocar a versão de uma foto no meio do cálculo é um passo só dela.
+    /// Você aperta ⌘Z e, antes de ele acontecer, faz outra coisa: vale o que
+    /// você fez por último, e nada sai da ordem.
     @MainActor
-    func testChangingAVersionDuringAnAdjustment() async throws {
+    func testDoingSomethingElseRightAfterUndoing() async throws {
         let stage = try Stage()
         defer { stage.close() }
-        let id = try await ready(stage), model = stage.model, name = "IMG_0004.CR2"
+        let id = try await ready(stage), model = stage.model, first = EventChoices(model.session(id)!)
+        natural(model, id)
+        try await stage.idle(id)
+
+        var step = try await stage.undo(id) { model.setVerdict(.reject, for: ["IMG_0001.CR2"], in: id) }
+        XCTAssertNil(step)
+        XCTAssertEqual(model.session(id)?.intensity, .natural)
+        XCTAssertEqual(model.undoName, "Rejeitar Foto")
+        await model.undoNow()
+        XCTAssertEqual(model.undoName, "Ajustar Edição")
+
+        // O mesmo com um ajuste, que ainda está sendo calculado.
+        var rules = model.cullingSettings(for: model.session(id)!)
+        rules.blur = .flag
+        step = try await stage.undo(id) { model.applyCulling(rules, to: id) }
+        XCTAssertNil(step)
+        try await stage.idle(id)
+        XCTAssertEqual(model.session(id)?.intensity, .natural)
+        XCTAssertEqual(model.session(id)?.cullingOverride?.blur, .flag)
+        XCTAssertEqual(model.session(id)?.summary.rejected, 0)
+        XCTAssertEqual(stage.values("Contrast2012", of: id), ["+20"])
+
+        await model.undoNow()
+        await model.undoNow()
+        try await stage.idle(id)
+        XCTAssertNil(model.undoName)
+        XCTAssertEqual(EventChoices(model.session(id)!), first)
+        XCTAssertEqual(model.session(id)?.summary.rejected, 4)
+        XCTAssertEqual(stage.values("Contrast2012", of: id), ["+40"])
+    }
+
+    /// ⌘Z enquanto o app termina sozinho o que ficou pela metade: ele recomeça,
+    /// com as escolhas que voltaram.
+    @MainActor
+    func testUndoingWhileTheAppFinishesTheRest() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await ready(stage), model = stage.model
+        natural(model, id)
+        try await stage.idle(id)
+        model.update(id) { $0.pending = PendingWork(selects: true, edits: true) }
+        // A conta espera até o ⌘Z passar.
+        let goOn = stage.hold(model.knowledgeLoads, model.profiles[0].id)
+        let finish = Task { await model.finishPendingWork(of: id) }
+        try await stage.wait { model.calculations[id]?.isResumed == true }
+        let step = await model.undoNow()
+        XCTAssertEqual(step?.name, "Ajustar Edição")
+        goOn()
+        await finish.value
+        try await stage.idle(id)
+        XCTAssertNil(model.session(id)?.pending)
+        XCTAssertNil(model.session(id)?.intensity)
+        XCTAssertEqual(Set(model.session(id)!.photos.map { $0.plan?.settings.values["Contrast2012"] }), ["+40"])
+        XCTAssertEqual(stage.values("Contrast2012", of: id), ["+40"])
+        XCTAssertNil(model.undoName)
+    }
+
+    /// Um evento em que esta foto tem outra versão da edição.
+    @MainActor
+    private func withVersion(_ stage: Stage, of name: String) async throws -> (id: UUID, version: EditAlternative) {
+        let id = try await ready(stage), model = stage.model
         model.update(id) { event in
             event.editPhotos([name]) { $0.analysis?.sceneLabels = ["tripod", "camera"].map { SceneLabel(identifier: $0, confidence: 0.9) } }
         }
         model.reprocess(id)
         try await stage.idle(id)
-        let version = try XCTUnwrap(stage.photo(name, of: id)?.plan?.alternatives?.first)
+        return (id, try XCTUnwrap(stage.photo(name, of: id)?.plan?.alternatives?.first))
+    }
+
+    /// Com um ajuste sendo calculado, você troca a versão de uma foto e volta
+    /// atrás: a troca é desfeita na hora, e o ajuste continua.
+    @MainActor
+    func testUndoingAVersionDuringAnAdjustment() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let name = "IMG_0004.CR2", (id, version) = try await withVersion(stage, of: name), model = stage.model
+        let plan = stage.photo(name, of: id)?.plan
+        let goOn = stage.hold(model.knowledgeLoads, model.profiles[0].id)
+        natural(model, id)
+        model.useAlternative(version.id, for: name, in: id)
+        let step = await model.undoNow()
+        XCTAssertEqual(step?.name, "Trocar Versão")
+        XCTAssertEqual(stage.photo(name, of: id)?.plan, plan)
+        XCTAssertNil(stage.photo(name, of: id)?.preferredVersion)
+        XCTAssertEqual(model.undoName, "Ajustar Edição")
+        goOn()
+        try await stage.idle(id)
+        XCTAssertEqual(model.session(id)?.intensity, .natural)
+        XCTAssertNil(stage.photo(name, of: id)?.preferredVersion)
+        XCTAssertEqual(stage.photo("IMG_0001.CR2", of: id)?.plan?.settings.values["Contrast2012"], "+20")
+        XCTAssertEqual(model.undoName, "Ajustar Edição")
+        await model.undoNow()
+        XCTAssertEqual(stage.photo(name, of: id)?.plan, plan)
+        XCTAssertEqual(model.undoName, "Refazer Evento")
+    }
+
+    /// Você troca a versão de uma foto enquanto o app termina um ajuste que
+    /// tinha ficado pela metade: o ⌘Z volta a versão, na edição nova.
+    @MainActor
+    func testUndoingAVersionKeepsTheNewEdit() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let name = "IMG_0004.CR2", (id, version) = try await withVersion(stage, of: name), model = stage.model
+        model.update(id) { event in
+            event.intensity = .natural
+            event.pending = PendingWork(edits: true)
+        }
+        let goOn = stage.hold(model.knowledgeLoads, model.profiles[0].id)
+        let finish = Task { await model.finishPendingWork(of: id) }
+        try await stage.wait { model.calculations[id]?.isResumed == true }
+        model.useAlternative(version.id, for: name, in: id)
+        goOn()
+        await finish.value
+        try await stage.idle(id)
+        XCTAssertEqual(stage.photo(name, of: id)?.preferredVersion, version.reason)
+        XCTAssertEqual(stage.photo(name, of: id)?.plan?.activeAlternative, version.reason)
+        let step = await model.undoNow()
+        XCTAssertEqual(step?.photoIDs, [name])
+        try await stage.idle(id)
+        XCTAssertNil(stage.photo(name, of: id)?.preferredVersion)
+        let plan = try XCTUnwrap(stage.photo(name, of: id)?.plan)
+        XCTAssertEqual(try Sidecar.parse(stage.text(name, of: id)).settings.values["Contrast2012"], plan.settings.values["Contrast2012"])
+        await model.redoNow()
+        XCTAssertEqual(stage.photo(name, of: id)?.plan?.activeAlternative, version.reason)
+        // É a mesma edição que o app faz com os ajustes de agora.
+        await model.undoNow()
+        model.reprocess(id)
+        try await stage.idle(id)
+        XCTAssertEqual(stage.photo(name, of: id)?.plan, plan)
+    }
+
+    /// Trocar a versão de uma foto no meio do cálculo é um passo só dela.
+    @MainActor
+    func testChangingAVersionDuringAnAdjustment() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let name = "IMG_0004.CR2", (id, version) = try await withVersion(stage, of: name), model = stage.model
         let before = EventChoices(model.session(id)!), plan = stage.photo(name, of: id)?.plan
         natural(model, id)
         model.useAlternative(version.id, for: name, in: id)

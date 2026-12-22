@@ -141,10 +141,11 @@ public enum SidecarBatch {
     /// O app fechou no meio de uma gravação, antes de guardar o que gravou. Os
     /// XMP que já estão como ele queria são dele: sem isto, pareceriam edições
     /// suas (e as notas, decisões suas). Não altera nada.
+    /// - Parameter edited: as que já eram edições suas (ver `PendingWork.edited`).
     /// - Returns: o registro que faltou guardar, foto a foto.
-    public static func unrecorded(_ session: ImportSession, profile: Profile, options: Options) -> [String: WrittenSidecar] {
+    public static func unrecorded(_ session: ImportSession, except edited: Set<String> = [], profile: Profile, options: Options) -> [String: WrittenSidecar] {
         var found: [String: WrittenSidecar] = [:]
-        for photo in session.photos where photo.analysis != nil {
+        for photo in session.photos where photo.analysis != nil && !edited.contains(photo.id) {
             let url = Sidecar.sidecarURL(for: session.folderURL.file(photo.id))
             guard let data = try? Data(contentsOf: url) else { continue }
             let hash = ContentHash.hex(ContentHash.fnv1a64(data)), before = photo.written

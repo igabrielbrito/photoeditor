@@ -41,7 +41,8 @@ public extension AppModel {
     /// cópia fica guardada em Ajustes).
     func forgetReviews(profileID id: UUID) {
         let store = profileStore, safety = safety
-        Task { [weak self] in
+        // Na fila: o que o app ainda estiver aprendendo com elas também é esquecido.
+        reviewLessons.add(id) { [weak self] in
             await Disk.run {
                 _ = try? safety.backUpProfiles(reason: "antes de esquecer as revisões")
                 store.removeAllReviews(for: id)
@@ -79,44 +80,77 @@ extension AppModel {
         }
     }
 
-    /// Guarda no perfil as suas revisões do evento e aprende com elas, uma vez de cada vez.
-    func learnReviews(of id: UUID) async {
+    /// Guarda no perfil as suas revisões do evento e aprende com elas.
+    func learnReviews(of id: UUID) async { await startLearning(reviewsOf: id).value }
+
+    /// As revisões entram na fila agora: quem precisar delas espera (ver `knowledge`).
+    /// - Parameter isMoving: confere tudo, mesmo sem nenhuma revisão nova (ver `moveLessons`).
+    @discardableResult
+    func startLearning(reviewsOf id: UUID, isMoving: Bool = false) -> Task<Void, Never> {
         reviewTimers.removeValue(forKey: id)?.cancel()
-        let previous = reviewWork[id]
-        let work = Task { [weak self] in
-            await previous?.value
-            await self?.saveReviews(of: id)
+        let saved = reviewSaves.add(id) { [weak self] in await self?.saveReviews(of: id, isMoving: isMoving) ?? [] }
+        return Task { [weak self] in
+            for profileID in await saved.value { await self?.learnFromReviews(profileID: profileID, event: id) }
+            guard let self else { return }
+            if let profileID = self.session(id)?.profileID { await self.reviewLessons.wait(for: profileID) }
+            self.releaseUnused()
         }
-        reviewWork[id] = work
-        await work.value
-        if reviewWork[id] == work { reviewWork[id] = nil }
-        releaseUnused()
     }
 
-    private func saveReviews(of id: UUID) async {
-        guard let session = session(id), session.isLoaded, session.reviewsChanged == true, profile(session.profileID) != nil else { return }
-        let profileID = session.profileID, store = profileStore
+    /// O evento trocou de perfil ou de resposta: o que você ensinou nele muda de lugar.
+    func moveLessons(of id: UUID) {
+        eventLearning[id] = nil
+        // Se o app fechar antes, ele termina quando abrir.
+        update(id) { $0.reviewsChanged = true }
+        startLearning(reviewsOf: id, isMoving: true)
+    }
+
+    /// As revisões que ainda não foram para o perfil (o app fechou antes, ou o
+    /// perfil estava apagado).
+    func learnWaitingReviews() async {
+        for id in sessions.filter({ $0.reviewsChanged == true }).map(\.id) {
+            guard await loadPhotos(of: id), let session = session(id), profile(session.profileID) != nil else { continue }
+            follow(session.scopeOfCorrections, withCorrectionsOf: id, in: session.profileID)
+            await learnReviews(of: id)
+        }
+    }
+
+    /// - Returns: os perfis que têm o que aprender.
+    private func saveReviews(of id: UUID, isMoving: Bool) async -> Set<UUID> {
+        guard let session = session(id), session.isLoaded, isMoving || session.reviewsChanged == true else { return [] }
+        let home = profile(session.profileID)?.id, all = profiles.map(\.id), store = profileStore
+        savingReviews.insert(id)
         update(id) { $0.reviewsChanged = false }
-        let failure = await Disk.run { () -> String? in
-            let reviews = EventReviews(session, previous: store.loadReviews(of: id, for: profileID))
-            guard !reviews.photos.isEmpty else {
-                store.removeReviews(of: id, for: profileID)
-                return nil
-            }
-            do { try store.saveReviews(reviews, for: profileID) } catch { return error.localizedDescription }
-            return nil
+        let (moved, failure) = await Disk.run { () -> (Set<UUID>, String?) in
+            let moved = store.collectLessons(of: id, to: home, scope: session.scopeOfCorrections, from: all)
+            guard let home else { return (moved, nil) }
+            let reviews = EventReviews(session, previous: store.loadReviews(of: id, for: home))
+            do { try store.saveReviews(reviews, for: home) } catch { return (moved, error.localizedDescription) }
+            return (moved, nil)
         }
-        if let failure {
-            log.write("não guardou as revisões: \(failure)")
-            update(id) { $0.reviewsChanged = true }
-            return
-        }
-        await learnFromReviews(profileID: profileID, event: id)
+        savingReviews.remove(id)
+        if let failure { log.write("não guardou as revisões: \(failure)") }
+        // Com o perfil apagado, elas esperam ele voltar (ou o evento ir para outro).
+        update(id) { if home == nil || failure != nil { $0.reviewsChanged = true } }
+        for profileID in moved { await examplesChanged(in: profileID) }
+        return failure == nil ? moved.union([home].compactMap { $0 }) : moved
+    }
+
+    /// Correções mudaram de perfil ou de resposta: se agora são outras que
+    /// ensinam este, ele treina de novo.
+    func examplesChanged(in profileID: UUID) async {
+        let count = exampleCounts[profileID]
+        await reloadKnowledge(of: profileID)
+        if exampleCounts[profileID] != count { Task { await trainWhenIdle(profileID) } }
     }
 
     /// Aprende com todas as revisões do perfil: o limite de foco de cada câmera
-    /// e como você escolhe.
+    /// e como você escolhe. Uma vez de cada vez.
     func learnFromReviews(profileID id: UUID, event: UUID? = nil) async {
+        await reviewLessons.add(id) { [weak self] in await self?.learnNow(reviewsOf: id, event: event) }.value
+    }
+
+    private func learnNow(reviewsOf id: UUID, event: UUID?) async {
         let store = profileStore
         let (reviews, result) = await Disk.run { () -> ([EventReviews], CullingCalibration.Result?) in
             let reviews = store.loadReviews(for: id)
@@ -124,6 +158,7 @@ extension AppModel {
             return (reviews, feedback.isEmpty ? nil : CullingCalibration.compute(feedback))
         }
         guard var profile = profile(id) else { return }
+        lessonsLearned[id, default: 0] += 1
         reviewResults[id] = result
         let offsets = result?.focusOffsets ?? [:]
         if profile.culling.learnedFocusOffsets != offsets {
@@ -135,39 +170,55 @@ extension AppModel {
             // Os eventos com critério próprio partem do que o perfil sabe.
             for session in sessions where session.profileID == id { eventLearning[session.id] = nil }
         }
-        if let event { await learnInEvent(event) }
+        if let event, session(event)?.profileID == id { await learnNow(inEvent: event) }
     }
 
     /// O que o app aprendeu com as suas revisões e vale neste evento.
     func selectionModel(for session: ImportSession) async -> SelectionModel? {
-        if session.learningScope != .profile, eventLearning[session.id] == nil { await learnInEvent(session.id) }
+        await learnInEvent(session.id)
         return learningState(for: session)?.model ?? selectionModels[session.profileID]
     }
 
     /// Revisões que ainda valem só no evento: ele aprende com elas e com as do perfil.
     func learnInEvent(_ id: UUID) async {
+        guard let session = session(id), session.learningScope != .profile, eventLearning[id] == nil else { return }
+        await reviewSaves.wait(for: id)
+        await reviewLessons.add(session.profileID) { [weak self] in
+            if self?.eventLearning[id] == nil { await self?.learnNow(inEvent: id) }
+        }.value
+    }
+
+    private func learnNow(inEvent id: UUID) async {
         guard let session = session(id), session.learningScope != .profile else { return }
         let store = profileStore, profileID = session.profileID
         let outcome = await Task.detached(priority: .utility) { () -> SelectionLearning.Outcome? in
             guard store.loadReviews(of: id, for: profileID) != nil else { return nil }
             return SelectionLearning.train(SelectionLearning.samples(from: store.loadReviews(for: profileID).teaching(id)))
         }.value
-        guard self.session(id)?.learningScope != .profile else { return }
+        // O evento trocou de perfil ou de resposta enquanto aprendia: outra conta vem aí.
+        guard let now = self.session(id), now.learningScope != .profile, now.profileID == profileID else { return }
         eventLearning[id] = SelectionLearningState(outcome: outcome)
     }
 
     /// - Returns: false = as mesmas revisões de antes (dão sempre o mesmo resultado).
     private func trainSelection(_ id: UUID, with reviews: [EventReviews]) async -> Bool {
         let signature = reviews.signature, store = profileStore
-        guard await Disk.run({ store.loadSelection(for: id)?.signature }) != signature else { return false }
-        selectionLearning[id, default: SelectionLearningState()].training = true
-        let outcome = await Task.detached(priority: .utility) { SelectionLearning.train(SelectionLearning.samples(from: reviews)) }.value
+        let known = await Disk.run { store.loadSelection(for: id) }.flatMap { $0.signature == signature ? $0 : nil }
+        let training: SelectionTraining
+        if let known {
+            training = known
+        } else {
+            selectionLearning[id, default: SelectionLearningState()].training = true
+            let outcome = await Task.detached(priority: .utility) { SelectionLearning.train(SelectionLearning.samples(from: reviews)) }.value
+            guard profile(id) != nil else { return false }
+            training = SelectionTraining(outcome: outcome, signature: signature)
+            await Disk.run { try? store.saveSelection(training, for: id) }
+        }
         guard profile(id) != nil else { return false }
-        let training = SelectionTraining(outcome: outcome, signature: signature)
-        await Disk.run { try? store.saveSelection(training, for: id) }
+        lessonsLearned[id, default: 0] += 1
         selectionModels[id] = training.model
-        selectionLearning[id] = SelectionLearningState(outcome: outcome)
-        return true
+        selectionLearning[id] = SelectionLearningState(outcome: training.outcome)
+        return known == nil
     }
 
     /// Conta quantas fotos ainda não revisadas mudariam com o que o app aprendeu.
@@ -176,36 +227,21 @@ extension AppModel {
         guard let session = session(id), session.isLoaded, session.status == .ready, !isBusy(id), session.summary.toReview > 0, let profile = profile(of: session) else { return }
         let settings = EventProcessor.culling(for: session, profile: profile), learned = await selectionModel(for: session)
         guard settings.enabled, learned != nil || !settings.learnedFocusOffsets.isEmpty else { return }
+        let edited = lightroomEdited[id] ?? []
         let offer = await Disk.run {
             let decisions = EventProcessor.select(session.photos.compactMap(\.analysis), settings: settings, output: profile.output, learned: learned)
             var offer = CriterionOffer(remaining: 0, toKeep: 0, toReject: 0)
             for photo in session.photos where photo.override == nil {
                 guard let decision = decisions[photo.id] else { continue }
                 offer.remaining += 1
-                if decision.verdict != photo.verdict { if decision.verdict == .keep { offer.toKeep += 1 } else { offer.toReject += 1 } }
+                // As que você editou no Lightroom não mudam de lado sozinhas.
+                guard decision.verdict != photo.verdict, !edited.contains(photo.id) else { continue }
+                if decision.verdict == .keep { offer.toKeep += 1 } else { offer.toReject += 1 }
             }
             return offer
         }
         guard offer.changes > 0, self.session(id) != nil, !isBusy(id) else { return }
         criterionOffers[id] = offer
-    }
-
-    /// O evento trocou de perfil: o que você revisou nele vai junto, e também as
-    /// correções que valem só para ele.
-    func moveReviews(of event: UUID, from old: UUID, to new: UUID) {
-        let store = profileStore
-        eventLearning[event] = nil
-        Task { [weak self] in
-            await Disk.run {
-                store.moveReviews(of: event, from: old, to: new)
-                try? store.moveExamples(of: event, from: old, to: new)
-            }
-            guard let self else { return }
-            for id in [old, new] where self.profile(id) != nil {
-                await self.learnFromReviews(profileID: id, event: id == new ? event : nil)
-                await self.reloadKnowledge(of: id)
-            }
-        }
     }
 }
 

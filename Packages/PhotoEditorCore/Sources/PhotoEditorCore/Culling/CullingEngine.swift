@@ -56,6 +56,21 @@ public struct CullDecision: Equatable, Codable, Sendable {
     /// O que as regras decidiram (antes do aprendido).
     public var rulesVerdict: Verdict { ruleVerdict ?? verdict }
 
+    /// As duas dão a mesma nota à foto: mantida, destaque ou rejeitada.
+    func isOnTheSameSide(as other: CullDecision) -> Bool { verdict == other.verdict && isHighlight == other.isHighlight }
+
+    /// Esta decisão, com a foto mantida (ou rejeitada) como em `old`, pelos mesmos motivos.
+    func onTheSide(of old: CullDecision) -> CullDecision {
+        var result = self
+        result.verdict = old.verdict
+        result.rejectReasons = old.rejectReasons
+        result.flags = old.flags
+        result.isHighlight = old.isHighlight
+        result.ruleVerdict = old.ruleVerdict
+        result.isOnlyOfMoment = old.isOnlyOfMoment
+        return result
+    }
+
     /// O limite antes do que foi aprendido nas revisões.
     public var baseFocusThreshold: Double? {
         focusThreshold.map { $0 - (learnedFocusOffset ?? 0) }

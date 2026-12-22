@@ -226,12 +226,12 @@ final class PendingWorkTests: XCTestCase {
         model.setVerdict(.reject, for: ["IMG_0001.CR2", "IMG_0002.CR2"], in: id)
         natural(model, id)
         try await stage.idle(id)
-        XCTAssertEqual(model.session(id)?.pending, PendingWork(writes: true, decided: ["IMG_0001.CR2", "IMG_0002.CR2"]))
+        XCTAssertEqual(model.session(id)?.pending, PendingWork(writes: true, decided: ["IMG_0001.CR2", "IMG_0002.CR2"], edited: ["IMG_0002.CR2"]))
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path), "o app não cria a pasta no lugar dela")
         XCTAssertTrue(model.notices(for: model.session(id)!).contains(.folderGone(path: folder.path)))
         model.setVerdict(.keep, for: ["IMG_0005.CR2"], in: id)
         try await stage.idle(id)
-        let waiting = PendingWork(writes: true, decided: ["IMG_0001.CR2", "IMG_0002.CR2", "IMG_0005.CR2"])
+        let waiting = PendingWork(writes: true, decided: ["IMG_0001.CR2", "IMG_0002.CR2", "IMG_0005.CR2"], edited: ["IMG_0002.CR2"])
         // Fecha e abre, ainda sem o disco.
         let again = await quit(stage)
         await again.waitForCatchUp()
@@ -253,6 +253,49 @@ final class PendingWorkTests: XCTestCase {
         XCTAssertEqual(try Sidecar.parse(stage.text("IMG_0003.CR2", of: id)).settings.values["Contrast2012"], "+20")
         XCTAssertEqual(again.editedCount(id), 1)
         XCTAssertFalse(again.notices(for: again.session(id)!).contains(.folderGone(path: folder.path)))
+    }
+
+    /// Depois de aprender com a sua edição, o app quer para a foto exatamente
+    /// o que você fez. Ela continua sua, mesmo se ele cai no meio de uma
+    /// gravação ou a pasta some por um tempo.
+    @MainActor
+    func testAnEditTheAppLearnedStaysYours() async throws {
+        for crashes in [false, true] {
+            let stage = try Stage()
+            defer { stage.close() }
+            let id = try await ready(stage), name = "IMG_0003.CR2"
+            func learn() async throws {
+                stage.model.learn(fromSession: id)
+                try await stage.wait { stage.model.alert != nil && stage.model.training == nil }
+                stage.model.alert = nil
+            }
+            // Com a primeira, o app aprende também o balanço de branco.
+            try stage.editInLightroom("IMG_0002.CR2", of: id, ["Exposure2012": "+0.80"], rating: 1)
+            try await learn()
+            try await stage.idle(id)
+            try stage.editInLightroom(name, of: id, ["Exposure2012": "+1.35"], rating: 1)
+            let mine = try stage.text(name, of: id)
+            if crashes {
+                try await stage.crash(writing: id, keeping: 5, learn)
+            } else {
+                try await learn()
+                try await stage.idle(id)
+                let folder = stage.folder(id), away = stage.root.appendingPathComponent("Outro lugar")
+                try FileManager.default.moveItem(at: folder, to: away)
+                stage.model.setVerdict(.reject, for: ["IMG_0001.CR2"], in: id)
+                try await stage.idle(id)
+                try FileManager.default.moveItem(at: away, to: folder)
+                stage.model.becameActive()
+                try await stage.wait { stage.model.session(id)?.pending == nil }
+            }
+            try await finished(stage, id)
+            let plan = try XCTUnwrap(stage.photo(name, of: id)?.plan), wanted = DevelopComparison.fingerprint(SidecarComposer.compose(decision: nil, plan: plan, output: OutputSettings(), creatorTool: "").settings)
+            XCTAssertEqual(DevelopComparison.change(try Sidecar.parse(mine).settings, fingerprint: wanted), .none, "o app aprendeu e faria igual")
+            XCTAssertEqual(stage.model.lightroomEdited[id], ["IMG_0002.CR2", name])
+            natural(stage.model, id)
+            try await finished(stage, id)
+            XCTAssertEqual(try stage.text(name, of: id), mine)
+        }
     }
 
     /// Sem a pasta, o app não esquece o que já sabia do Lightroom.

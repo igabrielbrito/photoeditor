@@ -98,6 +98,7 @@ public final class ProfileStore: @unchecked Sendable {
     }
 
     public func save(_ profile: Profile) throws {
+        try fileManager.createDirectory(at: folder(for: profile.id), withIntermediateDirectories: true)
         try write(Self.makeEncoder().encode(profile), "profile.json", for: profile.id)
     }
 
@@ -139,10 +140,10 @@ public final class ProfileStore: @unchecked Sendable {
 
     // MARK: - Arquivos
 
+    /// Não cria a pasta do perfil: um trabalho que termina depois de ele ser
+    /// apagado não pode trazê-la de volta, vazia, no lugar da que o ⌘Z restaura.
     private func write(_ data: Data, _ name: String, for id: UUID) throws {
-        let folder = folder(for: id)
-        try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
-        try data.write(to: folder.appendingPathComponent(name), options: .atomic)
+        try data.write(to: folder(for: id).appendingPathComponent(name), options: .atomic)
     }
 
     private func read<Value: Decodable>(_ type: Value.Type, _ name: String, for id: UUID) -> Value? {
@@ -326,17 +327,44 @@ public final class ProfileStore: @unchecked Sendable {
         return changed
     }
 
-    /// O evento trocou de perfil: as correções que valem só para ele vão junto
-    /// (as que ensinam o perfil antigo continuam lá).
-    public func moveExamples(of event: UUID, from old: UUID, to new: UUID) throws {
+    // MARK: - O que você ensinou num evento
+
+    /// Põe no perfil do evento o que você ensinou nele: as revisões e as
+    /// correções que ainda não ensinam nenhum perfil (as que já ensinam um
+    /// continuam lá quando o evento vai para outro).
+    /// - Parameters:
+    ///   - id: o perfil do evento. nil = ele foi apagado: as revisões só saem
+    ///     dos outros, porque o evento sabe refazê-las.
+    ///   - scope: para quem valem as correções do evento, pela sua última resposta.
+    ///   - all: todos os perfis.
+    /// - Returns: os perfis que mudaram.
+    public func collectLessons(of event: UUID, to id: UUID?, scope: LearningScope, from all: [UUID]) -> Set<UUID> {
+        var changed = Set<UUID>()
+        for other in all where other != id {
+            guard let reviews = loadReviews(of: event, for: other) else { continue }
+            if let id, loadReviews(of: event, for: id) == nil, (try? saveReviews(reviews, for: id)) == nil { continue }
+            removeReviews(of: event, for: other)
+            changed.formUnion([other, id].compactMap { $0 })
+        }
+        guard let id else { return changed }
+        for profile in all where (try? collectExamples(of: event, from: profile, to: id, scope: scope)) == true { changed.formUnion([profile, id]) }
+        return changed
+    }
+
+    /// - Returns: true = alguma mudou de lugar ou de resposta.
+    private func collectExamples(of event: UUID, from old: UUID, to new: UUID, scope: LearningScope) throws -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard old != new else { return }
+        guard examplesInfo(for: old).onlyInEvent?[event] != nil else { return false }
         let examples = loadExamples(for: old)
-        let moving = examples.filter { $0.sessionID == event && !$0.teachesProfile }
-        guard !moving.isEmpty else { return }
-        try addExamples(moving, to: new)
-        let ids = Set(moving.map(\.id))
-        try saveExamples(examples.filter { !ids.contains($0.id) }, for: old)
+        var waiting = examples.filter { $0.sessionID == event && !$0.teachesProfile }
+        guard old != new || waiting.contains(where: { $0.scope != scope }) else { return false }
+        for index in waiting.indices { waiting[index].scope = scope }
+        try addExamples(waiting, to: new)
+        if old != new {
+            let ids = Set(waiting.map(\.id))
+            try saveExamples(examples.filter { !ids.contains($0.id) }, for: old)
+        }
+        return true
     }
 
     // MARK: - Modelo treinado e relatório
@@ -360,9 +388,18 @@ public final class ProfileStore: @unchecked Sendable {
 
     /// As suas revisões de todos os eventos do perfil.
     public func loadReviews(for id: UUID) -> [EventReviews] {
+        reviewedEvents(in: id).sorted { $0.uuidString < $1.uuidString }.compactMap { loadReviews(of: $0, for: id) }
+    }
+
+    private func reviewedEvents(in id: UUID) -> [UUID] {
         let items = (try? fileManager.contentsOfDirectory(at: reviewsFolder(id), includingPropertiesForKeys: nil)) ?? []
-        let events = items.filter { $0.pathExtension == "json" }.compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) }
-        return events.sorted { $0.uuidString < $1.uuidString }.compactMap { loadReviews(of: $0, for: id) }
+        return items.filter { $0.pathExtension == "json" }.compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) }
+    }
+
+    /// Eventos com alguma coisa guardada aqui que vai com eles se trocarem de
+    /// perfil (ver `collectLessons`).
+    public func eventsWithLessons(in id: UUID) -> Set<UUID> {
+        Set(reviewedEvents(in: id)).union((examplesInfo(for: id).onlyInEvent ?? [:]).keys)
     }
 
     /// As suas revisões de um evento.
@@ -385,15 +422,9 @@ public final class ProfileStore: @unchecked Sendable {
             removeReviews(of: reviews.id, for: id)
             return
         }
-        try fileManager.createDirectory(at: reviewsFolder(id), withIntermediateDirectories: true)
+        // Sem a pasta do perfil (apagado), a gravação dá erro em vez de criar outra (ver `write`).
+        try? fileManager.createDirectory(at: reviewsFolder(id), withIntermediateDirectories: false)
         try DataCoding.encoder().encode(reviews).write(to: reviewsFile(reviews.id, id), options: .atomic)
-    }
-
-    /// Muda para quem valem as revisões de um evento.
-    public func setReviewsScope(_ scope: LearningScope, of event: UUID, for id: UUID) throws {
-        guard var reviews = loadReviews(of: event, for: id), reviews.scope != scope else { return }
-        reviews.scope = scope
-        try saveReviews(reviews, for: id)
     }
 
     public func removeReviews(of event: UUID, for id: UUID) {
@@ -405,13 +436,6 @@ public final class ProfileStore: @unchecked Sendable {
         try? fileManager.removeItem(at: reviewsFolder(id))
         try? fileManager.removeItem(at: folder(for: id).appendingPathComponent("selection.json"))
         try? fileManager.removeItem(at: legacyFeedbackFile(id))
-    }
-
-    /// As revisões de um evento passam para outro perfil (o evento trocou de perfil).
-    public func moveReviews(of event: UUID, from old: UUID, to new: UUID) {
-        guard old != new, let reviews = loadReviews(of: event, for: old) else { return }
-        guard (try? saveReviews(reviews, for: new)) != nil else { return }
-        removeReviews(of: event, for: old)
     }
 
     // MARK: Até a 0.10

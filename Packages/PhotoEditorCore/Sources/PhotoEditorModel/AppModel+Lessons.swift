@@ -105,12 +105,13 @@ public struct LessonAnswer: Equatable, Sendable {
 
     var profileID: UUID
     var scopes: Exchange<Scopes>
-    var choices: Exchange<EventChoices>
+    /// As regras só do evento, que passam a ser as do perfil.
+    var rules: Exchange<CullingSettings?>?
     var culling: Exchange<CullingSettings>?
     var editing: Exchange<EditingDefaults>?
 
     var reversed: LessonAnswer {
-        LessonAnswer(profileID: profileID, scopes: scopes.reversed, choices: choices.reversed, culling: culling?.reversed, editing: editing?.reversed)
+        LessonAnswer(profileID: profileID, scopes: scopes.reversed, rules: rules?.reversed, culling: culling?.reversed, editing: editing?.reversed)
     }
 }
 
@@ -145,10 +146,7 @@ public extension AppModel {
 
     /// A sua resposta: o que passa a valer também para o perfil. O resto fica
     /// só no evento, e o app não pergunta de novo.
-    func answer(_ lesson: EventLesson, using parts: Set<EventLesson.Part>) {
-        lessons.removeAll { $0.id == lesson.id }
-        Task { await answerNow(lesson, using: parts) }
-    }
+    func answer(_ lesson: EventLesson, using parts: Set<EventLesson.Part>) { startAnswer(lesson, using: parts) }
 }
 
 extension AppModel {
@@ -192,14 +190,21 @@ extension AppModel {
         [session.lastActivityAt ?? session.timings?.finishedAt ?? session.createdAt, lightroomEditedAt[session.id]].compactMap { $0 }.max() ?? session.createdAt
     }
 
+    @discardableResult
+    func startAnswer(_ lesson: EventLesson, using parts: Set<EventLesson.Part>) -> Task<Void, Never> {
+        lessons.removeAll { $0.id == lesson.id }
+        return Task { await answerNow(lesson, using: parts) }
+    }
+
     func answerNow(_ lesson: EventLesson, using parts: Set<EventLesson.Part>) async {
         let id = lesson.id
         await settleCalculation(id)
         guard let profileID = session(id)?.profileID, await loadPhotos(of: id), !isBusy(id) else { return }
-        await learnReviews(of: id)
         if parts.contains(.corrections), (lightroomEdits[id] ?? 0) > 0, learning == nil {
             learning = LearningState(profileID: profileID, completed: 0, total: 0)
             await learnNow(fromSession: id, profileID: profileID, quietly: true)
+            // Um ajuste que você fez enquanto isso entra antes na história.
+            await settleCalculation(id)
         }
         guard let session = session(id), session.profileID == profileID, let profile = profile(profileID) else { return }
 
@@ -214,34 +219,34 @@ extension AppModel {
             scopes: Exchange(
                 old: LessonAnswer.Scopes(reviews: session.learningScope, corrections: session.correctionsScope),
                 new: LessonAnswer.Scopes(reviews: reviews, corrections: corrections == reviews ? nil : corrections)
-            ),
-            choices: Exchange(old: EventChoices(session), new: EventChoices(session))
+            )
         )
         if parts.contains(.selection), var rules = session.cullingOverride {
+            answer.rules = Exchange(old: rules, new: nil)
             rules.enabled = profile.culling.enabled
             answer.culling = Exchange(old: profile.culling, new: rules)
-            answer.choices.new.cullingOverride = nil
         }
         if parts.contains(.editing) {
             answer.editing = Exchange(old: EditingDefaults(profile.editing), new: EditingDefaults(session, profile: profile))
         }
         log.write("\(ActivityLog.label(id)): \(parts.isEmpty ? "vale só no evento" : "vale para o perfil")")
-        guard await apply(answer, to: id) else { return }
+        guard let work = apply(answer, to: id) else { return }
         record(UndoStep(name: parts.isEmpty ? "Usar Só Neste Evento" : "Usar no Perfil", event: id, change: .lesson(answer.reversed)))
         if !parts.isEmpty { flashWorkGlow() }
+        await work.value
     }
 
-    /// Aplica (ou desfaz) uma resposta.
-    /// - Returns: false = o evento trocou de perfil ou saiu da lista.
-    func apply(_ answer: LessonAnswer, to id: UUID) async -> Bool {
+    /// Aplica (ou desfaz) uma resposta. O que você mexeu no evento ou no perfil
+    /// depois dela fica como está.
+    /// - Returns: o que ainda vai para o disco (nil = o evento trocou de perfil ou saiu da lista).
+    func apply(_ answer: LessonAnswer, to id: UUID) -> Task<Void, Never>? {
         let profileID = answer.profileID
-        guard session(id)?.profileID == profileID, var profile = profile(profileID) else { return false }
+        guard session(id)?.profileID == profileID, var profile = profile(profileID) else { return nil }
         update(id) { event in
-            event.restore(answer.choices.new)
+            if let rules = answer.rules, event.cullingOverride == rules.old { event.cullingOverride = rules.new }
             event.learningScope = answer.scopes.new.reviews
             event.correctionsScope = answer.scopes.new.corrections
         }
-        // Se você mexeu no perfil depois da resposta, o que você mudou fica.
         if let culling = answer.culling, Self.sameRules(profile.culling, culling.old) {
             let offsets = profile.culling.learnedFocusOffsets
             profile.culling = culling.new
@@ -250,18 +255,20 @@ extension AppModel {
         if let editing = answer.editing, EditingDefaults(profile.editing) == editing.old { editing.new.apply(to: &profile.editing) }
         if profile != self.profile(profileID) { save(profile) }
 
-        let store = profileStore, reviews = answer.scopes.new.reviews, corrections = answer.scopes.new.corrections ?? reviews
-        let moved = await Disk.run { () -> Int in
-            try? store.setReviewsScope(reviews, of: id, for: profileID)
-            return (try? store.setExamplesScope(corrections, of: id, for: profileID)) ?? 0
+        return follow(answer.scopes.new.corrections ?? answer.scopes.new.reviews, withCorrectionsOf: id, in: profileID)
+    }
+
+    /// O que você ensinou no evento segue a sua resposta: as correções que estão
+    /// neste perfil e, depois delas, tudo o que vai com o evento.
+    @discardableResult
+    func follow(_ scope: LearningScope, withCorrectionsOf id: UUID, in profileID: UUID) -> Task<Void, Never> {
+        let store = profileStore
+        let work = reviewSaves.add(id) { [weak self] in
+            let changed = await Disk.run { (try? store.setExamplesScope(scope, of: id, for: profileID)) ?? 0 }
+            if changed > 0 { await self?.examplesChanged(in: profileID) }
         }
-        eventLearning[id] = nil
-        await learnFromReviews(profileID: profileID, event: id)
-        if moved > 0 {
-            await reloadKnowledge(of: profileID)
-            Task { await trainWhenIdle(profileID) }
-        }
-        return true
+        moveLessons(of: id)
+        return work
     }
 }
 

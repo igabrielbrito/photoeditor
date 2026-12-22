@@ -549,6 +549,34 @@ final class SceneRuleTests: XCTestCase {
         XCTAssertTrue(photo.plan!.isMonochrome)
         XCTAssertNil(photo.preferredVersion)
     }
+
+    /// Trocar de versão e voltar deixa tudo como era, mesmo com duas do mesmo motivo.
+    func testVersionsComeBackExactly() {
+        func settings(_ contrast: String) -> DevelopSettings { DevelopSettings(values: ["Contrast2012": contrast]) }
+        var photo = SessionPhoto(id: "A.CR2")
+        photo.plan = EditPlan(presetID: "um", settings: settings("+10"), source: .examples, alternatives: [
+            EditAlternative(reason: .otherPreset, presetID: "dois", settings: settings("+20")),
+            EditAlternative(reason: .otherPreset, presetID: "três", settings: settings("+30")),
+            EditAlternative(reason: .backstage, presetID: "quatro", settings: settings("+40"))
+        ])
+        let first = photo, last = photo.plan!.alternatives![1]
+        photo.useAlternative(last.id)
+        XCTAssertEqual(photo.plan?.settings, settings("+30"))
+        let chosen = photo
+        PhotoVersion(first).apply(to: &photo)
+        XCTAssertEqual(photo, first)
+        PhotoVersion(chosen).apply(to: &photo)
+        XCTAssertEqual(photo, chosen)
+
+        // Um plano novo, sem essa versão: vale a primeira escolha dele, e a sua continua guardada.
+        photo.setPlan(EditPlan(presetID: "um", settings: settings("+15"), source: .examples))
+        XCTAssertEqual(photo.plan?.settings, settings("+15"))
+        XCTAssertEqual(photo.preferredVersion, .otherPreset)
+        // Um plano feito quando você ainda usava outra versão: volta para a de agora.
+        photo.preferredVersion = nil
+        photo.setPlan(chosen.plan)
+        XCTAssertEqual(photo.plan, first.plan)
+    }
 }
 
 final class LearnedExposureAndConsistencyTests: XCTestCase {

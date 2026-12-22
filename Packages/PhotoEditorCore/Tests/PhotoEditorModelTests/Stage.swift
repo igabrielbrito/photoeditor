@@ -171,7 +171,7 @@ final class Stage {
     var volume: URL { root.appendingPathComponent("Volumes/CARTAO") }
     var card: URL { volume.appendingPathComponent("DCIM") }
     var pictures: URL { root.appendingPathComponent("Fotos") }
-    var support: URL { root.appendingPathComponent("Dados") }
+    private(set) var support: URL
 
     init(_ name: String = #function) throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("pe-app-\(UUID().uuidString)", isDirectory: true)
@@ -179,12 +179,13 @@ final class Stage {
         let suite = "pe-\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)!
         defaults.set(root.appendingPathComponent("Fotos").path, forKey: "destinationRootPath")
-        model = Self.make(root: root, mac: mac, lab: lab, defaults: defaults)
+        support = root.appendingPathComponent("Dados")
+        model = Self.make(support: support, mac: mac, lab: lab, defaults: defaults)
         lab.cardPaths = [volume.path]
     }
 
-    private static func make(root: URL, mac: FakeMac, lab: FakeLab, defaults: UserDefaults) -> AppModel {
-        AppModel(place: AppPlace(support: root.appendingPathComponent("Dados"), caches: root.appendingPathComponent("Cache"), version: "0.11.0", build: "1"), mac: mac, tools: lab.tools, preferences: Preferences(defaults: defaults))
+    private static func make(support: URL, mac: FakeMac, lab: FakeLab, defaults: UserDefaults) -> AppModel {
+        AppModel(place: AppPlace(support: support, caches: support.deletingLastPathComponent().appendingPathComponent("Cache"), version: "0.11.0", build: "1"), mac: mac, tools: lab.tools, preferences: Preferences(defaults: defaults))
     }
 
     func close() { try? FileManager.default.removeItem(at: root) }
@@ -192,10 +193,21 @@ final class Stage {
     /// Abre o app (de novo, se já estava aberto) com os mesmos dados.
     @discardableResult
     func open() async -> AppModel {
-        model = Self.make(root: root, mac: mac, lab: lab, defaults: defaults)
+        model = Self.make(support: support, mac: mac, lab: lab, defaults: defaults)
         model.start()
         await model.waitForStart()
         return model
+    }
+
+    /// O app fecha agora, sem esperar o que estava no meio, e abre de novo com o
+    /// que já tinha chegado ao disco.
+    @discardableResult
+    func closeNow() async throws -> AppModel {
+        model.flushPendingWrites()
+        let next = root.appendingPathComponent("Dados-\(UUID().uuidString)")
+        try FileManager.default.copyItem(at: support, to: next)
+        support = next
+        return await open()
     }
 
     /// O app cai no meio da gravação que `action` começa: só os primeiros XMP
@@ -315,6 +327,53 @@ final class Stage {
         try await wait { !self.model.isBusy(id) && self.model.calculations[id] == nil }
         if model.session(id) != nil { await model.settleSidecars(id) }
         try await wait { !self.model.hasSidecarWork(id) || self.model.session(id)?.status != .ready }
+    }
+
+    // MARK: - Uma coisa no meio de outra, sempre na mesma hora
+
+    /// O app confere o Lightroom e, depois de ler os XMP, espera por `action`.
+    func checkLightroom(_ id: UUID, afterReading action: () async throws -> Void) async throws {
+        let read = DispatchSemaphore(value: 0), goOn = DispatchSemaphore(value: 0)
+        lab.onChecked {
+            read.signal()
+            goOn.wait()
+        }
+        let check = Task { await model.checkLightroom(id) }
+        try await wait { read.wait(timeout: .now()) == .success }
+        lab.onChecked(nil)
+        try await action()
+        goOn.signal()
+        await check.value
+    }
+
+    /// Aperta ⌘Z e, com ele começado e esperando o disco, faz outra coisa.
+    /// - Returns: o que foi desfeito.
+    func undo(_ id: UUID, during action: () -> Void) async throws -> UndoneStep? {
+        Disk.other.suspend()
+        let undo = Task { await model.undoNow() }
+        do {
+            defer { Disk.other.resume() }
+            try await wait { self.model.sidecarHolds[id] != nil }
+            action()
+        }
+        return await undo.value
+    }
+
+    /// Segura uma fila do app até a função devolvida ser chamada.
+    func hold(_ queues: WorkQueues, _ id: UUID) -> () -> Void {
+        let gate = AsyncStream<Void>.makeStream()
+        queues.add(id) { for await _ in gate.stream { break } }
+        return { gate.continuation.yield() }
+    }
+
+    /// Espera o app guardar e aprender o que você ensinou.
+    func settleLessons() async throws {
+        func isIdle() -> Bool { [model.reviewSaves, model.reviewLessons, model.knowledgeLoads].allSatisfy(\.busy.isEmpty) }
+        repeat {
+            try await wait { isIdle() }
+            // Quem saiu de uma fila ainda pode entrar em outra.
+            try await Task.sleep(for: .milliseconds(5))
+        } while !isIdle()
     }
 
     // MARK: - Olhar o disco

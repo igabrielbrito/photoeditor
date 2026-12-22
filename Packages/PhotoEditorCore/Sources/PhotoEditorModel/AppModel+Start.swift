@@ -96,7 +96,7 @@ extension AppModel {
     private func finishStart(format: Int?) async {
         let begin = Date()
         let isConverted = await convertOldData(format: format)
-        for profile in profiles { await profileLoads[profile.id]?.value }
+        for profile in profiles { await knowledgeLoads.wait(for: profile.id) }
         let safety = safety, version = "\(place.name) \(place.version)"
         await Disk.run {
             if isConverted { try? safety.recordFormat(app: version) }

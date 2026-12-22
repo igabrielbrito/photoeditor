@@ -56,6 +56,7 @@ public extension AppModel {
                 store.releaseCaches()
                 self.profiles = await Disk.run { store.loadAll() }
                 for profile in self.profiles { self.loadKnowledge(of: profile.id) }
+                Task { await self.profilesCameBack(found.map(\.id)) }
                 self.alert = AppAlert(title: "Cópia restaurada", message: found.count == 1 ? "O perfil “\(found[0].name)” voltou ao que era." : "\(found.count) perfis voltaram ao que eram.")
             }
         }

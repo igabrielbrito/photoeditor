@@ -28,6 +28,9 @@ public protocol JobHost: Sendable {
     func saveProgress() async
     func show(_ progress: JobProgress) async
     func show(_ event: PipelineEvent) async
+    /// As fotos que você editou no Lightroom e que estas contas mudariam de
+    /// lado sem você pedir: elas ficam como estão.
+    func editsStaying(with decided: [SessionPhoto]) async -> Set<String>
     /// Grava os XMP do evento (na mesma fila das outras gravações).
     func writeSidecars(onProgress: @escaping @Sendable (Int) -> Void) async -> SidecarBatch.Report
 }

@@ -45,6 +45,8 @@ public final class SessionStore: @unchecked Sendable {
     private let fileManager: FileManager
     private let lock = NSRecursiveLock()
     private var known: [UUID: Known] = [:]
+    /// Eventos que saíram da lista.
+    private var removed: Set<UUID> = []
 
     static let chunkSize = 50
 
@@ -230,9 +232,11 @@ public final class SessionStore: @unchecked Sendable {
     // MARK: - Salvar
 
     /// Grava o que mudou. Se falhar no meio (disco cheio), o que já foi gravado
-    /// vale, e a próxima vez grava o resto.
+    /// vale, e a próxima vez grava o resto. Uma gravação que ainda estava na
+    /// fila quando o evento saiu da lista não cria a pasta dele de novo.
     public func save(_ session: ImportSession) throws {
         lock.lock(); defer { lock.unlock() }
+        guard !removed.contains(session.id) else { return }
         let folder = folder(for: session.id)
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
         var header = session
@@ -433,6 +437,7 @@ public final class SessionStore: @unchecked Sendable {
                 try fileManager.removeItem(at: folder)
             }
         }
+        removed.insert(id)
         try? fileManager.removeItem(at: legacyFile(id))
     }
 
@@ -444,6 +449,7 @@ public final class SessionStore: @unchecked Sendable {
         guard fileManager.fileExists(atPath: source.path), !fileManager.fileExists(atPath: folder(for: id).path) else { return nil }
         try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
         try fileManager.moveItem(at: source, to: folder(for: id))
+        removed.remove(id)
         known[id] = nil
         return loadHeader(in: folder(for: id))
     }
