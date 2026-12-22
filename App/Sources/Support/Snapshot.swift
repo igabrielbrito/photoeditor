@@ -31,13 +31,17 @@ enum Snapshot {
 
     private static func capture(to url: URL) {
         let windows = NSApp.windows.filter { $0.isVisible && $0.frame.width > 300 && $0.frame.height > 200 }
-        if Demo.settingsTab != nil || Demo.opensShortcuts, let front = NSApp.keyWindow {
+        // A janela da revisão, quando aberta, é o que a captura quer mostrar.
+        let review = windows.first(where: { $0.title.hasPrefix("Revisão") })
+        let main = review ?? windows.first(where: { $0.attachedSheet != nil }) ?? windows.max(by: { $0.frame.width < $1.frame.width })
+        // Ajustes e atalhos têm janela própria, na frente da principal.
+        if Demo.opensWindow, let front = windows.filter({ $0 !== main }).max(by: { $0.frame.width < $1.frame.width }) {
+            front.makeKeyAndOrderFront(nil)
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
             render(front, to: url)
             return
         }
-        // A janela da revisão, quando aberta, é o que a captura quer mostrar.
-        let review = windows.first(where: { $0.title.hasPrefix("Revisão") })
-        guard let main = review ?? windows.first(where: { $0.attachedSheet != nil }) ?? windows.max(by: { $0.frame.width < $1.frame.width }) else {
+        guard let main else {
             // Diagnóstico para o CI: nenhuma janela visível.
             let report = NSApp.windows.map { "\($0.className) visível=\($0.isVisible) \($0.frame)" }.joined(separator: "\n")
             try? ("Nenhuma janela para capturar\n" + report).write(to: url.deletingPathExtension().appendingPathExtension("txt"), atomically: true, encoding: .utf8)

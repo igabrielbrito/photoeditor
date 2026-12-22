@@ -116,4 +116,6 @@ enum Demo {
     static var scrollTarget: String?
     static var settingsTab: SettingsView.Part?
     static var opensShortcuts = false
+    /// A captura é de outra janela, não da principal.
+    static var opensWindow: Bool { settingsTab != nil || opensShortcuts }
 }

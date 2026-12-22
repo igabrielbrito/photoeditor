@@ -67,8 +67,7 @@ public struct LiveAnalysis: Equatable, Sendable {
         switch event {
         case let .copying(fileName, speed):
             copySpeed = speed ?? copySpeed
-            let speedText = copySpeed.map { " · \(Format.speed($0))" } ?? ""
-            show(ActivityLine(symbol: "sdcard", text: "Copiando \(fileName)\(speedText)"), now: now)
+            show(ActivityLine(symbol: "sdcard", text: "Copiando \(fileName)"), now: now)
 
         case let .analysisStarted(total, examples, method, presetName):
             exampleCount = examples

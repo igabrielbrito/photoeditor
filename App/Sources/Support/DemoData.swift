@@ -42,7 +42,7 @@ enum DemoData {
         let demoModel = SelectionModel(ensemble: TreeEnsemble.fit(rows: [[0], [1]], targets: [0, 1]), threshold: 0.5, margin: 0.1, labels: 3016, kept: 1870, rejected: 1146, accuracy: 0.87, rulesAccuracy: 0.71)
         model.selectionLearning[profile.id] = SelectionLearningState(outcome: .trained(demoModel))
         // Fotos deste evento já editadas no Lightroom (mostra o aviso para aprender).
-        model.lightroomEdits[main.id] = 312
+        model.lightroomEdits[main.id] = 12
         // Outros perfis (sem eventos ainda: capa com o ícone).
         if model.profiles.count == 1 {
             for (name, symbol, prefix) in [("Retratos em estúdio", "person.crop.square", "Ensaio"), ("Casamentos", "heart", "Casamento")] {
