@@ -17,7 +17,7 @@ struct PhotoEditorApp: App {
             RootView()
                 .environment(model)
                 .environment(model.preferences)
-                .frame(minWidth: 960, minHeight: 620)
+                .frame(minWidth: Columns.window, minHeight: 620)
                 .modifier(MainWindowOpener())
         }
         .defaultSize(width: 1320, height: 860)

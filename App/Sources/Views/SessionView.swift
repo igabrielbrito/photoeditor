@@ -10,12 +10,11 @@ import TipKit
 struct SessionView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
+    @Environment(WindowRoom.self) private var room
     let sessionID: UUID
 
     @State private var screen: EventScreen
     @AppStorage(EventScreen.panelKey) private var showsPanel = true
-    @State private var contentWidth = 0.0
-    @State private var panelWidth = 0.0
 
     private let lightroomTip = LightroomTip()
 
@@ -38,15 +37,18 @@ struct SessionView: View {
             main(session, visible: visible)
                 .animation(.smooth(duration: 0.5), value: showsStage)
                 .animation(.smooth, value: progress?.phase)
-                .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { contentWidth = $0 }
+                .column(minWidth: Columns.content)
+                .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { room.measured(photos: $0) }
+                .onChange(of: showsPanel && !showsStage, initial: true) { room.panelChanged(isShown: $1) }
                 .navigationTitle(name(session))
                 .navigationSubtitle(subtitle(session))
                 .toolbar { toolbar(session, visible: visible) }
                 .inspector(isPresented: Binding(get: { showsPanel && !showsStage }, set: { showsPanel = $0 })) {
                     @Bindable var screen = screen
                     EventPanel(session: session, chosen: visible.filter { screen.selection.contains($0.id) }, part: $screen.panel) { screen.sheet = $0 }
-                        .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
-                        .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { panelWidth = $0 }
+                        .column(minWidth: 0)
+                        .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { room.measured(panel: $0) }
+                        .inspectorColumnWidth(min: Columns.panel.lowerBound, ideal: 300, max: Columns.panel.upperBound)
                 }
                 .sheet(item: Bindable(screen).sheet) { sheet in
                     NavigationStack {
@@ -187,12 +189,10 @@ struct SessionView: View {
     // MARK: - Barra de ferramentas
 
     /// A barra vai por cima das fotos e do painel. Com pouca largura, saem os
-    /// textos e os botões que também estão no painel; o destaque fica sempre.
-    private var barWidth: Double { contentWidth + (showsPanel && !showsStage ? panelWidth : 0) }
-    private var isTight: Bool { barWidth > 0 && barWidth < 960 }
-    /// Nem assim cabe tudo: o que mostrar vira um menu, e nada fica atrás do "»".
-    private var isNarrow: Bool { barWidth > 0 && barWidth < 860 }
-    private var isRoomy: Bool { barWidth >= 1160 }
+    /// textos e os botões que também estão no painel, e nada fica atrás do "»".
+    /// O destaque fica sempre.
+    private var isTight: Bool { room.bar <= .tight }
+    private var isNarrow: Bool { room.bar == .narrow }
 
     @ToolbarContentBuilder
     private func toolbar(_ session: ImportSession, visible: [SessionPhoto]) -> some ToolbarContent {
@@ -276,7 +276,7 @@ struct SessionView: View {
     private func showPicker(_ summary: EventSummary) -> some View {
         Picker("Mostrar", selection: Bindable(screen).filter.show) {
             ForEach(EventFilter.Show.allCases, id: \.self) { show in
-                Text(isRoomy || isNarrow ? "\(show.label) \(Format.number(show.count(in: summary)))" : show.label).tag(show)
+                Text(room.bar == .roomy || isNarrow ? "\(show.label) \(Format.number(show.count(in: summary)))" : show.label).tag(show)
             }
         }
     }

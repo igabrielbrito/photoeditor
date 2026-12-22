@@ -47,7 +47,7 @@ public extension AppModel {
                     title: "Não deu para trazer os seus dados do Dev",
                     message: "\(error.localizedDescription)\n\nNada mudou: eles continuam no PhotoEditor Dev. Sem eles, este app começa do zero.",
                     buttons: [
-                        AppAlert.Button("Tentar de Novo", role: .main) { [weak self] in self?.bringData(handover, isOtherOpen: isOtherOpen, then: open) },
+                        AppAlert.Button("Tentar de Novo", role: .main) { self.bringData(handover, isOtherOpen: isOtherOpen, then: open) },
                         AppAlert.Button("Abrir sem Eles") { open() }
                     ]
                 )

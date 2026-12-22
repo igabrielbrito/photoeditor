@@ -14,6 +14,8 @@ PROCESS="$APP/Contents/MacOS/$EXE"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
+# Sem a janela "fechou inesperadamente" do macOS por cima das próximas telas.
+defaults write com.apple.CrashReporter DialogType none
 
 shoot() {
   local name=$1; shift

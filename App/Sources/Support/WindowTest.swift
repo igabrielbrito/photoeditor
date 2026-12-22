@@ -1,9 +1,12 @@
 #if DEMO
 import AppKit
 import Foundation
+import PhotoEditorModel
+import SwiftUI
 
-/// `--window-test <arquivo>`: passa a janela principal por muitos tamanhos, com
-/// e sem o painel e a barra lateral, e anota cada passo no arquivo.
+/// `--window-test <arquivo>`: mexe na janela principal como uma pessoa mexeria
+/// (tamanhos, barra lateral, painel, laterais arrastadas até o limite, avisos
+/// aparecendo e sumindo) e anota cada passo no arquivo.
 ///
 /// Quando a largura mínima de uma coluna depende do que a tela mostra, as
 /// colunas podem disputar espaço sem parar, e o macOS derruba o app. Se isso
@@ -22,7 +25,7 @@ enum WindowTest {
     }
 
     /// Do menor tamanho até uma tela grande, com passos curtos onde aperta.
-    private static let widths = Array(stride(from: 960.0, through: 1240, by: 8)) + [1280, 1360, 1440, 1512, 1600, 1720, 1920]
+    private static let widths = Array(stride(from: Columns.window, through: 1240, by: 14)) + [1280, 1360, 1440, 1512, 1600, 1920]
 
     private static func run(_ note: (String) -> Void) async {
         note("abriu")
@@ -32,28 +35,80 @@ enum WindowTest {
             return
         }
         note("como abriu: \(columns(of: window))")
-        let corner = window.frame.origin, height = window.frame.height
-        for (sidebar, panel) in [(true, true), (true, false), (false, false), (false, true)] {
-            UserDefaults.standard.set(panel, forKey: EventScreen.panelKey)
-            if sidebar != isSidebarOpen { NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) }
+        for (sidebar, panel) in [(true, true), (true, false), (false, false), (false, true), (true, true)] {
+            show(sidebar: sidebar, panel: panel)
             await wait(500)
             note("barra lateral \(sidebar ? "aberta" : "fechada"), painel \(panel ? "aberto" : "fechado")")
             for width in panel == sidebar ? widths : widths.reversed() {
-                window.setFrame(NSRect(origin: corner, size: NSSize(width: width, height: height)), display: true)
+                resize(window, width: width)
                 await wait(30)
                 note("\(Int(width)): \(columns(of: window))")
             }
         }
+        for width in [Columns.window, 1280] {
+            resize(window, width: width)
+            await wait(200)
+            note("arrastando as laterais em \(Int(width))")
+            await dragEdges(of: window, note)
+            note("avisos em \(Int(width))")
+            await changeNotices()
+        }
         for height in [640.0, 700, 860, 1000] {
-            window.setFrame(NSRect(origin: corner, size: NSSize(width: 1100, height: height)), display: true)
+            window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 1100, height: height)), display: true)
             await wait(100)
         }
         note("fim")
     }
 
+    // MARK: - Passos
+
+    private static func resize(_ window: NSWindow, width: Double) {
+        window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: width, height: window.frame.height)), display: true)
+    }
+
+    private static func show(sidebar: Bool, panel: Bool) {
+        UserDefaults.standard.set(panel, forKey: EventScreen.panelKey)
+        let isOpen = splitViews.lazy.compactMap(items).first?.first?.isCollapsed != true
+        if sidebar != isOpen { NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil) }
+    }
+
+    /// Cada divisor de um lado ao outro, além do que ele aceita, aos poucos.
+    private static func dragEdges(of window: NSWindow, _ note: (String) -> Void) async {
+        for split in splitViews where split.isVertical {
+            for divider in 0..<max(0, split.arrangedSubviews.count - 1) {
+                let start = split.arrangedSubviews[divider].frame.maxX
+                for target in [start + 260, start - 260, start] {
+                    var position = split.arrangedSubviews[divider].frame.maxX
+                    while abs(position - target) > 1 {
+                        position += max(-20, min(20, target - position))
+                        split.setPosition(position, ofDividerAt: divider)
+                        await wait(16)
+                    }
+                    note("divisor \(divider + 1) até \(Int(target)): \(columns(of: window))")
+                }
+            }
+        }
+    }
+
+    /// Avisos que aparecem, crescem e somem, com a animação de verdade.
+    private static func changeNotices() async {
+        let model = AppModel.shared
+        guard case let .session(id)? = model.selection else { return }
+        let before = (model.cloudOnly[id], model.lightroomEdits[id])
+        for step in 0..<8 {
+            model.cloudOnly[id] = step.isMultiple(of: 2) ? nil : 1200 + step
+            model.lightroomEdits[id] = step % 4 < 2 ? nil : 12
+            await wait(step < 4 ? 400 : 90)
+        }
+        (model.cloudOnly[id], model.lightroomEdits[id]) = before
+        await wait(400)
+    }
+
     private static func wait(_ milliseconds: Int) async {
         try? await Task.sleep(for: .milliseconds(milliseconds))
     }
+
+    // MARK: - Medidas
 
     private static var splitViews: [NSSplitView] {
         var found: [NSSplitView] = []
@@ -65,19 +120,22 @@ enum WindowTest {
         return found
     }
 
-    private static var isSidebarOpen: Bool {
-        let items = splitViews.lazy.compactMap { ($0.delegate as? NSSplitViewController)?.splitViewItems }.first ?? []
-        return items.first?.isCollapsed != true
+    private static func items(of split: NSSplitView) -> [NSSplitViewItem]? {
+        (split.delegate as? NSSplitViewController)?.splitViewItems
     }
 
-    /// "240 (mín. 210) | 515 (mín. 505) | 269 (mín. 280)": a largura de cada
-    /// coluna e a menor que ela aceita.
+    /// "240 (210 a 300) | 514 (300 a -1, pede 300) | 270 (270 a 270)": a
+    /// largura de cada coluna, o que ela aceita e o mínimo do que ela mostra.
     private static func columns(of window: NSWindow) -> String {
         let lines = splitViews.map { split -> String in
-            let views = (split.delegate as? NSSplitViewController)?.splitViewItems.map { $0.isCollapsed ? nil : $0.viewController.view } ?? split.arrangedSubviews
-            return views.map { view in
-                guard let view else { return "fechada" }
-                return "\(Int(view.frame.width)) (mín. \(Int(minimumWidth(of: view))))"
+            guard let items = items(of: split) else {
+                return split.arrangedSubviews.map { "\(Int($0.frame.width))" }.joined(separator: " | ")
+            }
+            return items.map { item in
+                guard !item.isCollapsed else { return "fechada" }
+                let view = item.viewController.view
+                let asks = Int(minimumWidth(of: view))
+                return "\(Int(view.frame.width)) (\(Int(item.minimumThickness)) a \(Int(item.maximumThickness))\(asks > 0 ? ", pede \(asks)" : ""))"
             }.joined(separator: " | ")
         }
         return "\(Int(window.frame.width)) = \(lines.joined(separator: " ‖ "))"

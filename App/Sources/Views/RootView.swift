@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
     @State private var searchText = ""
+    @State private var room = WindowRoom()
 
     /// Com a tela de análise do evento visível, o brilho segue a análise dele.
     /// Em qualquer outra tela, acende enquanto o app trabalha: aprendendo com
@@ -30,10 +31,12 @@ struct RootView: View {
         @Bindable var model = model
         NavigationSplitView {
             Sidebar(searchText: searchText)
-                .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 320)
+                .navigationSplitViewColumnWidth(min: Columns.sidebar.lowerBound, ideal: 240, max: Columns.sidebar.upperBound)
         } detail: {
             detail
         }
+        .environment(room)
+        .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { room.measured(window: $0) }
         .searchable(text: $searchText, placement: .sidebar, prompt: "Buscar eventos")
         .sheet(item: $model.importRequest) { request in
             ImportSheet(request: request)
@@ -93,6 +96,7 @@ struct RootView: View {
     private var detail: some View {
         if model.dataIsNewer {
             NewerDataView()
+                .column(minWidth: Columns.content)
         } else {
             content
         }
@@ -102,17 +106,23 @@ struct RootView: View {
     private var content: some View {
         switch model.selection ?? .home {
         case .home:
-            HomeView()
+            home
         case let .session(id):
             if model.session(id) != nil {
                 SessionView(sessionID: id)
                     .id(id)
             } else {
-                HomeView()
+                home
             }
         case .profiles:
             ProfilesView()
+                .column(minWidth: Columns.content)
         }
+    }
+
+    private var home: some View {
+        HomeView()
+            .column(minWidth: Columns.content)
     }
 }
 

@@ -40,51 +40,69 @@ private struct NoticeLine: View {
     @State private var showingFiles = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            Group {
-                if notice.isWorking {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Image(systemName: notice.symbol)
-                        .foregroundStyle(.tint)
+        // Sem espaço para o texto ao lado, os botões vão para baixo dele.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                symbol
+                text.frame(minWidth: 200, idealWidth: 200, maxWidth: .infinity, alignment: .leading)
+                buttons.fixedSize()
+            }
+            HStack(alignment: .top, spacing: 10) {
+                symbol
+                VStack(alignment: .leading, spacing: 6) {
+                    text.frame(maxWidth: .infinity, alignment: .leading)
+                    buttons
                 }
             }
-            .frame(width: 22)
-            .accessibilityHidden(true)
-
-            Text(notice.text)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help(notice.help)
-
-            HStack(spacing: 8) {
-                if hidden > 0 {
-                    Button(showsAll ? "Mostrar Menos" : (hidden == 1 ? "Mais 1 aviso" : "Mais \(hidden) avisos")) { showsAll.toggle() }
-                        .buttonStyle(.link)
-                        .foregroundStyle(.secondary)
-                }
-                if let dismissal = notice.dismissal {
-                    Button(dismissal, action: dismiss)
-                        .buttonStyle(.link)
-                }
-                if let action = notice.action {
-                    Button(action, action: perform)
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
-                        .help(notice.help)
-                        .popover(isPresented: $showingFiles, arrowEdge: .bottom) {
-                            if case let .missingFiles(files) = notice {
-                                MissingFilesList(files: files, copyAgain: model.canCopyAgain(session.id) ? { model.resume(session.id) } : nil)
-                            }
-                        }
-                }
-            }
-            .fixedSize()
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .accessibilityElement(children: .contain)
+    }
+
+    private var symbol: some View {
+        Group {
+            if notice.isWorking {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: notice.symbol)
+                    .foregroundStyle(.tint)
+            }
+        }
+        .frame(width: 22)
+        .accessibilityHidden(true)
+    }
+
+    private var text: some View {
+        Text(notice.text)
+            .fixedSize(horizontal: false, vertical: true)
+            .help(notice.help)
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 8) {
+            if hidden > 0 {
+                Button(showsAll ? "Mostrar Menos" : (hidden == 1 ? "Mais 1 aviso" : "Mais \(hidden) avisos")) { showsAll.toggle() }
+                    .buttonStyle(.link)
+                    .foregroundStyle(.secondary)
+            }
+            if let dismissal = notice.dismissal {
+                Button(dismissal, action: dismiss)
+                    .buttonStyle(.link)
+            }
+            if let action = notice.action {
+                Button(action, action: perform)
+                    .buttonStyle(.bordered)
+                    .buttonBorderShape(.capsule)
+                    .help(notice.help)
+                    .popover(isPresented: $showingFiles, arrowEdge: .bottom) {
+                        if case let .missingFiles(files) = notice {
+                            MissingFilesList(files: files, copyAgain: model.canCopyAgain(session.id) ? { model.resume(session.id) } : nil)
+                        }
+                    }
+            }
+        }
+        .lineLimit(1)
     }
 
     private func perform() {
