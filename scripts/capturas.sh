@@ -75,18 +75,31 @@ for name in "${main[@]}"; do shoot "$name-large" --screen "$name"; done
 swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$APP" "$OUT/icon.png" || true
 
 # Os dois ícones nas aparências do sistema (normal, escura, clara e tingida).
-TOOLS="$(xcode-select -p)/../Applications/Icon Composer.app/Contents/Executables"
-TOOL=$(find "$TOOLS" -type f -perm +111 -name '*tool*' 2>/dev/null | head -1)
-if [[ -n "$TOOL" ]]; then
-  for icon in AppIcon AppIconDev; do
-    for look in Default Dark ClearLight ClearDark TintedLight TintedDark; do
-      "$TOOL" "$HERE/../App/Resources/$icon.icon" --export-image --output-file "$OUT/icon-$icon-$look.png" \
-        --platform macOS --rendition "$look" --width 512 --height 512 --scale 1 > "$OUT/icon-tool.log" 2>&1 ||
-        { echo "::warning::O ícone $icon não saiu em $look"; tail -3 "$OUT/icon-tool.log"; }
-    done
+TOOL=$(find "$(xcode-select -p)/../Applications/Icon Composer.app" -type f \( -name ictool -o -name icontool \) 2>/dev/null | head -1)
+for icon in AppIcon AppIconDev; do
+  [[ -n "$TOOL" ]] || { echo "::warning::Não achei a ferramenta do Icon Composer"; break; }
+  for look in Default Dark ClearLight ClearDark TintedLight TintedDark; do
+    layers="$HERE/../App/Resources/$icon.icon" png="$OUT/icon-$icon-$look.png"
+    "$TOOL" "$layers" --export-image --output-file "$png" --platform macOS --rendition "$look" \
+      --width 512 --height 512 --scale 1 > "$OUT/icon-tool.log" 2>&1
+    code=$?
+    # Nas versões antigas da ferramenta, o comando é outro.
+    [[ -f "$png" ]] || "$TOOL" "$layers" --export-preview macOS "$look" 512 512 1 "$png" >> "$OUT/icon-tool.log" 2>&1
+    [[ -f "$png" ]] || { echo "::warning::O ícone $icon não saiu em $look (saída $code e $?)"; tail -3 "$OUT/icon-tool.log"; }
   done
-  "$TOOL" --help 2>&1 | head -60 || true
-else
-  echo "::warning::Não achei a ferramenta do Icon Composer"
-fi
+done
+
+# E no Dock de verdade, em cada aparência.
+defaults write com.apple.dock persistent-apps -array
+defaults write com.apple.dock tilesize -int 128
+open -n "$APP" --args --demo --screen home
+sleep 3
+for look in RegularLight RegularDark ClearLight ClearDark TintedLight TintedDark; do
+  defaults write -g AppleIconAppearanceTheme "$look"
+  killall Dock
+  sleep 2.5
+  screencapture -x -o -R 360,860,1200,220 "$OUT/dock-$look.screen.png" || true
+done
+defaults delete -g AppleIconAppearanceTheme
+pkill -f "$PROCESS" || true
 ls -la "$OUT"

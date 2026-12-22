@@ -192,7 +192,7 @@ struct ReviewStage: View {
                     }
                     .opacity(closeUp ? 0 : 1)
                     if let editOf, !closeUp {
-                        EditedPhoto(photo: photo, event: editOf, url: folder.appendingPathComponent(photo.id))
+                        EditedPhoto(photo: photo, event: editOf, url: folder.appendingPathComponent(photo.id), thumbnail: thumbnails.appendingPathComponent(photo.id + ".jpg"))
                             .id(photo.id)
                             .padding(Self.padding)
                     }
@@ -390,6 +390,8 @@ private struct EditedPhoto: View {
     let photo: SessionPhoto
     let event: UUID
     let url: URL
+    /// No lugar da foto, se ela não abrir (disco desconectado, por exemplo).
+    let thumbnail: URL
     @State private var image: NSImage?
     @State private var note = "Preparando a prévia da edição…"
 
@@ -419,7 +421,7 @@ private struct EditedPhoto: View {
                 note = "Esta foto não tem pré-edição."
                 return
             }
-            guard let source = await PreviewCache.shared.load(url), let result = await EditRenderer.image(source, with: edit) else {
+            guard let source = await PreviewCache.shared.load(url) ?? NSImage(contentsOf: thumbnail), let result = await EditRenderer.image(source, with: edit) else {
                 note = "Não deu para montar a prévia desta foto."
                 return
             }
@@ -441,6 +443,7 @@ private struct CloseUp: View {
     let padding: EdgeInsets
     @Environment(\.displayScale) private var displayScale
     @State private var original: NSImage?
+    @State private var failed = false
 
     var body: some View {
         let image = original ?? PreviewCache.shared.cachedOriginal(url) ?? PreviewCache.shared.cached(url)
@@ -453,13 +456,19 @@ private struct CloseUp: View {
                     .frame(width: view.width, height: view.height)
                     .position(x: view.midX, y: view.midY)
                     .animation(.snappy(duration: 0.25), value: view)
+            } else if failed {
+                Text("A foto não abriu em tamanho real. O disco dela está conectado?")
+                    .foregroundStyle(.white.opacity(0.75))
             } else {
                 ProgressView().controlSize(.large)
             }
         }
         .frame(width: stage.width, height: stage.height)
         .background(Color.black)
-        .task(id: url) { original = await PreviewCache.shared.loadOriginal(url) }
+        .task(id: url) {
+            original = await PreviewCache.shared.loadOriginal(url)
+            failed = original == nil
+        }
     }
 
     private func view(of image: NSImage) -> CloseUpView {

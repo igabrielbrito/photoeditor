@@ -80,6 +80,10 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - Compilado com o SDK do macOS 27; funciona a partir do macOS 26. Liquid Glass na navegação e nos controles; o conteúdo fica sem vidro.
 - Ícone em `App/Resources/AppIcon.icon` (formato do Icon Composer): fundo, brilho e a camada SVG do diafragma. O do Dev (`AppIconDev.icon`) é o mesmo com a marca "DEV".
   Gerado por script; pode ser aberto e ajustado no Icon Composer (Xcode → Open Developer Tool).
+- As colunas da janela principal têm largura mínima fixa (`Columns` e `.column(minWidth:)`), e a soma sempre
+  cabe na menor janela. Se o mínimo muda com o conteúdo, a barra lateral e o painel disputam espaço sem parar, e o
+  macOS 27 fecha o app. Pelo mesmo motivo, a barra do evento usa só a medida da janela (`BarRoom`).
+  O CI passa a janela por dezenas de tamanhos em cada tela (`--window-test`, `scripts/janelas.sh`).
 - `--demo` carrega dados de exemplo numa pasta separada; `--screen <tela>` escolhe a tela (lista em
   `DemoData.open`); `--window 1512x945`, o tamanho; `--snapshot arquivo.png` salva a janela e fecha.
   Só existem no canal Dev, e quem usa é o CI (`scripts/capturas.sh`).

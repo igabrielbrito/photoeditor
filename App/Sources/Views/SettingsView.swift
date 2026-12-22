@@ -250,14 +250,16 @@ private struct DataSettings: View {
                 if let info, !info.backups.isEmpty {
                     LabeledContent("Guardadas neste Mac", value: "\(info.backups.count == 1 ? "1 cópia" : "\(info.backups.count) cópias") · \(Format.size(info.backupBytes))")
                 }
-                Menu("Restaurar uma Cópia…") {
-                    ForEach(info?.backups ?? []) { backup in
-                        Button(name(of: backup)) { prepare(backup.url, title: name(of: backup)) }
+                LabeledContent("Restaurar uma cópia") {
+                    Menu("Escolher…") {
+                        ForEach(info?.backups ?? []) { backup in
+                            Button(name(of: backup)) { prepare(backup.url, title: name(of: backup)) }
+                        }
+                        Divider()
+                        Button("Uma Pasta Exportada…", action: chooseExported)
                     }
-                    Divider()
-                    Button("Escolher uma Pasta Exportada…", action: chooseExported)
+                    .fixedSize()
                 }
-                .fixedSize()
             } header: {
                 Text("Cópias de segurança")
             } footer: {
