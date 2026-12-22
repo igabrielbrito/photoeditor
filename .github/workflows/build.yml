@@ -227,14 +227,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd shots
-          rm -f *.log
-          sw_vers > macos.txt
-          git init -q
-          git checkout -q -b "$SHOTS"
-          git add .
-          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Capturas de tela do build ${{ steps.meta.outputs.build }} (macOS ${{ matrix.sdk }}, ${GITHUB_SHA::7})"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$SHOTS"
+          sw_vers > shots/macos.txt
+          scripts/envia_capturas.sh shots "$SHOTS" "Capturas de tela do build ${{ steps.meta.outputs.build }} (macOS ${{ matrix.sdk }}, ${GITHUB_SHA::7})"
 
       - name: Publicar capturas de prévia (execução manual)
         # Para conferir mudanças visuais (ex.: ícone) antes de publicar um build.
@@ -245,14 +239,7 @@ jobs:
         run: |
           mkdir -p shots
           cp -R janelas shots/ 2>/dev/null || true
-          [[ -n "$(ls -A shots)" ]] || exit 0
-          cd shots
-          rm -rf .git *.log
-          git init -q
-          git checkout -q -b "$SHOTS-previa"
-          git add .
-          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Prévia (macOS ${{ matrix.sdk }}, ${GITHUB_SHA::7})"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$SHOTS-previa"
+          scripts/envia_capturas.sh shots "$SHOTS-previa" "Prévia (macOS ${{ matrix.sdk }}, ${GITHUB_SHA::7})"
 
       - uses: actions/upload-artifact@v4
         if: "!cancelled() && steps.shots.outcome == 'success'"
