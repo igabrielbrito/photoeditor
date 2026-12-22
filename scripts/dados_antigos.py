@@ -5,8 +5,8 @@ testar no Mac a passagem para o formato novo (scripts/atualizacao.sh).
   dados_antigos.py criar <pasta de dados do app> <pasta das fotos> [fotos]
   dados_antigos.py conferir <pasta de dados do app> <pasta das fotos>
 
-"criar" não toca em nada se a pasta de dados já existir. "conferir" compara o
-que o app deixou com o que havia: fotos, decisões, revisões, exemplos e XMP.
+"criar" não toca em nada se já houver dados do app na pasta. "conferir" compara
+o que o app deixou com o que havia: fotos, decisões, revisões, exemplos e XMP.
 """
 import hashlib
 import json
@@ -151,8 +151,11 @@ def example(number, chance):
 
 
 def create(support, folder, count):
-    if support.exists():
-        sys.exit(f"{support} já existe: nada foi criado")
+    found = sorted(item.name for item in support.iterdir()) if support.exists() else []
+    if found:
+        print("Já estava na pasta de dados:", ", ".join(found))
+    if {"Profiles", "Sessions", "import-ledger.json"} & set(found):
+        sys.exit(f"{support} já tem dados: nada foi criado")
     chance = random.Random(42)
     folder.mkdir(parents=True)
     photos, feedback, sums, entries = [], [], {}, {}

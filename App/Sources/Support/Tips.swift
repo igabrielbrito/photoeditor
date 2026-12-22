@@ -23,9 +23,14 @@ struct ReviewKeysTip: Tip {
 
 enum TipsSetup {
     static func configure() {
+        var options: [Tips.ConfigurationOption] = [.displayFrequency(.immediate)]
         if AppInfo.isDemo {
             Tips.hideAllTipsForTesting()
         }
-        try? Tips.configure([.displayFrequency(.immediate)])
+        // A demonstração e os testes não mexem na pasta dos seus dados.
+        if AppInfo.isDemo || AppInfo.testFolder != nil {
+            options.append(.datastoreLocation(.url(AppInfo.place.support)))
+        }
+        try? Tips.configure(options)
     }
 }

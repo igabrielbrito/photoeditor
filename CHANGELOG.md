@@ -57,6 +57,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **Segure E para ver a foto com a edição**: luz, cor, P&B e recorte, sem abrir o Lightroom. É uma prévia aproximada, feita só na hora em que você pede, então a revisão continua igual de rápida.
 - **"Marcar Todas como Revisadas" só tira as fotos da fila** e não ensina mais o app com a resposta dele mesmo.
 - **Ao fechar a revisão, o app pergunta** se aplica o seu critério às fotos que faltam e diz quantas mudam.
+- **Decidir e andar ficou mais leve em eventos grandes.** A janela não espera mais a placa de vídeo terminar o brilho, que continua igual, e as outras telas só se atualizam quando você faz uma pausa na revisão.
 
 ### Nada se perde (0.11.0)
 - **⌘Z no app inteiro**: decisões, ajustes, "Remover da Lista", perfis apagados. A tecla U volta mesmo para a decisão do app.
