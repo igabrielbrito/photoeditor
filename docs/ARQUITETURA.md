@@ -97,6 +97,19 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
   anota por quanto tempo a janela ficou sem responder em cada coisa (`SpeedTest`, `scripts/velocidade.sh`).
   Serve para comparar uma versão com a outra: as máquinas do CI são virtuais e mais lentas que um Mac de verdade.
 
+## Eventos grandes
+
+Um evento tem 3.000 fotos ou mais, e cada decisão muda uma delas. O que mantém isso leve:
+
+- **Foto em caixas.** A análise, a decisão e o plano de cada foto ficam em caixas que não mudam (`Boxed`):
+  copiar ou comparar o evento inteiro só olha os endereços.
+- **Cada tela lê só o que mostra.** A foto escolhida e a ordem da grade ficam no `EventScreen`; a fila da revisão,
+  no `ReviewList`. Andar refaz a foto e duas miniaturas, e não a barra de ferramentas nem a grade.
+- **As outras janelas esperam.** Com a revisão na frente, a janela principal lê `AppModel.shown`, que só acompanha
+  as mudanças quando você faz uma pausa.
+- **O brilho é desenhado fora da thread da janela** (`GlowSurface`): esperar a placa de vídeo não segura nada.
+- `--speed-test` mede tudo isso no CI. Para ver onde o tempo vai, execução manual com `samples`.
+
 ## Onde ficam os dados
 
 - Perfis, presets e exemplos: `~/Library/Application Support/<id do app>/Profiles`
