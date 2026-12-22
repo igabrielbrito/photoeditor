@@ -619,7 +619,7 @@ struct ProfileLightroomPart: View {
             }
             Toggle(isOn: $profile.importing.resolveNameCollisionsWithCamera) {
                 Text("Pôr a câmera no nome das repetidas")
-                Text("Se duas câmeras tiverem uma IMG_1234, a segunda vira IMG_1234_6D. Desligado, vira IMG_1234_2.")
+                Text("Se duas câmeras tiverem uma IMG_1234, a segunda vira IMG_1234_6D. Desligado, vira IMG_1234-2.")
             }
         } header: {
             Text("Arquivos")

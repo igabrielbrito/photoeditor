@@ -8,68 +8,98 @@ Tudo roda **no próprio Mac, sem internet** (funciona no meio de um retiro).
 
 ## Como funciona
 
-1. **Conecte o cartão.** O app aparece com o número de fotos e avisa se o
-   cartão ainda tem fotos de um evento já importado.
-2. **Assistente em 3 passos:** nome do evento (sugerido pela data: "Culto
-   Domingo Noite"), perfil e o que fazer, resumo. Ele lembra as últimas escolhas.
-   Em "Neste evento" dá para escolher a intensidade da edição (Natural,
-   Equilibrada, Do perfil) e o foco (desligado = análise bem mais rápida), sem
-   mudar o perfil.
+1. **Conecte o cartão.** O app aparece com o número de fotos e mostra só o que
+   ainda não foi importado.
+2. **Importe numa tela só:** o nome já vem sugerido pela data ("Culto Domingo
+   Noite"), com o perfil e o destino. O que vale só para aquele evento
+   (intensidade, foco, preto e branco) fica em "Opções deste evento".
 3. **Cópia verificada** para `<pasta>/<AAAA-MM-DD> <Evento>/` (padrão: Imagens ›
-   PhotoEditor, fora do iCloud). O cartão nunca é alterado. Numa pasta no
-   iCloud, "Manter as fotos neste Mac" evita que o Lightroom fique esperando
-   download.
+   PhotoEditor, fora do iCloud). O app confere o espaço antes, pula arquivos com
+   defeito (e mostra quais) e solta o cartão assim que a cópia termina. O cartão
+   nunca é alterado.
 4. **Análise local** de cada foto: nitidez do rosto e do fundo, luz do assunto
    e do fundo, rostos (olhos, sorriso, boca, posição da cabeça), pessoas e mãos
    levantadas, o que aparece na cena (câmera, tripé, computador, mesa de som,
-   palco), cores, cenas repetidas em sequência e nota estética.
+   palco), cores, cenas repetidas em sequência e nota estética. Ela é salva
+   enquanto acontece: dá para pausar e continuar de onde parou.
 5. **Pré-seleção:** marca como rejeitadas as desfocadas, com foco no fundo,
    caretas, estouradas e repetidas; em sequências fica a de melhor expressão e
    foco (cada regra pode rejeitar, só marcar ou ser ignorada).
 6. **Pré-edição:** aplica o preset do perfil e uniformiza a exposição medindo o
    rosto e as pessoas (sem lavar os pretos num palco escuro); bastidores em P&B;
    com fotos de exemplo, escolhe preset, P&B e ajustes com base no que você fez
-   em fotos parecidas. Quando vale testar outra versão, a foto ganha a
-   palavra-chave "PhotoEditor: testar …" e dá para trocar no app.
-7. **XMP ao lado de cada RAW** com preset, ajustes, estrelas e palavras-chave
-   (rejeitada com a marca de rejeitada do Lightroom, mantida = 2 estrelas,
-   destaque = 3: no Lightroom, filtre por 2 estrelas ou mais). No Lightroom, abra a pasta na aba **Local**. O app
-   nunca gira as fotos nem mexe na perspectiva.
+   em fotos parecidas. Quando vale testar outra versão, dá para trocar no app.
+7. **XMP ao lado de cada RAW**, com preset, ajustes e estrelas: rejeitada fica
+   com a marca de rejeitada do Lightroom (sem estrelas), mantida com 1 estrela e
+   destaque com 2. No Lightroom, abra a pasta na aba **Local** e filtre por 1
+   estrela ou mais. O app nunca gira as fotos nem mexe na perspectiva.
 
 **Lightroom e o app juntos:** a nota que você muda no Lightroom volta para o
-app (marcar como rejeitada no Lightroom = rejeitada aqui). O app só para de mexer numa foto quando você muda
-os ajustes dela no Lightroom. O Lightroom só lê o que mudou no app quando é
-aberto de novo: o app avisa e tem **Reabrir o Lightroom**.
+app (marcar como rejeitada no Lightroom = rejeitada aqui). O app só para de
+mexer numa foto quando você muda os ajustes dela no Lightroom. O Lightroom só lê
+o que mudou no app quando é aberto de novo: o app avisa e tem **Reabrir o
+Lightroom**.
 
 Depois de editar no Lightroom, use **Aprender com as Correções** na tela do
 evento (o app avisa quantas fotos você editou): ele aprende o que você mudou,
 inclusive o que muda de câmera para câmera e de lente para lente.
 
-Na foto grande, a **revisão rápida** passa sozinha para a próxima a cada escolha:
-↑ mantém, ↓ rejeita, → deixa como está, ← volta, Z desfaz. Nos filtros
-Rejeitadas/Mantidas, **Revisar Uma a Uma** abre a fila. O app aprende com essas
-escolhas (o limite de foco de cada câmera se ajusta).
+### Revisar
 
-Na revisão, **Ajustar Seleção** muda o nível de foco (como no Lightroom), onde
-ele precisa estar (olho, rosto, foto) e o rigor das outras regras, com o
-resultado na hora. **Ajustar Edição** troca o perfil, o estilo, a intensidade
-e o recorte do evento depois da análise.
+**Revisar** abre uma foto por vez e passa sozinho para a próxima a cada escolha:
+
+| Tecla | O que faz |
+| --- | --- |
+| → ou P | Manter |
+| ← ou X | Rejeitar |
+| Return ou Espaço | Aceitar a decisão do app |
+| U | Voltar à decisão do app |
+| ↑ | Foto anterior, sem decidir |
+| ↓ | Próxima foto, sem decidir |
+| F | Ver o rosto de perto, enquanto segura |
+| Z | Desfazer |
+| ? | Mostrar os atalhos |
+| Esc | Concluir |
+
+Com o mouse, um movimento curto e rápido para a direita mantém e para a esquerda
+rejeita (também dá para arrastar a foto ou deslizar dois dedos no trackpad). A
+roda anda pelas fotos sem decidir.
+
+Nas miniaturas do evento:
+
+| Tecla | O que faz |
+| --- | --- |
+| P | Manter |
+| X | Rejeitar |
+| U | Voltar à decisão do app |
+| Espaço | Abrir a foto grande |
+
+⌘Z desfaz em qualquer tela. A foto que você decidiu não muda mais quando a
+seleção ou a análise mudam, e o app aprende com as suas escolhas.
+
+**Ajustar Seleção** muda o nível de foco (como no Lightroom), onde ele precisa
+estar (olho, rosto, foto) e o rigor das outras regras, com o resultado na hora.
+**Ajustar Edição** troca o perfil, o estilo, a intensidade e o recorte do evento
+depois da análise. Se você já editou fotos no Lightroom, o app pergunta antes de
+mexer nelas.
 
 Para atualizar: menu do app → **Verificar Atualizações…**. O app baixa a versão
-nova, troca e abre de novo; perfis, eventos e exemplos continuam.
+nova, confere, troca e abre de novo; perfis, eventos e exemplos continuam.
 
 ### Aprendizado
 - Cada perfil aprende com as suas fotos editadas (RAW + XMP, e o `.acr` do
   Lightroom quando existe). Três métodos: fotos parecidas, modelo treinado no
   Mac e combinado; no automático, usa o que acertou mais.
-- **Perfis → Precisão → Treinar e Avaliar** mede o acerto com as suas próprias
-  fotos (separadas por evento) e calibra a comparação. **Copiar Relatório**
-  gera um texto só com números, para compartilhar.
+- **Perfis → Estilo → Precisão → Treinar e Avaliar** mede o acerto com as suas
+  próprias fotos (separadas por evento) e calibra a comparação. **Copiar
+  Relatório** gera um texto só com números, para compartilhar.
+- Nada do que foi aprendido some: o app guarda cópias automáticas, e em
+  **Ajustes → Dados** dá para exportar tudo e trazer de volta.
 
 ### Durante o culto
-- **Importar em partes:** troque o cartão no intervalo e importe; no fim,
-  escolha "Adicionar a …" (o app sugere sozinho) e a pré-seleção é refeita com
-  o evento inteiro.
+- **Importar em partes:** troque o cartão no intervalo e importe; o app sugere
+  acrescentar ao mesmo evento e refaz a pré-seleção com o evento inteiro. Dá
+  para revisar o que já está pronto enquanto o outro cartão é analisado.
 - **Tela de análise** com o que está acontecendo foto a foto e brilho HDR em
   volta da janela (Ajustes → Análise: completa, simples ou desligada; prévia).
 - **Velocidade da análise:** automática (máxima na tomada, equilibrada na
