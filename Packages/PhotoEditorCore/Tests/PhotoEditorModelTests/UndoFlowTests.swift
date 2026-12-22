@@ -246,6 +246,17 @@ final class UndoFlowTests: XCTestCase {
         await model.undoNow()
         try await stage.idle(id)
         XCTAssertEqual(try [stage.text("IMG_0001.CR2", of: id), stage.text("IMG_0002.CR2", of: id)], edited)
+
+        // Editou de novo no Lightroom depois da troca: o ⌘Z não passa por cima.
+        await model.redoNow()
+        try await stage.idle(id)
+        try stage.editInLightroom("IMG_0001.CR2", of: id, ["Exposure2012": "+0.35"], rating: 1)
+        let newer = try stage.text("IMG_0001.CR2", of: id)
+        await model.undoNow()
+        try await stage.idle(id)
+        XCTAssertEqual(try [stage.text("IMG_0001.CR2", of: id), stage.text("IMG_0002.CR2", of: id)], [newer, edited[1]])
+        await model.checkLightroom(id)
+        XCTAssertEqual(model.editedCount(id), 2)
     }
 
     @MainActor

@@ -126,14 +126,19 @@ public enum SidecarBatch {
     }
 
     /// Traz de volta os XMP que você tinha editado no Lightroom, como estavam
-    /// antes da troca. Devolve os que voltaram.
+    /// antes da troca. Se você editou a foto de novo depois da troca, a edição
+    /// nova fica. Devolve os que voltaram.
+    /// - Parameter photos: as fotos como estão agora no evento (com o que o app gravou por último).
     @discardableResult
-    public static func restoreEdits(of ids: Set<String>, in eventFolder: URL, from backupFolder: URL, fileManager: FileManager = .default) -> Set<String> {
+    public static func restoreEdits(of photos: [SessionPhoto], in eventFolder: URL, from backupFolder: URL, fileManager: FileManager = .default) -> Set<String> {
         var restored = Set<String>()
-        for id in ids {
-            guard let data = try? Data(contentsOf: backupURL(of: id, in: backupFolder)),
-                  (try? data.write(to: Sidecar.sidecarURL(for: eventFolder.appendingPathComponent(id)), options: .atomic)) != nil else { continue }
-            restored.insert(id)
+        for photo in photos {
+            let image = eventFolder.appendingPathComponent(photo.id)
+            guard let data = try? Data(contentsOf: backupURL(of: photo.id, in: backupFolder)),
+                  fileManager.fileExists(atPath: image.path),
+                  SidecarWriter.status(for: image, reference: photo.sidecarReference, fileManager: fileManager).isAppOwned,
+                  (try? data.write(to: Sidecar.sidecarURL(for: image), options: .atomic)) != nil else { continue }
+            restored.insert(photo.id)
         }
         return restored
     }

@@ -201,9 +201,25 @@ final class SidecarBatchTests: XCTestCase {
         XCTAssertEqual(try file("IMG_1.CR2").settings.values["Exposure2012"], "+0.80")
         XCTAssertEqual(try file("IMG_1.CR2").rating, 3, "a nota que você deu fica")
 
-        XCTAssertEqual(SidecarBatch.restoreEdits(of: ["IMG_1.CR2", "IMG_2.CR2"], in: folder, from: backups), ["IMG_1.CR2"])
+        XCTAssertEqual(SidecarBatch.restoreEdits(of: event.photos, in: folder, from: backups), ["IMG_1.CR2"])
         XCTAssertEqual(try text("IMG_1.CR2"), mine)
         XCTAssertFalse(SidecarWriter.status(for: folder.appendingPathComponent("IMG_1.CR2"), reference: event.photos[0].sidecarReference).isAppOwned)
+    }
+
+    /// Editou de novo depois da troca: desfazer não passa por cima da edição nova.
+    func testUndoingKeepsWhatYouEditedAfterTheReplacement() throws {
+        var event = try event(2)
+        SidecarBatch.write(&event, profile: profile, options: options())
+        try lightroom("IMG_1.CR2", ["Exposure2012": "+1.20"])
+        try lightroom("IMG_2.CR2", ["Exposure2012": "+1.30"])
+        let old = try text("IMG_2.CR2")
+        XCTAssertEqual(SidecarBatch.write(&event, profile: profile, options: options(replacing: true)).replaced, ["IMG_1.CR2", "IMG_2.CR2"])
+        try lightroom("IMG_1.CR2", ["Exposure2012": "+0.60"])
+        let new = try text("IMG_1.CR2")
+
+        XCTAssertEqual(SidecarBatch.restoreEdits(of: event.photos, in: folder, from: backups), ["IMG_2.CR2"])
+        XCTAssertEqual(try text("IMG_1.CR2"), new)
+        XCTAssertEqual(try text("IMG_2.CR2"), old)
     }
 
     func testAFolderThatCannotBeWrittenIsReported() throws {

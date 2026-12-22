@@ -153,8 +153,8 @@ extension AppModel {
         switch version.edits {
         case let .restore(ids, folder):
             // Os arquivos que você tinha editado no Lightroom voltam como eram.
-            let event = session.folderURL
-            let restored = await Disk.run(on: Disk.sidecars) { SidecarBatch.restoreEdits(of: ids, in: event, from: folder) }
+            let event = session.folderURL, photos = session.photos.filter { ids.contains($0.id) }
+            let restored = await Disk.run(on: Disk.sidecars) { SidecarBatch.restoreEdits(of: photos, in: event, from: folder) }
             update(id) { $0.restoreSidecarRecords(of: restored, from: version.photos) }
             inverse.edits = .replace(restored)
             queueSidecars(id, ids: nil, delay: .zero)
