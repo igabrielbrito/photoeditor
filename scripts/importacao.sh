@@ -116,5 +116,9 @@ hdiutil detach -quiet "$VOLUME" || true
 if unzip -p "$WORK/teste/diagnostico.zip" | grep -aqi "Culto de Teste\|IMG_0"; then problem "o diagnóstico leva nomes de eventos ou de fotos"; fi
 
 save
+# Quando a janela demorou a atender, pelo registro do próprio app.
+LOGS=("$WORK/teste/Library/Application Support"/*/Logs)
+grep -h "a janela parou" "${LOGS[@]}"/registro*.log 2>/dev/null | cut -c12- || true
+ls "${LOGS[@]}" 2>/dev/null | grep "^Trava" || true
 grep -q "gestos da revisão: certos" "$NOTES" || echo "::warning::Teste de importação: os gestos da revisão não foram testados"
 echo "Teste de importação: tudo certo"
