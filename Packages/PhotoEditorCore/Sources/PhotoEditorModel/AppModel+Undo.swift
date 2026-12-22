@@ -1,0 +1,167 @@
+import Foundation
+import PhotoEditorCore
+
+/// O que um passo do ⌘Z traz de volta.
+public enum UndoChange: Sendable {
+    /// Decisões suas (manter, rejeitar, marcar como revisada).
+    case decisions([PhotoDecision])
+    /// Ajustes do evento, com a seleção e a edição que as fotos tinham.
+    case event(EventVersion)
+    /// Traz de volta um evento tirado da lista (a pasta dele está guardada aqui).
+    case bringBack(UUID, from: URL)
+    /// Tira o evento da lista de novo.
+    case remove(UUID)
+    /// Traz de volta um perfil apagado.
+    case restoreProfile(UUID, from: URL)
+    /// Apaga o perfil de novo.
+    case deleteProfile(UUID)
+
+    /// Guarda o que o app calculou (que uma análise nova deixa para trás).
+    var isCalculated: Bool {
+        if case .event = self { return true }
+        return false
+    }
+}
+
+public typealias UndoStep = UndoHistory<UndoChange>.Step
+
+/// O que acabou de ser desfeito ou refeito (a revisão volta para a foto).
+public struct UndoneStep: Equatable, Sendable {
+    public var id = UUID()
+    public var name: String
+    public var event: UUID?
+    public var photoIDs: [String]
+}
+
+public extension AppModel {
+    var undoName: String? { history.undoName }
+    var redoName: String? { history.redoName }
+
+    /// Desfaz a última ação (⌘Z). Vários seguidos acontecem um de cada vez.
+    func undo() { enqueueUndo { await $0.undoNow() } }
+
+    /// Refaz o que foi desfeito (⇧⌘Z).
+    func redo() { enqueueUndo { await $0.redoNow() } }
+
+    /// Desfaz e espera terminar. Devolve o que foi desfeito.
+    @discardableResult
+    func undoNow() async -> UndoneStep? {
+        // Um ajuste que ainda está sendo calculado: basta parar.
+        if let id = cancelCalculation() {
+            let step = UndoneStep(name: "Ajuste", event: id, photoIDs: [])
+            lastUndone = step
+            return step
+        }
+        return await move(from: { $0.next }) { history, inverse in history.undo { _ in inverse } }
+    }
+
+    @discardableResult
+    func redoNow() async -> UndoneStep? {
+        await move(from: { $0.nextRedo }) { history, inverse in history.redo { _ in inverse } }
+    }
+}
+
+extension AppModel {
+    func record(_ step: UndoStep) {
+        history.record(step) { previous, new in
+            guard case let .event(old) = previous, case let .event(newer) = new else { return nil }
+            let merged = old.merged(with: newer)
+            return (.event(merged), weight: max(1, merged.photos.count))
+        }
+    }
+
+    private func enqueueUndo(_ work: @escaping @MainActor (AppModel) async -> Void) {
+        let previous = undoWork
+        undoWork = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            await work(self)
+        }
+    }
+
+    private func move(from next: (UndoHistory<UndoChange>) -> UndoStep?, _ commit: (inout UndoHistory<UndoChange>, UndoChange?) -> Void) async -> UndoneStep? {
+        guard let step = next(history) else {
+            mac.beep()
+            return nil
+        }
+        if let id = step.event, session(id) != nil {
+            await loadPhotos(of: id)
+            if step.change.isCalculated {
+                // A análise está usando o evento: os ajustes esperam ela terminar.
+                guard !isBusy(id) else {
+                    mac.beep()
+                    return nil
+                }
+                // O que está sendo gravado termina antes.
+                await settleSidecars(id)
+            }
+        }
+        // Enquanto esperava, você fez outra coisa: esse passo não é mais o próximo.
+        guard next(history)?.id == step.id else { return nil }
+        let applied = await apply(step)
+        guard next(history)?.id == step.id else { return nil }
+        commit(&history, applied?.inverse)
+        guard let applied else {
+            mac.beep()
+            return nil
+        }
+        let undone = UndoneStep(name: step.name, event: step.event, photoIDs: applied.photos)
+        lastUndone = undone
+        return undone
+    }
+
+    /// Aplica um passo. Devolve o contrário dele e as fotos que mudaram (nil = não dá mais).
+    private func apply(_ step: UndoStep) async -> (inverse: UndoChange, photos: [String])? {
+        switch step.change {
+        case let .decisions(old):
+            guard let id = step.event, session(id)?.isLoaded == true else { return nil }
+            let versions = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let before = change(Set(versions.keys), in: id) { photo in versions[photo.id]?.apply(to: &photo) }
+            return (.decisions(before.map(PhotoDecision.init)), old.map(\.id))
+        case let .event(version):
+            guard let id = step.event, session(id)?.isLoaded == true else { return nil }
+            return await apply(version, to: id)
+        case let .bringBack(id, folder):
+            guard await bringBackEvent(id, from: folder) else { return nil }
+            return (.remove(id), [])
+        case let .remove(id):
+            guard let folder = await takeEventOut(id) else { return nil }
+            return (.bringBack(id, from: folder), [])
+        case let .restoreProfile(id, folder):
+            guard await bringBackProfile(id, from: folder) else { return nil }
+            return (.deleteProfile(id), [])
+        case let .deleteProfile(id):
+            guard let folder = await takeProfileOut(id) else { return nil }
+            return (.restoreProfile(id, from: folder), [])
+        }
+    }
+
+    /// O evento volta a ter os ajustes, a seleção e a edição de antes, e os XMP também.
+    private func apply(_ version: EventVersion, to id: UUID) async -> (inverse: UndoChange, photos: [String])? {
+        guard let session = session(id), var inverse = update(id, { $0.apply(version) }) else { return nil }
+        update(id) { $0.lastActivityAt = Date() }
+        if session.profileID != version.choices.profileID { moveReviews(of: id, from: session.profileID, to: version.choices.profileID) }
+        switch version.edits {
+        case let .restore(ids, folder):
+            // Os arquivos que você tinha editado no Lightroom voltam como eram.
+            let event = session.folderURL
+            let restored = await Disk.run(on: Disk.sidecars) { SidecarBatch.restoreEdits(of: ids, in: event, from: folder) }
+            update(id) { $0.restoreSidecarRecords(of: restored, from: version.photos) }
+            inverse.edits = .replace(restored)
+            queueSidecars(id, ids: nil, delay: .zero)
+        case let .replace(ids):
+            let backup = newEditBackup(for: id)
+            inverse.edits = .restore(ids, from: backup)
+            // O que o app sabia sobre os XMP que vai trocar, para desfazer de novo.
+            let known = Set(inverse.photos.map(\.id))
+            inverse.photos += session.photos.filter { ids.contains($0.id) && !known.contains($0.id) }
+            queueSidecars(id, ids: ids, backup: backup, delay: .zero) { [weak self] _ in
+                self?.queueSidecars(id, ids: nil, delay: .zero)
+            }
+        case nil:
+            queueSidecars(id, ids: nil, delay: .milliseconds(300))
+        }
+        flashWorkGlow()
+        return (.event(inverse), version.photos.map(\.id))
+    }
+}

@@ -1,0 +1,344 @@
+import Foundation
+import Observation
+import PhotoEditorCore
+
+public enum SidebarItem: Hashable, Sendable {
+    case home
+    case session(UUID)
+    case profiles
+}
+
+/// Pedido para abrir o assistente de importação.
+public struct ImportRequest: Identifiable, Equatable, Sendable {
+    public let id = UUID()
+    /// A pasta DCIM do cartão, ou a pasta escolhida.
+    public var source: URL
+    public var volume: URL?
+    /// Cartão de câmera, ou uma pasta que está nele: sempre copia, nunca grava lá.
+    public var isCard: Bool
+    public var title: String
+
+    public init(source: URL, volume: URL? = nil, isCard: Bool, title: String) {
+        self.source = source
+        self.volume = volume
+        self.isCard = isCard
+        self.title = title
+    }
+}
+
+/// Um aviso (ou uma pergunta) no meio da janela.
+public struct AppAlert: Identifiable {
+    public struct Button: Identifiable {
+        public enum Role { case normal, main, cancel, destructive }
+
+        public let id = UUID()
+        public var title: String
+        public var role: Role
+        public var action: @MainActor () -> Void
+
+        public init(_ title: String, role: Role = .normal, action: @escaping @MainActor () -> Void = {}) {
+            self.title = title
+            self.role = role
+            self.action = action
+        }
+    }
+
+    public let id = UUID()
+    public var title: String
+    public var message: String
+    /// Vazio = só "OK".
+    public var buttons: [Button]
+
+    public init(title: String, message: String, buttons: [Button] = []) {
+        self.title = title
+        self.message = message
+        self.buttons = buttons
+    }
+}
+
+/// O app lendo fotos que você editou.
+public struct LearningState: Equatable, Sendable {
+    public var profileID: UUID
+    public var completed: Int
+    public var total: Int
+    public var startedAt: Date
+
+    public init(profileID: UUID, completed: Int, total: Int, startedAt: Date = Date()) {
+        self.profileID = profileID
+        self.completed = completed
+        self.total = total
+        self.startedAt = startedAt
+    }
+}
+
+/// Treino e avaliação de um perfil em andamento.
+public struct TrainingState: Equatable, Sendable {
+    public var profileID: UUID
+    public var stage: String
+    public var fraction: Double
+    public var startedAt: Date
+
+    public init(profileID: UUID, stage: String, fraction: Double, startedAt: Date = Date()) {
+        self.profileID = profileID
+        self.stage = stage
+        self.fraction = fraction
+        self.startedAt = startedAt
+    }
+}
+
+/// Quais fotos a revisão mostra.
+public enum ReviewScope: Hashable, CaseIterable, Sendable {
+    case remaining
+    case all
+    case kept
+    case rejected
+
+    public func matches(_ photo: SessionPhoto) -> Bool {
+        switch self {
+        case .remaining: return photo.override == nil
+        case .all: return true
+        case .kept: return photo.verdict == .keep
+        case .rejected: return photo.verdict == .reject
+        }
+    }
+}
+
+/// O que a janela de revisão deve mostrar ao abrir.
+public struct ReviewRequest: Equatable, Sendable {
+    public var scope: ReviewScope
+    public var startID: String?
+    public var id = UUID()
+
+    public init(scope: ReviewScope, startID: String? = nil) {
+        self.scope = scope
+        self.startID = startID
+    }
+}
+
+/// Como está o aprendizado da seleção de um perfil.
+public struct SelectionLearningState: Equatable, Sendable {
+    public var outcome: SelectionLearning.Outcome?
+    public var training: Bool
+
+    public init(outcome: SelectionLearning.Outcome? = nil, training: Bool = false) {
+        self.outcome = outcome
+        self.training = training
+    }
+
+    public var model: SelectionModel? {
+        if case let .trained(model) = outcome { return model }
+        return nil
+    }
+}
+
+/// Estado central do app: tudo o que as telas mostram e tudo o que os botões
+/// fazem. Não conhece janelas nem o macOS (isso vem de `MacServices`), então
+/// os testes usam o app inteiro sem abrir nada.
+@Observable
+@MainActor
+public final class AppModel {
+    // MARK: - Peças
+
+    @ObservationIgnored public let place: AppPlace
+    @ObservationIgnored public let mac: any MacServices
+    @ObservationIgnored public let tools: MacTools
+    public let preferences: Preferences
+    public let power = PowerState()
+    @ObservationIgnored public let safety: DataSafety
+    @ObservationIgnored public let profileStore: ProfileStore
+    @ObservationIgnored public let sessionStore: SessionStore
+    @ObservationIgnored let ledger: ImportLedgerStore
+    @ObservationIgnored public let log: ActivityLog
+
+    // MARK: - O que as telas mostram
+
+    public var profiles: [Profile] = []
+    public var presets: [UUID: [LightroomPreset]] = [:]
+    public var exampleCounts: [UUID: Int] = [:]
+    /// Câmeras dos exemplos de cada perfil.
+    public var exampleCameras: [UUID: [CameraCount]] = [:]
+    /// Último relatório de precisão de cada perfil.
+    public var reports: [UUID: LearningReport] = [:]
+    /// Eventos, do mais novo para o mais antigo. Só os abertos há pouco têm as
+    /// fotos na memória (ver `loadPhotos`).
+    public var sessions: [ImportSession] = []
+    public var cards: [CameraCard] = []
+    public var selection: SidebarItem? = .home {
+        didSet { if selection != oldValue { selectionChanged() } }
+    }
+    public var importRequest: ImportRequest?
+    /// Trabalho em andamento (ou que acabou de terminar), por evento.
+    public var jobs: [UUID: JobProgress] = [:]
+    /// Outro cartão sendo copiado enquanto as fotos do evento são analisadas.
+    public internal(set) var extraCopies: [UUID: JobProgress] = [:]
+    /// O que está acontecendo, foto a foto (alimenta a tela de análise).
+    public var live: [UUID: LiveAnalysis] = [:]
+    public var learning: LearningState?
+    public var training: TrainingState?
+    /// Aumenta a cada cartão conectado (a interface observa para trazer a janela).
+    public internal(set) var cardInsertions = 0
+    /// O que as suas revisões ensinaram, por perfil.
+    public var reviewResults: [UUID: CullingCalibration.Result] = [:]
+    /// Situação do aprendizado da seleção, por perfil.
+    public var selectionLearning: [UUID: SelectionLearningState] = [:]
+    /// Pedidos para a janela de revisão de cada evento (o que mostrar ao abrir).
+    public var reviewRequests: [UUID: ReviewRequest] = [:]
+    /// Eventos refazendo a seleção ou a pré-edição em segundo plano.
+    public internal(set) var replanning: Set<UUID> = []
+
+    // Lightroom
+    /// Fotos de cada evento editadas no Lightroom depois do último aprendizado.
+    public var lightroomEdits: [UUID: Int] = [:]
+    /// Todas as fotos do evento que você editou no Lightroom.
+    public var lightroomEdited: [UUID: Set<String>] = [:]
+    public internal(set) var lightroomRunning = false
+    public internal(set) var lightroomLaunchedAt: Date?
+    /// "Reabrir o Lightroom" em andamento: o evento que vai abrir de novo.
+    public internal(set) var reopeningLightroom: UUID?
+    /// O Lightroom não fechou sozinho: o app espera você fechar para abrir de novo.
+    public internal(set) var waitingLightroomQuit = false
+    /// Gravando o que faltava antes de abrir o Lightroom com este evento.
+    public internal(set) var openingLightroom: UUID?
+    /// Eventos que estão num cartão ou disco removível: o app não grava neles.
+    public internal(set) var eventsOnCard: Set<UUID> = []
+
+    // iCloud
+    /// Fotos de cada evento que estão só no iCloud. Sem valor: a pasta não está no iCloud.
+    public var cloudOnly: [UUID: Int] = [:]
+    /// Eventos baixando fotos do iCloud.
+    public internal(set) var cloudDownloads: Set<UUID> = []
+
+    // Começo do app
+    /// Os dados são de uma versão mais nova do app: este não abre nem grava nada.
+    public internal(set) var dataIsNewer = false
+    /// Passando os eventos das versões antigas para o formato novo.
+    public internal(set) var preparing: Preparation?
+    /// Os eventos e os perfis já foram lidos do disco.
+    public internal(set) var isReady = false
+
+    /// O que dá para desfazer.
+    public internal(set) var history = UndoHistory<UndoChange>(maximumSteps: 1000)
+    /// O último passo desfeito ou refeito.
+    public internal(set) var lastUndone: UndoneStep?
+    /// Depois de uma revisão: o que mudaria com o seu critério nas fotos que faltam.
+    public internal(set) var criterionOffers: [UUID: CriterionOffer] = [:]
+
+    // Brilho
+    /// Brilho da borda depois de um trabalho: assenta colorido e apaga.
+    public internal(set) var workGlowSettling = false
+    /// Brilho curto para trabalhos rápidos (ajustar a seleção, importar presets).
+    public internal(set) var workGlowFlashing = false
+    /// Aumenta a cada passo do trabalho (ondulações no brilho).
+    public internal(set) var workPulses = 0
+    @ObservationIgnored var workGlowToken = 0
+
+    // MARK: - Por dentro
+
+    /// O que cada perfil sabe (lido do disco quando precisa).
+    @ObservationIgnored var models: [UUID: TrainedModel] = [:]
+    @ObservationIgnored var correctors: [UUID: ResidualCorrector] = [:]
+    @ObservationIgnored var selectionModels: [UUID: SelectionModel] = [:]
+    /// Seleção aprendida que vale só num evento (o que você revisou nele).
+    @ObservationIgnored var eventSelections: [UUID: SelectionModel] = [:]
+    @ObservationIgnored var profileLoads: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored var reviewWork: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored var reviewTimers: [UUID: Task<Void, Never>] = [:]
+
+    /// Trabalhos de cada evento (cópias e análise).
+    @ObservationIgnored var running: [UUID: EventWork] = [:]
+    /// De onde continuar uma cópia que foi pausada (enquanto o cartão está aí).
+    @ObservationIgnored var unfinishedCopies: [UUID: [CopyOrder]] = [:]
+    /// Eventos em que a próxima gravação troca também as fotos editadas no Lightroom.
+    @ObservationIgnored var replacingAfterJob: [UUID: URL] = [:]
+    @ObservationIgnored var askedToNotify = false
+
+    /// Eventos abertos, do último para o primeiro, e quantas janelas seguram cada um.
+    @ObservationIgnored var recentlyOpened: [UUID] = []
+    @ObservationIgnored var holds: [UUID: Int] = [:]
+    @ObservationIgnored var loading: [UUID: Task<Bool, Never>] = [:]
+
+    @ObservationIgnored var pendingSaves: Set<UUID> = []
+    @ObservationIgnored var savesInFlight: [UUID: Int] = [:]
+    @ObservationIgnored var saveTimer: Task<Void, Never>?
+    @ObservationIgnored var saveTroubleShown = false
+
+    @ObservationIgnored var pendingSidecars: [UUID: PendingSidecars] = [:]
+    @ObservationIgnored var sidecarTimers: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored var sidecarsInFlight: Set<UUID> = []
+    @ObservationIgnored let sidecarResults = SidecarResults()
+    @ObservationIgnored var lastSidecarAlert = Date.distantPast
+
+    /// Ajustes sendo calculados (um cálculo novo do mesmo evento toma o lugar do anterior).
+    @ObservationIgnored var calculations: [UUID: Calculation] = [:]
+    /// As escolhas do evento antes do ajuste que ainda está sendo calculado.
+    @ObservationIgnored var choicesBefore: [UUID: EventChoices] = [:]
+    @ObservationIgnored var undoWork: Task<Void, Never>?
+    @ObservationIgnored var cloudWatch: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var waitingAlerts: [AppAlert] = []
+    @ObservationIgnored var started = false
+    @ObservationIgnored var startWork: Task<Void, Never>?
+
+    public init(place: AppPlace, mac: any MacServices, tools: MacTools, preferences: Preferences) {
+        self.place = place
+        self.mac = mac
+        self.tools = tools
+        self.preferences = preferences
+        let safety = DataSafety(root: place.support)
+        self.safety = safety
+        profileStore = ProfileStore(root: place.support.appendingPathComponent("Profiles", isDirectory: true), safety: safety)
+        sessionStore = SessionStore(root: place.support.appendingPathComponent("Sessions", isDirectory: true), safety: safety)
+        ledger = ImportLedgerStore(url: place.support.appendingPathComponent("import-ledger.json"), safety: safety)
+        log = ActivityLog(folder: place.logs)
+    }
+
+    // MARK: - Avisos
+
+    /// O aviso na tela. Se já há um, o próximo espera a vez.
+    public var alert: AppAlert? {
+        get { shownAlert }
+        set {
+            guard let newValue else {
+                shownAlert = nil
+                guard !waitingAlerts.isEmpty else { return }
+                // Um instante para a janela do aviso anterior fechar.
+                Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard let self, self.shownAlert == nil, !self.waitingAlerts.isEmpty else { return }
+                    self.shownAlert = self.waitingAlerts.removeFirst()
+                }
+                return
+            }
+            if shownAlert == nil { shownAlert = newValue } else { waitingAlerts.append(newValue) }
+        }
+    }
+    private var shownAlert: AppAlert?
+
+    // MARK: - Procurar
+
+    public func session(_ id: UUID) -> ImportSession? {
+        sessions.first(where: { $0.id == id })
+    }
+
+    public func profile(_ id: UUID) -> Profile? {
+        profiles.first(where: { $0.id == id })
+    }
+
+    /// O perfil que vale num evento: o de agora (ou a cópia guardada no evento,
+    /// se ele foi apagado), com as estrelas do evento.
+    public func profile(of session: ImportSession) -> Profile? {
+        session.effectiveProfile(profile(session.profileID))
+    }
+
+    /// O perfil da última importação.
+    public var currentProfile: Profile? {
+        profiles.first(where: { $0.id.uuidString == preferences.lastProfileID }) ?? profiles.first
+    }
+
+    /// Há cópia ou análise em andamento neste evento.
+    public func isBusy(_ id: UUID) -> Bool { running[id] != nil }
+
+    /// Fotos analisadas ao mesmo tempo e prioridade, pelos Ajustes e pela energia.
+    public var analysisPlan: AnalysisPlan {
+        AnalysisPlan.resolve(preferences.analysisSpeed, onAC: power.onAC, lowPower: power.lowPowerMode)
+    }
+}

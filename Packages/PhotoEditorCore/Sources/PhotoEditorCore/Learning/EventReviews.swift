@@ -161,6 +161,19 @@ public struct EventReviews: Equatable, Codable, Sendable, Identifiable {
         }
     }
 
+    /// Fotos marcadas de uma vez só ("Marcar todas como revisadas" das versões
+    /// antigas): o app gravava a própria resposta como se fosse sua. Ninguém
+    /// decide dezenas de fotos no mesmo segundo.
+    public static func markedInBulk(_ feedback: [CullFeedback], perSecond: Int = 15) -> Set<String> {
+        var latest: [String: CullFeedback] = [:]
+        for item in feedback where latest[item.photoID].map({ $0.date <= item.date }) ?? true { latest[item.photoID] = item }
+        let agreed = latest.values.filter { $0.chosen == $0.automatic }
+        func second(_ item: CullFeedback) -> Int { Int(item.date.timeIntervalSince1970) }
+        let crowded = Set(Dictionary(grouping: agreed, by: second).filter { $0.value.count >= perSecond }.keys)
+        // As últimas podem ter caído no segundo seguinte.
+        return Set(agreed.filter { crowded.contains(second($0)) || crowded.contains(second($0) - 1) }.map(\.photoID))
+    }
+
     /// Revisões das versões antigas (`cull-feedback.json`) de eventos que não
     /// estão mais no app: servem para a calibração, sem as medidas da foto.
     public static func fromFeedback(_ feedback: [CullFeedback], excluding known: Set<UUID>) -> [EventReviews] {

@@ -97,21 +97,57 @@ final class UndoTests: XCTestCase {
         XCTAssertEqual(event.intensity, last.intensity)
     }
 
-    func testDecisionsAndVersionsGoBackButTheFileRecordStays() {
+    func testAdjustmentsGoBackButYourDecisionsAndTheFileRecordStay() {
         var event = event()
-        let original = event.photos
-        let before = event.editPhotos(["IMG_1.CR2", "IMG_2.CR2"]) { $0.override = .reject }
-        XCTAssertEqual(event.summary.reviewed, 2)
-        // O XMP foi gravado nesse meio-tempo, e a foto foi analisada de novo.
-        event.editPhotos(["IMG_1.CR2"]) { $0.recordWritten(WrittenSidecar(develop: [:], rating: -1, label: nil, keywords: [], hash: "novo")) }
-        let redo = event.restore(before)
-        XCTAssertEqual(event.photos.map(\.override), original.map(\.override))
-        XCTAssertEqual(event.summary.reviewed, 0)
+        let before = event.photos
+        event.merge(decided: before.prefix(2).map { photo in
+            var photo = photo
+            photo.decision = CullDecision(verdict: .reject, rejectReasons: [.blurry])
+            photo.plan?.settings.values["Exposure2012"] = "+0.90"
+            return photo
+        })
+        let changed = event.versions(changedSince: before)
+        XCTAssertEqual(changed.map(\.id), ["IMG_1.CR2", "IMG_2.CR2"])
+        // Depois do ajuste, você decidiu uma foto e o XMP dela foi gravado.
+        event.editPhotos(["IMG_1.CR2"]) {
+            $0.override = .keep
+            $0.recordWritten(WrittenSidecar(develop: [:], rating: 1, label: nil, keywords: [], hash: "novo"))
+        }
+        let redo = event.restore(changed)
+        XCTAssertEqual(event.photos[0].decision, before[0].decision)
+        XCTAssertEqual(event.photos[0].plan, before[0].plan)
+        XCTAssertEqual(event.photos[0].override, .keep, "a sua decisão tem o próprio passo")
         XCTAssertEqual(event.photos[0].written?.hash, "novo", "o app precisa saber o que está no disco")
         event.restore(redo)
-        XCTAssertEqual(event.photos[0].override, .reject)
-        XCTAssertEqual(event.photos[0].written?.hash, "novo")
+        XCTAssertEqual(event.photos[0].decision?.rejectReasons, [.blurry])
+        XCTAssertEqual(event.photos[1].verdict, .reject)
+    }
+
+    func testYourDecisionsGoBack() {
+        var event = event()
+        let old = event.editPhotos(["IMG_1.CR2", "IMG_2.CR2"]) { $0.override = .reject }.map(PhotoDecision.init)
         XCTAssertEqual(event.summary.reviewed, 2)
+        // A análise de outro cartão refez a seleção enquanto isso: ela fica.
+        event.merge(decided: event.photos.map { photo in
+            var photo = photo
+            photo.decision = CullDecision(verdict: .keep, score: 0.9)
+            return photo
+        })
+        let versions = Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0) })
+        event.editPhotos(Set(versions.keys)) { versions[$0.id]?.apply(to: &$0) }
+        XCTAssertEqual(event.summary.reviewed, 0)
+        XCTAssertEqual(event.photos[0].decision?.score, 0.9)
+    }
+
+    func testFilesThatCameBackKeepWhatTheAppKnewAboutThem() {
+        var event = event()
+        event.editPhotos(["IMG_1.CR2"]) { $0.recordWritten(WrittenSidecar(develop: [:], rating: 1, label: nil, keywords: [], hash: "antes")) }
+        let before = event.photos
+        event.editPhotos(["IMG_1.CR2", "IMG_2.CR2"]) { $0.recordWritten(WrittenSidecar(develop: [:], rating: 1, label: nil, keywords: [], hash: "trocado")) }
+        event.restoreSidecarRecords(of: ["IMG_1.CR2"], from: before)
+        XCTAssertEqual(event.photos[0].written?.hash, "antes")
+        XCTAssertEqual(event.photos[0].writtenSidecarHash, "antes")
+        XCTAssertEqual(event.photos[1].written?.hash, "trocado")
     }
 
     func testChangingTheProfileOfAnEventGoesBack() {

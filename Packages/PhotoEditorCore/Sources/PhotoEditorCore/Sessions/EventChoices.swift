@@ -28,6 +28,24 @@ public struct EventChoices: Equatable, Sendable {
     }
 }
 
+/// A sua decisão numa foto (manter, rejeitar, ou nenhuma).
+public struct PhotoDecision: Equatable, Sendable, Identifiable {
+    public var id: String
+    public var override: Verdict?
+    public var inBulk: Bool?
+
+    public init(_ photo: SessionPhoto) {
+        id = photo.id
+        override = photo.override
+        inBulk = photo.reviewedInBulk
+    }
+
+    public func apply(to photo: inout SessionPhoto) {
+        photo.override = override
+        photo.reviewedInBulk = inBulk
+    }
+}
+
 public extension ImportSession {
     mutating func restore(_ choices: EventChoices) {
         profileID = choices.profileID
@@ -42,9 +60,9 @@ public extension ImportSession {
         output = choices.output
     }
 
-    /// Traz de volta a decisão e a edição que as fotos tinham (a análise e o
-    /// que foi gravado no XMP continuam os de agora). Devolve como elas
-    /// estavam, para refazer.
+    /// Traz de volta a seleção automática e a edição que as fotos tinham (a
+    /// análise, as suas decisões e o que foi gravado no XMP continuam os de
+    /// agora). Devolve como elas estavam, para refazer.
     @discardableResult
     mutating func restore(_ old: [SessionPhoto]) -> [SessionPhoto] {
         let versions = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -52,20 +70,29 @@ public extension ImportSession {
             guard let version = versions[photo.id] else { return }
             photo.decision = version.decision
             photo.plan = version.plan
-            photo.override = version.override
-            photo.reviewedInBulk = version.reviewedInBulk
             photo.preferredVersion = version.preferredVersion
         }
     }
 
-    /// As fotos em que a decisão ou a edição mudou desde a cópia: o que
-    /// guardar para desfazer.
+    /// Os XMP que você tinha editado no Lightroom voltaram ao que eram: volta
+    /// também o que o app sabia sobre eles (senão a nota do arquivo pareceria
+    /// uma mudança sua de agora).
+    mutating func restoreSidecarRecords(of ids: Set<String>, from old: [SessionPhoto]) {
+        let versions = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        editPhotos(ids) { photo in
+            guard let version = versions[photo.id] else { return }
+            photo.written = version.written
+            photo.writtenSidecarHash = version.writtenSidecarHash
+        }
+    }
+
+    /// As fotos em que a seleção automática ou a edição mudou desde a cópia: o
+    /// que guardar para desfazer.
     func versions(changedSince before: [SessionPhoto]) -> [SessionPhoto] {
         let now = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return before.filter { old in
             guard let photo = now[old.id] else { return false }
-            return photo.override != old.override || photo.decision != old.decision || photo.reviewedInBulk != old.reviewedInBulk
-                || photo.preferredVersion != old.preferredVersion || photo.plan != old.plan
+            return photo.decision != old.decision || photo.preferredVersion != old.preferredVersion || photo.plan != old.plan
         }
     }
 }

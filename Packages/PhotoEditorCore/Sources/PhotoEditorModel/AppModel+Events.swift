@@ -1,0 +1,280 @@
+import Dispatch
+import Foundation
+import PhotoEditorCore
+
+/// Filas do disco: os eventos e os XMP não disputam com a tela, e fechar o app
+/// espera o que está sendo gravado.
+enum Disk {
+    static let sessions = DispatchQueue(label: "photoeditor.sessions", qos: .userInitiated)
+    static let sidecars = DispatchQueue(label: "photoeditor.sidecars", qos: .userInitiated)
+    static let other = DispatchQueue(label: "photoeditor.other", qos: .userInitiated, attributes: .concurrent)
+
+    static func run<Value: Sendable>(on queue: DispatchQueue = other, _ work: @escaping @Sendable () -> Value) async -> Value {
+        await withCheckedContinuation { continuation in
+            queue.async { continuation.resume(returning: work()) }
+        }
+    }
+}
+
+public extension AppModel {
+    // MARK: - Fotos na memória
+
+    /// Só os eventos abertos há pouco ficam com as fotos na memória.
+    static let eventsInMemory = 3
+
+    /// Lê as fotos do evento, se ainda não estão na memória.
+    /// - Returns: false = o evento saiu da lista ou não abriu.
+    @discardableResult
+    func loadPhotos(of id: UUID) async -> Bool {
+        guard let session = session(id) else { return false }
+        if session.isLoaded { return true }
+        if let task = loading[id] { return await task.value }
+        let store = sessionStore
+        let task = Task { [weak self] () -> Bool in
+            let full = await Disk.run(on: Disk.sessions) { store.load(id) }
+            guard let self else { return false }
+            self.loading[id] = nil
+            self.showProblems()
+            guard let full else { return false }
+            return self.update(id, save: false) { session in
+                // O resto do evento pode ter mudado enquanto lia.
+                guard !session.isLoaded else { return }
+                session.photos = full.photos
+                session.isLoaded = true
+                session.refreshSummary()
+            } != nil
+        }
+        loading[id] = task
+        return await task.value
+    }
+
+    /// Uma janela está usando o evento: as fotos dele ficam na memória.
+    func hold(_ id: UUID) {
+        holds[id, default: 0] += 1
+        opened(id)
+    }
+
+    func letGo(_ id: UUID) {
+        let count = (holds[id] ?? 0) - 1
+        holds[id] = count > 0 ? count : nil
+        releaseUnused()
+    }
+
+    /// Tira o evento da lista. As fotos e os XMP continuam na pasta; a análise
+    /// fica guardada por um tempo, para dar para desfazer.
+    func forgetSession(_ id: UUID) {
+        guard !isBusy(id), let session = session(id) else { return }
+        let name = session.eventName.isEmpty ? "Evento" : "“\(session.eventName)”"
+        Task { [weak self] in
+            guard let self, let folder = await self.takeEventOut(id) else { return }
+            self.record(UndoStep(name: "Remover \(name) da Lista", change: .bringBack(id, from: folder)))
+        }
+    }
+}
+
+extension AppModel {
+    // MARK: - Mudar um evento
+
+    /// Tudo o que muda um evento passa por aqui.
+    @discardableResult
+    func update<Value>(_ id: UUID, save: Bool = true, _ change: (inout ImportSession) -> Value) -> Value? {
+        guard let index = sessions.firstIndex(where: { $0.id == id }) else { return nil }
+        let value = change(&sessions[index])
+        if save { saveLater(id) }
+        return value
+    }
+
+    func selectionChanged() {
+        guard case let .session(id)? = selection else { return }
+        opened(id)
+    }
+
+    /// Você abriu o evento: lê as fotos e confere o Lightroom e o iCloud.
+    func opened(_ id: UUID) {
+        recentlyOpened.removeAll { $0 == id }
+        recentlyOpened.insert(id, at: 0)
+        recentlyOpened = Array(recentlyOpened.prefix(12))
+        guard isReady, !place.isDemo else { return }
+        Task { [weak self] in
+            guard let self else { return }
+            if await self.loadPhotos(of: id) { self.refreshSession(id) }
+            self.releaseUnused()
+        }
+    }
+
+    /// Solta a memória dos eventos que não estão em uso (o que está no disco continua lá).
+    func releaseUnused() {
+        guard !place.isDemo else { return }
+        var keep = Set(recentlyOpened.prefix(Self.eventsInMemory))
+        keep.formUnion(holds.keys)
+        keep.formUnion(running.keys)
+        keep.formUnion(loading.keys)
+        keep.formUnion(pendingSaves)
+        keep.formUnion(savesInFlight.keys)
+        keep.formUnion(pendingSidecars.keys)
+        keep.formUnion(sidecarsInFlight)
+        keep.formUnion(calculations.keys)
+        keep.formUnion(reviewWork.keys)
+        keep.formUnion(reviewTimers.keys)
+        let store = sessionStore
+        for index in sessions.indices where sessions[index].isLoaded && !keep.contains(sessions[index].id) {
+            let id = sessions[index].id
+            sessions[index] = sessions[index].withoutPhotos
+            Disk.sessions.async { store.forget(id) }
+        }
+    }
+
+    // MARK: - Salvar
+
+    /// Salva o evento um instante depois (várias mudanças seguidas viram uma
+    /// gravação só, fora da tela).
+    func saveLater(_ id: UUID) {
+        pendingSaves.insert(id)
+        scheduleSave(after: .seconds(2))
+    }
+
+    private func scheduleSave(after delay: Duration) {
+        guard saveTimer == nil else { return }
+        saveTimer = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.saveTimer = nil
+            await self.save(self.pendingSaves)
+        }
+    }
+
+    /// Salva o evento agora e espera terminar (o andamento da importação).
+    func saveNow(_ id: UUID) async { await save([id]) }
+
+    private func save(_ ids: Set<UUID>) async {
+        let snapshots = ids.compactMap { session($0) }
+        pendingSaves.subtract(ids)
+        guard !snapshots.isEmpty else { return }
+        for session in snapshots { savesInFlight[session.id, default: 0] += 1 }
+        let store = sessionStore
+        let failures = await Disk.run(on: Disk.sessions) { () -> [UUID: String] in
+            var failures: [UUID: String] = [:]
+            for session in snapshots {
+                do { try store.save(session) } catch { failures[session.id] = error.localizedDescription }
+            }
+            return failures
+        }
+        for session in snapshots {
+            let count = (savesInFlight[session.id] ?? 1) - 1
+            savesInFlight[session.id] = count > 0 ? count : nil
+        }
+        saved(failures)
+    }
+
+    /// Não deu para salvar (disco cheio): avisa uma vez e continua tentando.
+    private func saved(_ failures: [UUID: String]) {
+        for id in failures.keys where session(id) != nil { pendingSaves.insert(id) }
+        if let reason = failures.values.first {
+            log.write("não salvou \(failures.count) eventos: \(reason)")
+            if !saveTroubleShown {
+                saveTroubleShown = true
+                alert = AppAlert(title: "Não foi possível salvar", message: "\(reason)\n\nO app continua tentando. Libere espaço no Mac antes de fechar o app, para não perder as últimas escolhas.")
+            }
+            scheduleSave(after: .seconds(15))
+        } else if pendingSaves.isEmpty {
+            saveTroubleShown = false
+        }
+        releaseUnused()
+    }
+
+    /// Grava agora tudo o que estava esperando (ao fechar o app).
+    func saveAllNow() {
+        saveTimer?.cancel()
+        saveTimer = nil
+        let snapshots = pendingSaves.compactMap { session($0) }
+        pendingSaves = []
+        let store = sessionStore
+        // Espera a gravação em andamento e grava o que falta, na ordem.
+        let failed = Disk.sessions.sync { () -> Set<UUID> in
+            var failed = Set<UUID>()
+            for session in snapshots where (try? store.save(session)) == nil { failed.insert(session.id) }
+            return failed
+        }
+        if !failed.isEmpty {
+            log.write("não salvou \(failed.count) eventos")
+            pendingSaves = failed
+            scheduleSave(after: .seconds(15))
+        }
+    }
+
+    // MARK: - Arquivos com defeito
+
+    /// Mostra o que não abriu direito e o que foi recuperado.
+    func showProblems() {
+        let problems = safety.takeProblems()
+        guard !problems.isEmpty else { return }
+        for problem in problems { log.write("arquivo com defeito: recuperados \(problem.recovered ?? 0), perdidos \(problem.lost ?? 0)") }
+        alert = AppAlert(
+            title: problems.count == 1 ? "Um arquivo do app estava com defeito" : "\(problems.count) arquivos do app estavam com defeito",
+            message: problems.prefix(6).map(\.text).joined(separator: "\n\n") + "\n\nOs arquivos originais ficaram guardados."
+        )
+    }
+
+    // MARK: - Tirar da lista
+
+    /// Tira o evento da lista e guarda a análise dele numa pasta (nil = não deu).
+    func takeEventOut(_ id: UUID) async -> URL? {
+        guard !isBusy(id), await loadPhotos(of: id) || session(id) != nil else { return nil }
+        // O que você decidiu há pouco ainda vai para os XMP e para o perfil.
+        await settleSidecars(id)
+        await learnReviews(of: id)
+        guard !isBusy(id), let session = session(id) else { return nil }
+        log.write("\(ActivityLog.label(id)): saiu da lista")
+        let store = sessionStore, folder = newRemovedFolder()
+        let error = await Disk.run(on: Disk.sessions) { () -> String? in
+            do {
+                if session.isLoaded { try store.save(session) }
+                try store.delete(id, keepingIn: folder)
+            } catch {
+                return error.localizedDescription
+            }
+            return nil
+        }
+        if let error {
+            alert = AppAlert(title: "Não foi possível remover o evento", message: error)
+            return nil
+        }
+        dropEvent(id)
+        return folder
+    }
+
+    /// Tira da lista e solta tudo o que o app guardava dele na memória.
+    func dropEvent(_ id: UUID) {
+        sessions.removeAll { $0.id == id }
+        pendingSaves.remove(id)
+        pendingSidecars.removeValue(forKey: id)?.completions.forEach { $0(SidecarBatch.Report()) }
+        sidecarTimers.removeValue(forKey: id)?.cancel()
+        reviewTimers.removeValue(forKey: id)?.cancel()
+        cloudWatch.removeValue(forKey: id)?.cancel()
+        calculations[id] = nil
+        choicesBefore[id] = nil
+        replanning.remove(id)
+        jobs[id] = nil
+        extraCopies[id] = nil
+        live[id] = nil
+        lightroomEdits[id] = nil
+        lightroomEdited[id] = nil
+        eventsOnCard.remove(id)
+        cloudOnly[id] = nil
+        cloudDownloads.remove(id)
+        reviewRequests[id] = nil
+        criterionOffers[id] = nil
+        eventSelections[id] = nil
+        recentlyOpened.removeAll { $0 == id }
+        if selection == .session(id) { selection = .home }
+    }
+
+    /// Traz de volta um evento tirado da lista.
+    func bringBackEvent(_ id: UUID, from folder: URL) async -> Bool {
+        guard session(id) == nil else { return false }
+        let store = sessionStore
+        guard let back = await Disk.run(on: Disk.sessions, { (try? store.restore(id, from: folder)) ?? nil }) else { return false }
+        insert(back)
+        return true
+    }
+}

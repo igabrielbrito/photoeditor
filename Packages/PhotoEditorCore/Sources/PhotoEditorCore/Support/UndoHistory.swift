@@ -5,7 +5,8 @@ import Foundation
 /// Quem usa aplica cada passo e devolve o contrário dele, que vai para o outro
 /// lado da história.
 public struct UndoHistory<Change: Sendable>: Sendable {
-    public struct Step: Sendable {
+    public struct Step: Sendable, Identifiable {
+        public let id = UUID()
         /// O que foi feito ("Rejeitar 3 Fotos").
         public var name: String
         /// Evento a que o passo pertence.
@@ -45,11 +46,11 @@ public struct UndoHistory<Change: Sendable>: Sendable {
 
     /// Uma ação nova: o que tinha sido desfeito não volta mais.
     /// - Parameter merging: junta o passo anterior do mesmo grupo com este e
-    ///   devolve a mudança e o peso dos dois juntos.
-    public mutating func record(_ step: Step, merging: ((_ previous: Change, _ new: Change) -> (Change, weight: Int))? = nil) {
+    ///   devolve a mudança e o peso dos dois juntos (nil = não dá para juntar).
+    public mutating func record(_ step: Step, merging: ((_ previous: Change, _ new: Change) -> (Change, weight: Int)?)? = nil) {
         undone = []
-        if let merging, let group = step.group, let last = done.last, last.group == group, last.event == step.event {
-            let (change, weight) = merging(last.change, step.change)
+        if let merging, let group = step.group, let last = done.last, last.group == group, last.event == step.event,
+           let (change, weight) = merging(last.change, step.change) {
             done[done.count - 1] = Step(name: step.name, event: step.event, weight: weight, group: group, change: change)
         } else {
             done.append(step)
@@ -73,11 +74,12 @@ public struct UndoHistory<Change: Sendable>: Sendable {
         return step
     }
 
-    /// As fotos do evento foram analisadas de novo: voltar às decisões de
-    /// antes não faz mais sentido.
-    public mutating func forget(event: UUID) {
-        done.removeAll { $0.event == event }
-        undone.removeAll { $0.event == event }
+    /// As fotos do evento foram analisadas de novo: voltar ao que o app tinha
+    /// calculado antes não faz mais sentido.
+    /// - Parameter condition: quais passos esquecer (de fábrica, todos os do evento).
+    public mutating func forget(event: UUID, where condition: (Change) -> Bool = { _ in true }) {
+        done.removeAll { $0.event == event && condition($0.change) }
+        undone.removeAll { $0.event == event && condition($0.change) }
     }
 
     private mutating func trim() {

@@ -1,0 +1,86 @@
+import Foundation
+import PhotoEditorCore
+
+public extension AppModel {
+    // MARK: - Manter e rejeitar
+
+    /// Mantém ou rejeita fotos (nil = volta à decisão do app) e atualiza os XMP
+    /// logo depois. Foto que você decidiu fica travada: mudar a seleção ou
+    /// analisar de novo não muda mais a decisão, mesmo quando ela é igual à do app.
+    func setVerdict(_ verdict: Verdict?, for photoIDs: [String], in id: UUID) {
+        guard session(id)?.isLoaded == true else { return }
+        let before = change(Set(photoIDs), in: id) { photo in
+            photo.override = verdict
+            photo.reviewedInBulk = nil
+        }
+        guard !before.isEmpty else { return }
+        let photos = before.count == 1 ? "Foto" : "\(Format.number(before.count)) Fotos"
+        let name: String
+        switch verdict {
+        case .keep: name = "Manter \(photos)"
+        case .reject: name = "Rejeitar \(photos)"
+        case nil: name = "Voltar à Decisão do App"
+        }
+        record(UndoStep(name: name, event: id, weight: 1 + before.count / 20, change: .decisions(before.map(PhotoDecision.init))))
+    }
+
+    /// Na revisão, você concordou com a decisão do app: ela fica como sua.
+    func confirmVerdict(of photoID: String, in id: UUID) {
+        guard let photo = session(id)?.photos.first(where: { $0.id == photoID }) else { return }
+        setVerdict(photo.verdict, for: [photoID], in: id)
+    }
+
+    /// Tira da fila de revisão as fotos que faltam, do jeito que estão. Elas
+    /// não ensinam a seleção: a resposta foi do app, não sua.
+    func markAllReviewed(_ id: UUID) {
+        guard session(id)?.isLoaded == true, let before = update(id, { $0.markRestReviewed() }), !before.isEmpty else { return }
+        update(id) { $0.lastActivityAt = Date() }
+        record(UndoStep(name: "Marcar \(Format.number(before.count)) como Revisadas", event: id, weight: 1 + before.count / 20, change: .decisions(before.map(PhotoDecision.init))))
+    }
+
+    /// Troca a pré-edição de uma foto por outra versão (P&B, colorida, outro
+    /// preset). A escolha vale também quando o evento for refeito.
+    func useAlternative(_ alternativeID: String, for photoID: String, in id: UUID) {
+        guard let session = session(id), session.isLoaded else { return }
+        let choices = EventChoices(session)
+        let before = update(id) { $0.editPhotos([photoID]) { $0.useAlternative(alternativeID) } } ?? []
+        guard !before.isEmpty else { return }
+        update(id) { $0.lastActivityAt = Date() }
+        record(UndoStep(name: "Trocar Versão", event: id, change: .event(EventVersion(choices: choices, photos: before))))
+        queueSidecars(id, ids: [photoID], delay: .milliseconds(300)) { [weak self] report in
+            guard report.protected > 0 else { return }
+            self?.alert = AppAlert(
+                title: "A foto não mudou no Lightroom",
+                message: "\(photoID) já tem uma edição sua no Lightroom, então o app não mexeu nela. A versão escolhida fica guardada aqui."
+            )
+        }
+    }
+
+    // MARK: - Revisão
+
+    /// Abre a revisão do evento (numa janela própria).
+    func requestReview(_ id: UUID, scope: ReviewScope, startID: String? = nil) {
+        reviewRequests[id] = ReviewRequest(scope: scope, startID: startID)
+    }
+}
+
+extension AppModel {
+    /// Muda a decisão de fotos do evento, grava os XMP e ensina o app depois de
+    /// uma pausa. Devolve as que mudaram, como eram.
+    func change(_ ids: Set<String>, in id: UUID, _ change: (inout SessionPhoto) -> Void) -> [SessionPhoto] {
+        let before = update(id) { session -> [SessionPhoto] in
+            let before = session.editPhotos(ids, change)
+            if !before.isEmpty {
+                session.reviewsChanged = true
+                session.lastActivityAt = Date()
+            }
+            return before
+        } ?? []
+        guard !before.isEmpty else { return [] }
+        let changed = Set(before.map(\.id))
+        // Decidir e passar para a próxima é instantâneo: o disco vem depois.
+        queueSidecars(id, ids: changed, decided: changed, delay: .milliseconds(400))
+        learnLater(id)
+        return before
+    }
+}

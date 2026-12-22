@@ -1,9 +1,9 @@
+import Foundation
 import PhotoEditorCore
-import SwiftUI
 
 // Textos em português para os tipos do núcleo.
 
-extension CullReason {
+public extension CullReason {
     var label: String {
         switch self {
         case .blurry: return "Desfocada"
@@ -47,7 +47,7 @@ extension CullReason {
     }
 }
 
-extension FocusLevel {
+public extension FocusLevel {
     var label: String {
         switch self {
         case .off: return "Desligado"
@@ -71,7 +71,7 @@ extension FocusLevel {
     }
 }
 
-extension FocusTarget {
+public extension FocusTarget {
     var label: String {
         switch self {
         case .eyes: return "No olho"
@@ -82,8 +82,8 @@ extension FocusTarget {
 }
 
 /// Nome de cada ajuste do Lightroom.
-enum AdjustmentName {
-    static func label(_ key: String) -> String {
+public enum AdjustmentName {
+    public static func label(_ key: String) -> String {
         switch key {
         case "Exposure2012": return "Exposição"
         case "Contrast2012": return "Contraste"
@@ -104,7 +104,7 @@ enum AdjustmentName {
     }
 
     /// "+0,30 EV", "+12", "−8 mired"...
-    static func change(_ key: String, _ value: Double, temperatureInKelvin: Bool = false) -> String {
+    public static func change(_ key: String, _ value: Double, temperatureInKelvin: Bool = false) -> String {
         let sign = value > 0 ? "+" : (value < 0 ? "−" : "")
         let magnitude = abs(value)
         switch key {
@@ -118,7 +118,7 @@ enum AdjustmentName {
     }
 }
 
-extension CorrectionSummary {
+public extension CorrectionSummary {
     /// Texto curto para o aviso depois de aprender.
     var text: String {
         guard photoCount > 0 else { return "" }
@@ -135,14 +135,14 @@ extension CorrectionSummary {
     }
 }
 
-extension EquipmentInsight {
+public extension EquipmentInsight {
     /// "Textura +12 · Nitidez +8"
     var summary: String {
         adjustments.map { "\(AdjustmentName.label($0.key)) \(AdjustmentName.change($0.key, $0.value))" }.joined(separator: " · ")
     }
 }
 
-extension SceneAction {
+public extension SceneAction {
     var label: String {
         switch self {
         case .apply: return "Aplicar P&B"
@@ -152,7 +152,7 @@ extension SceneAction {
     }
 }
 
-extension AlternativeOutput {
+public extension AlternativeOutput {
     var label: String {
         switch self {
         case .keyword: return "Palavra-chave"
@@ -168,7 +168,7 @@ extension AlternativeOutput {
     }
 }
 
-extension SceneCategory {
+public extension SceneCategory {
     var label: String {
         switch self {
         case .backstage: return "Bastidores"
@@ -192,7 +192,7 @@ extension SceneCategory {
     }
 }
 
-extension PlanNote {
+public extension PlanNote {
     var label: String {
         switch self {
         case .exposureFromSubject: return "Exposição medida no rosto e nas pessoas"
@@ -235,7 +235,7 @@ extension PlanNote {
     }
 }
 
-extension EditAlternative.Reason {
+public extension EditAlternative.Reason {
     var label: String {
         switch self {
         case .backstage: return "Bastidores: testar em P&B"
@@ -248,7 +248,7 @@ extension EditAlternative.Reason {
     }
 }
 
-extension SceneClassifier {
+public extension SceneClassifier {
     /// Nomes dos equipamentos reconhecidos.
     static func equipmentName(_ key: String) -> String {
         switch key {
@@ -269,7 +269,7 @@ extension SceneClassifier {
     }
 }
 
-extension Format {
+public extension Format {
     /// Nome da cor para um matiz (0–360°).
     static func hueName(_ hue: Double) -> String {
         switch hue {
@@ -285,7 +285,7 @@ extension Format {
     }
 }
 
-extension RuleAction {
+public extension RuleAction {
     var label: String {
         switch self {
         case .reject: return "Rejeitar"
@@ -295,7 +295,7 @@ extension RuleAction {
     }
 }
 
-extension Rigor {
+public extension Rigor {
     var label: String {
         switch self {
         case .gentle: return "Suave"
@@ -305,7 +305,7 @@ extension Rigor {
     }
 }
 
-extension OutputSettings.RejectMarking {
+public extension OutputSettings.RejectMarking {
     var label: String {
         switch self {
         case .oneStar: return "1 estrela"
@@ -325,7 +325,7 @@ extension OutputSettings.RejectMarking {
     }
 }
 
-extension ImportSettings.FileTypes {
+public extension ImportSettings.FileTypes {
     var label: String {
         switch self {
         case .rawOnly: return "Só RAW"
@@ -334,7 +334,7 @@ extension ImportSettings.FileTypes {
     }
 }
 
-extension EditPlan.Source {
+public extension EditPlan.Source {
     var label: String {
         switch self {
         case .examples: return "Aprendido das suas edições"
@@ -344,7 +344,9 @@ extension EditPlan.Source {
     }
 }
 
-enum Format {
+public enum Format {}
+
+public extension Format {
     static let bytes: ByteCountFormatter = {
         let formatter = ByteCountFormatter()
         formatter.countStyle = .file
@@ -353,7 +355,22 @@ enum Format {
 
     static func size(_ value: Int64) -> String { bytes.string(fromByteCount: value) }
 
-    static func photos(_ count: Int) -> String { count == 1 ? "1 foto" : "\(count) fotos" }
+    /// "3.016"
+    static func number(_ value: Int) -> String {
+        let digits = String(value.magnitude)
+        var groups: [Substring] = []
+        var rest = digits[...]
+        while rest.count > 3 {
+            groups.insert(rest.suffix(3), at: 0)
+            rest = rest.dropLast(3)
+        }
+        return (value < 0 ? "−" : "") + ([rest] + groups).joined(separator: ".")
+    }
+
+    /// "1 foto", "3.016 fotos"
+    static func photos(_ count: Int) -> String { count == 1 ? "1 foto" : "\(number(count)) fotos" }
+    static func kept(_ count: Int) -> String { count == 1 ? "1 mantida" : "\(number(count)) mantidas" }
+    static func rejected(_ count: Int) -> String { count == 1 ? "1 rejeitada" : "\(number(count)) rejeitadas" }
 
     static func day(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "pt_BR")))
@@ -383,16 +400,19 @@ enum Format {
     }
 
     static func shutter(_ seconds: Double) -> String {
-        if seconds >= 1 { return String(format: "%.1f s", seconds) }
+        if seconds >= 1 { return "\(decimal(seconds, digits: seconds.truncatingRemainder(dividingBy: 1) < 0.05 ? 0 : 1)) s" }
         return "1/\(Int((1 / seconds).rounded())) s"
     }
 
     static func exposure(_ value: Double) -> String {
-        String(format: "%@%.2f EV", value > 0 ? "+" : "", value)
+        let text = decimal(value.magnitude)
+        // "−0,00" não diz nada.
+        guard text != "0,00" else { return "0,00 EV" }
+        return "\(value > 0 ? "+" : "−")\(text) EV"
     }
 }
 
-extension PredictionMethod {
+public extension PredictionMethod {
     var label: String {
         switch self {
         case .automatic: return "Automático"
@@ -412,7 +432,7 @@ extension PredictionMethod {
     }
 }
 
-extension AnalysisAnimation {
+public extension AnalysisAnimation {
     var label: String {
         switch self {
         case .full: return "Completa"
@@ -422,7 +442,7 @@ extension AnalysisAnimation {
     }
 }
 
-extension AnalysisSpeed {
+public extension AnalysisSpeed {
     var label: String {
         switch self {
         case .automatic: return "Automática"
@@ -432,7 +452,7 @@ extension AnalysisSpeed {
     }
 }
 
-extension Format {
+public extension Format {
     static let portuguese = Locale(identifier: "pt_BR")
 
     /// "112 MB/s"
@@ -440,12 +460,19 @@ extension Format {
         size(Int64(bytesPerSecond)) + "/s"
     }
 
+    /// "87%"
     static func percent(_ value: Double) -> String {
-        value.formatted(.percent.precision(.fractionLength(0)).locale(portuguese))
+        value.isFinite ? "\(number(Int((value * 100).rounded())))%" : "–"
     }
 
+    /// "0,35"
     static func decimal(_ value: Double, digits: Int = 2) -> String {
-        value.formatted(.number.precision(.fractionLength(digits)).locale(portuguese))
+        guard value.isFinite else { return "–" }
+        let text = String(format: "%.\(max(0, digits))f", locale: Locale(identifier: "en_US_POSIX"), abs(value))
+        let parts = text.split(separator: ".")
+        let whole = Int(parts[0]).map(number) ?? String(parts[0])
+        let isZero = !text.contains { $0 != "0" && $0 != "." }
+        return (value < 0 && !isZero ? "−" : "") + whole + (parts.count > 1 ? "," + parts[1] : "")
     }
 
     static func seconds(_ value: Double) -> String {
@@ -455,7 +482,7 @@ extension Format {
     }
 }
 
-extension LearningReport {
+public extension LearningReport {
     /// Resumo curto para avisos.
     var shortSummary: String {
         var parts: [String] = []
@@ -514,7 +541,7 @@ extension LearningReport {
     }
 }
 
-extension CullingCalibration.Lesson {
+public extension CullingCalibration.Lesson {
     var text: String {
         switch kind {
         case let .focus(camera, offset):
@@ -534,7 +561,7 @@ extension CullingCalibration.Lesson {
     }
 }
 
-extension CullingSettings {
+public extension CullingSettings {
     /// A regra do perfil que gera cada motivo de rejeição.
     func action(for reason: CullReason) -> RuleAction {
         switch reason {
@@ -563,9 +590,9 @@ extension CullingSettings {
     }
 }
 
-enum Remaining {
+public enum Remaining {
     /// "~40 s", "~3 min" (nil enquanto não dá para estimar).
-    static func estimate(fraction: Double, startedAt: Date, now: Date = Date()) -> String? {
+    public static func estimate(fraction: Double, startedAt: Date, now: Date = Date()) -> String? {
         let elapsed = now.timeIntervalSince(startedAt)
         guard fraction > 0.04, fraction < 1, elapsed > 2 else { return nil }
         let left = elapsed / fraction * (1 - fraction)
@@ -574,7 +601,7 @@ enum Remaining {
     }
 }
 
-extension RecencyPreference {
+public extension RecencyPreference {
     var label: String {
         switch self {
         case .off: return "Não"
@@ -594,7 +621,7 @@ extension RecencyPreference {
     }
 }
 
-extension CroppingMode {
+public extension CroppingMode {
     var label: String {
         switch self {
         case .off: return "Não mexer"
@@ -610,7 +637,7 @@ extension CroppingMode {
     }
 }
 
-extension StyleIntensity {
+public extension StyleIntensity {
     var label: String {
         switch self {
         case .natural: return "Natural"
@@ -624,6 +651,48 @@ extension StyleIntensity {
         case .natural: return "Metade do visual do perfil (contraste, cor, curva, textura). Exposição e balanço de branco continuam certos."
         case .balanced: return "Três quartos do visual do perfil. Exposição e balanço de branco continuam certos."
         case .full: return "O visual do perfil inteiro, como nas suas edições."
+        }
+    }
+}
+
+public extension JobProgress {
+    /// O que está acontecendo, em uma linha.
+    var title: String {
+        switch phase {
+        case .scanning: return "Procurando fotos…"
+        case .copying: return "Copiando \(Format.number(min(completed + 1, max(total, 1)))) de \(Format.number(total))"
+        case .analyzing: return "Analisando \(Format.number(completed)) de \(Format.number(total))"
+        case .refining: return "Conferindo rajadas: \(Format.number(completed)) de \(Format.number(total))"
+        case .deciding: return "Selecionando e escolhendo ajustes…"
+        case .writing: return "Gravando ajustes: \(Format.number(completed)) de \(Format.number(total))"
+        case .done: return "Pronto"
+        case let .failed(reason): return reason
+        }
+    }
+
+    /// Uma palavra, para onde o espaço é pequeno.
+    var phaseName: String {
+        switch phase {
+        case .scanning: return "Lendo"
+        case .copying: return "Copiando"
+        case .analyzing: return "Analisando"
+        case .refining: return "Conferindo"
+        case .deciding: return "Selecionando"
+        case .writing: return "Gravando"
+        case .done: return "Pronto"
+        case .failed: return "Interrompido"
+        }
+    }
+}
+
+public extension DataProblem {
+    /// O que aconteceu com o arquivo, para o aviso.
+    var text: String {
+        if let restoredFrom { return "\(what): voltou da cópia de segurança de \(Format.shortDay(restoredFrom))." }
+        switch (recovered ?? 0, lost ?? 0) {
+        case (0, _): return "\(what): não deu para recuperar."
+        case let (saved, 0): return "\(what): recuperado (\(Format.number(saved)))."
+        case let (saved, lost): return "\(what): \(Format.number(saved)) recuperados e \(Format.number(lost)) perdidos."
         }
     }
 }

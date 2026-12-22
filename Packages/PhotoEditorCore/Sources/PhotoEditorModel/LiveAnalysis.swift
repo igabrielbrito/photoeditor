@@ -1,95 +1,63 @@
 import Foundation
 import PhotoEditorCore
 
-/// O que a importação está fazendo agora, foto a foto (para a tela de análise).
-enum PipelineEvent: Sendable {
-    case copying(fileName: String, bytesPerSecond: Double?)
-    case analysisStarted(total: Int, exampleCount: Int, method: PredictionMethod?, presetName: String?)
-    case analyzed(PhotoActivity)
-    /// Segunda passada nas rajadas.
-    case refining(total: Int)
-    case decided(DecisionSummary)
-    case writing
-}
-
-struct PhotoActivity: Sendable {
-    var id: String
-    var thumbnail: URL
-    var faces: Int
-    var iso: Double?
-    var likelyBlurry: Bool
-    var overexposed: Bool
-    var presetName: String?
-    var reference: String?
-    var exposure: Double?
-    var denoise: Bool
-    var scene: SceneCategory? = nil
-    /// Equipamento reconhecido (chave do núcleo), quando é bastidores.
-    var equipment: String? = nil
-    var monochrome = false
-    var suggestion = false
-    var smiling = false
-    var handsRaised = false
-    /// Exposição medida no rosto/assunto.
-    var subjectExposure = false
-    var protectedBlacks = false
-}
-
-struct DecisionSummary: Sendable, Equatable {
-    var kept: Int
-    var rejected: Int
-    var reasons: [CullReason: Int]
-    var sequences: Int
-    var presetUsage: [String: Int]
-    var denoiseSuggested: Int
-    var monochrome = 0
-    var suggestions = 0
-    var needsReview = 0
-}
-
 /// Uma linha de status ("IMG_4231 → Palco Quente · parecida com IMG_0102").
-struct ActivityLine: Identifiable, Equatable {
-    enum Tone: Equatable { case neutral, positive, attention }
+public struct ActivityLine: Identifiable, Equatable, Sendable {
+    public enum Tone: Equatable, Sendable { case neutral, positive, attention }
 
-    let id = UUID()
-    var symbol: String
-    var text: String
-    var tone: Tone = .neutral
+    public let id = UUID()
+    public var symbol: String
+    public var text: String
+    public var tone: Tone
+
+    public init(symbol: String, text: String, tone: Tone = .neutral) {
+        self.symbol = symbol
+        self.text = text
+        self.tone = tone
+    }
 }
 
-struct RecentPhoto: Identifiable, Equatable {
-    var id: String
-    var thumbnail: URL
-    var flagged: Bool
+public struct RecentPhoto: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var thumbnail: URL
+    public var flagged: Bool
+
+    public init(id: String, thumbnail: URL, flagged: Bool) {
+        self.id = id
+        self.thumbnail = thumbnail
+        self.flagged = flagged
+    }
 }
 
 /// Estado ao vivo de uma importação, alimentado pelos eventos do pipeline.
-struct LiveAnalysis: Equatable {
-    var line: ActivityLine?
-    var lineUpdatedAt = Date.distantPast
-    var recent: [RecentPhoto] = []
-    var analyzed = 0
-    var faces = 0
-    var likelyBlurry = 0
-    var denoise = 0
-    var monochrome = 0
-    var suggestions = 0
-    var smiles = 0
-    var presetCounts: [String: Int] = [:]
-    var exampleCount = 0
-    var method: PredictionMethod?
-    var copySpeed: Double?
+public struct LiveAnalysis: Equatable, Sendable {
+    public var line: ActivityLine?
+    public var lineUpdatedAt = Date.distantPast
+    public var recent: [RecentPhoto] = []
+    public var analyzed = 0
+    public var faces = 0
+    public var likelyBlurry = 0
+    public var denoise = 0
+    public var monochrome = 0
+    public var suggestions = 0
+    public var smiles = 0
+    public var presetCounts: [String: Int] = [:]
+    public var exampleCount = 0
+    public var method: PredictionMethod?
+    public var copySpeed: Double?
     /// Aumenta a cada acontecimento que merece uma "ondulação" no brilho.
-    var pulses = 0
+    public var pulses = 0
     /// Fotos por segundo (suavizado) — controla a velocidade da animação.
-    var rate: Double = 0
-    var lastAnalyzedAt: Date?
-    var summary: DecisionSummary?
+    public var rate: Double = 0
+    public var lastAnalyzedAt: Date?
+    public var summary: DecisionSummary?
 
-    static let recentLimit = 40
-    static let minimumLineInterval: TimeInterval = 0.55
+    public static let recentLimit = 40
+    public static let minimumLineInterval: TimeInterval = 0.55
 
-    mutating func apply(_ event: PipelineEvent, now: Date = Date()) {
+    public init() {}
+
+    public mutating func apply(_ event: PipelineEvent, now: Date = Date()) {
         switch event {
         case let .copying(fileName, speed):
             copySpeed = speed ?? copySpeed
@@ -187,7 +155,7 @@ struct LiveAnalysis: Equatable {
     }
 
     /// Presets mais usados até agora, com a fração de cada um.
-    var presetShares: [(name: String, share: Double)] {
+    public var presetShares: [(name: String, share: Double)] {
         let total = Double(presetCounts.values.reduce(0, +))
         guard total > 0 else { return [] }
         return presetCounts
@@ -196,7 +164,7 @@ struct LiveAnalysis: Equatable {
             .map { (name: $0.key, share: Double($0.value) / total) }
     }
 
-    static func == (lhs: LiveAnalysis, rhs: LiveAnalysis) -> Bool {
+    public static func == (lhs: LiveAnalysis, rhs: LiveAnalysis) -> Bool {
         lhs.line == rhs.line && lhs.analyzed == rhs.analyzed && lhs.recent == rhs.recent && lhs.pulses == rhs.pulses
             && lhs.summary == rhs.summary && lhs.copySpeed == rhs.copySpeed
     }

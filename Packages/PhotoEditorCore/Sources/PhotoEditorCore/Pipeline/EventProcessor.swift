@@ -30,9 +30,11 @@ public enum EventProcessor {
     // MARK: - O que vale no evento
 
     /// Seleção em uso: a ajustada no evento, senão a do perfil. Um evento
-    /// importado sem pré-seleção continua sem ela.
+    /// importado sem pré-seleção continua sem ela. O que o app aprendeu sobre o
+    /// foco de cada câmera vem sempre do perfil (não é um ajuste seu do evento).
     public static func culling(for session: ImportSession, profile: Profile?) -> CullingSettings {
         var settings = session.cullingOverride ?? profile?.culling ?? CullingSettings()
+        if let profile { settings.learnedFocusOffsets = profile.culling.learnedFocusOffsets }
         if let enabled = session.cullingEnabled { settings.enabled = enabled }
         return settings
     }
