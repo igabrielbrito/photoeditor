@@ -30,7 +30,7 @@ enum ImportTest {
     static func startIfRequested() {
         guard let folder = AppInfo.testFolder else { return }
         let path = folder.appendingPathComponent("resultado.txt").path
-        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        if !FileManager.default.fileExists(atPath: path) { _ = FileManager.default.createFile(atPath: path, contents: nil) }
         file = FileHandle(forWritingAtPath: path)
         _ = try? file?.seekToEnd()
         Task {
@@ -62,7 +62,12 @@ enum ImportTest {
         try preset(named: "Palco", "crs:Contrast2012=\"+40\" crs:Vibrance=\"+23\" crs:Exposure2012=\"+0.30\"")
             .write(to: presets.appendingPathComponent("Palco.xmp"), atomically: true, encoding: .utf8)
         model.importPresets([presets], into: profile.id)
-        try await wait(20, for: "o preset") { model.presets[profile.id]?.isEmpty == false }
+        try await wait(20, for: "o preset") { model.presets[profile.id]?.isEmpty == false && model.alert != nil }
+        // Fecha o aviso, como quem clica em OK: com ele aberto, a tela de
+        // importação não aparece.
+        await pause(500)
+        model.alert = nil
+        await pause(500)
 
         let card = try await cardConnected(photos: 12, new: 12)
         let id = try await importPhotos(from: card, named: "Culto de Teste")

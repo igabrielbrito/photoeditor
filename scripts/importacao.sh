@@ -35,11 +35,13 @@ save() {
 python3 -m venv "$WORK/python" >/dev/null && "$WORK/python/bin/pip" install -q --disable-pip-version-check numpy pillow \
   && "$WORK/python/bin/python" "$HERE/cartao_de_teste.py" "$WORK/DCIM" "$WORK/depois" || problem "as fotos não foram desenhadas"
 
+# As datas dos arquivos são as mesmas nos dois: é por elas (com o nome e o
+# tamanho) que o app sabe o que já importou.
 make_card() {
   hdiutil create -quiet -size 220m -fs ExFAT -volname EOS_DIGITAL "$1" \
     && hdiutil attach -quiet -nobrowse "$1" \
-    && cp -R "$WORK/DCIM" "$VOLUME/" \
-    && { [[ -z "${2:-}" ]] || cp "$WORK/depois"/* "$VOLUME/DCIM/100EOS5D/"; } \
+    && cp -Rp "$WORK/DCIM" "$VOLUME/" \
+    && { [[ -z "${2:-}" ]] || cp -p "$WORK/depois"/* "$VOLUME/DCIM/100EOS5D/"; } \
     && hdiutil detach -quiet "$VOLUME"
 }
 make_card "$WORK/cartao1.dmg" && make_card "$WORK/cartao2.dmg" com-mais-fotos || problem "o cartão de mentira não foi criado"
