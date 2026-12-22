@@ -28,8 +28,7 @@ public enum FileCopier {
             throw FileCopyError.destinationExists(destination.lastPathComponent)
         }
         let partial = destination.deletingLastPathComponent()
-            .appendingPathComponent(".\(destination.lastPathComponent).partial")
-        try? fileManager.removeItem(at: partial)
+            .appendingPathComponent(".\(destination.lastPathComponent).\(UUID().uuidString.prefix(8)).partial")
         guard fileManager.createFile(atPath: partial.path, contents: nil) else {
             throw FileCopyError.cannotOpen(partial.lastPathComponent)
         }

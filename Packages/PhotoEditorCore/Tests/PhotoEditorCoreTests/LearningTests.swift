@@ -272,11 +272,14 @@ final class LiveAndTimingTests: XCTestCase {
         XCTAssertFalse(detector.add(300))
     }
 
-    func testTimingsAddParts() {
-        let first = ImportTimings(copySeconds: 60, analysisSeconds: 90, copiedFiles: 300, copiedBytes: 6_000_000_000, analyzedPhotos: 300)
-        let second = ImportTimings(copySeconds: 40, analysisSeconds: 60, copiedFiles: 200, copiedBytes: 4_000_000_000, analyzedPhotos: 200)
-        let total = first.adding(second)
-        XCTAssertEqual(total.parts, 2)
+    func testTimingsAddUpAcrossParts() {
+        var event = ImportSession(eventName: "Culto", folderPath: "/tmp/culto", profileID: UUID(), eventDate: Date())
+        for (seconds, files, bytes) in [(60.0, 300, Int64(6_000_000_000)), (40.0, 200, Int64(4_000_000_000))] {
+            event.addTimings { $0.copySeconds += seconds; $0.copiedFiles += files; $0.copiedBytes += bytes }
+            event.addTimings { $0.analysisSeconds += seconds * 1.5; $0.analyzedPhotos += files }
+        }
+        let total = event.timings!
+        XCTAssertEqual(total.copiedFiles, 500)
         XCTAssertEqual(total.totalSeconds, 250)
         XCTAssertEqual(total.copySpeed!, 100_000_000, accuracy: 1)
         XCTAssertEqual(total.photosPerSecond!, 500.0 / 150, accuracy: 0.001)

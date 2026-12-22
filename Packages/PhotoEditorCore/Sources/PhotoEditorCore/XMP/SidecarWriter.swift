@@ -61,6 +61,16 @@ public struct WrittenSidecar: Equatable, Codable, Sendable {
         result.appMarks = requested
         return result
     }
+
+    /// A edição da foto é sua, e o app conferiu o arquivo: a nota, o rótulo e
+    /// a bandeira de agora viram a referência. O hash continua o antigo: é por
+    /// ele que o app sabe que a edição não é dele.
+    mutating func sawInLightroom(_ file: Sidecar) {
+        appMarks = requested
+        rating = file.rating
+        label = file.label
+        pick = file.pick
+    }
 }
 
 extension Sidecar {

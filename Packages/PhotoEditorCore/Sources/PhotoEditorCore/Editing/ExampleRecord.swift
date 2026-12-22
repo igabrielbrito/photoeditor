@@ -278,3 +278,13 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         return result
     }
 }
+
+public extension Array where Element == ExampleRecord {
+    /// Os exemplos que valem para um evento: os que ensinam o perfil, mais as
+    /// correções dele. Sem evento, só os que ensinam o perfil.
+    func teaching(_ event: UUID?) -> [ExampleRecord] {
+        filter { example in
+            (example.scope ?? .profile) == .profile || (event != nil && example.sessionID == event)
+        }
+    }
+}

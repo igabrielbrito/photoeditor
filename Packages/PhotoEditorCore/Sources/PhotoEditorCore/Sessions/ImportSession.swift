@@ -100,6 +100,13 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
         isLoaded ? photos.filter { $0.effectiveDecision?.allReasons.contains(reason) ?? false }.count : summary.count(of: reason)
     }
 
+    /// Soma o tempo de uma etapa (ou de um pedaço dela).
+    public mutating func addTimings(_ change: (inout ImportTimings) -> Void) {
+        var value = timings ?? ImportTimings()
+        change(&value)
+        timings = value
+    }
+
     /// Refaz as contagens (depois de mudar as fotos).
     public mutating func refreshSummary() {
         if isLoaded { summary = EventSummary(photos) }
@@ -255,23 +262,6 @@ public struct ImportTimings: Codable, Equatable, Sendable {
     public var copySpeed: Double? { copySeconds > 0.5 ? Double(copiedBytes) / copySeconds : nil }
 
     public var photosPerSecond: Double? { analysisSeconds > 0.5 ? Double(analyzedPhotos) / analysisSeconds : nil }
-
-    /// Soma outra parte do mesmo evento.
-    public func adding(_ other: ImportTimings) -> ImportTimings {
-        var result = self
-        result.finishedAt = other.finishedAt ?? finishedAt
-        result.copySeconds += other.copySeconds
-        result.analysisSeconds += other.analysisSeconds
-        result.decisionSeconds += other.decisionSeconds
-        result.writeSeconds += other.writeSeconds
-        result.copiedFiles += other.copiedFiles
-        result.copiedBytes += other.copiedBytes
-        result.analyzedPhotos += other.analyzedPhotos
-        result.analysisMode = other.analysisMode ?? analysisMode
-        result.animation = other.animation ?? animation
-        result.parts += other.parts
-        return result
-    }
 }
 
 extension ImportTimings {

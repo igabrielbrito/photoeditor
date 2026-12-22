@@ -47,6 +47,15 @@ public enum ImportScanner {
         }
     }
 
+    /// Caminho de um arquivo dentro da pasta ("IMG_1234.CR2", "Dia 1/IMG_1234.CR2").
+    public static func relativePath(of url: URL, in folder: URL) -> String {
+        for (file, base) in [(url, folder), (url.resolvingSymlinksInPath(), folder.resolvingSymlinksInPath())] {
+            let parts = file.standardizedFileURL.pathComponents, root = base.standardizedFileURL.pathComponents
+            if parts.count > root.count, Array(parts.prefix(root.count)) == root { return parts.dropFirst(root.count).joined(separator: "/") }
+        }
+        return url.lastPathComponent
+    }
+
     /// Indica se o volume parece um cartão de câmera (tem pasta DCIM).
     public static func looksLikeCameraCard(_ volume: URL, fileManager: FileManager = .default) -> Bool {
         var isDirectory: ObjCBool = false
@@ -207,7 +216,7 @@ public enum CopyFailure: Equatable, Sendable {
     case stop(String)
 
     public static func classify(_ error: Error, sourceIsThere: Bool, destinationIsThere: Bool = true) -> CopyFailure {
-        if !sourceIsThere { return .stop("O cartão foi desconectado durante a cópia.") }
+        if !sourceIsThere { return .stop(sourceGone) }
         if !destinationIsThere { return .stop("A pasta de destino não está mais disponível.") }
         if let error = error as? FileCopyError {
             switch error {
@@ -233,6 +242,8 @@ public enum CopyFailure: Equatable, Sendable {
     }
 
     static let diskFull = "O disco do Mac encheu durante a cópia."
+    static let sourceGone = "O cartão foi desconectado durante a cópia."
+    static let sourceHanging = "O leitor de cartão parou de responder durante a cópia."
 }
 
 /// A ordem da cópia: cada arquivo uma vez e, no fim, mais uma tentativa nos
@@ -265,6 +276,14 @@ public struct CopyRun: Sendable {
         } else {
             again.append(item)
         }
+    }
+
+    /// Nada mais vai copiar: o que falta (com o arquivo em que parou) fica na lista.
+    public mutating func stop(at item: ImportItem, reason: String) {
+        let left = [item] + Array(waiting) + again
+        missing += left.map { MissingFile(name: $0.source.fileName, reason: reason) }
+        waiting = []
+        again = []
     }
 
     /// Tudo foi copiado e conferido: o cartão pode ser solto.
