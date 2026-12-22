@@ -538,7 +538,8 @@ public final class SessionStore: @unchecked Sendable {
     private static func normalized(_ photo: SessionPhoto) -> SessionPhoto {
         guard photo.analysis != nil, photo.analysis?.id != photo.id else { return photo }
         var photo = photo
-        photo.analysis?.id = photo.id
+        let id = photo.id
+        photo.analysis?.id = id
         return photo
     }
 

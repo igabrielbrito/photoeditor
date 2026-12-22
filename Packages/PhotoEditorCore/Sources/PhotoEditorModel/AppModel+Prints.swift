@@ -76,8 +76,10 @@ extension AppModel {
         guard !fresh.isEmpty else { return }
         update(id) { session in
             session.editPhotos(Set(fresh.keys)) { photo in
-                photo.analysis?.featurePrint = fresh[photo.id]
-                photo.analysis?.printRevision = revision
+                var analysis = photo.analysis
+                analysis?.featurePrint = fresh[photo.id]
+                analysis?.printRevision = revision
+                photo.analysis = analysis
             }
         }
     }

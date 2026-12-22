@@ -4,9 +4,11 @@ import Foundation
 public struct SessionPhoto: Identifiable, Equatable, Sendable {
     /// Nome do arquivo na pasta do evento.
     public var id: String
-    public var analysis: PhotoAnalysis?
-    public var decision: CullDecision?
-    public var plan: EditPlan?
+    @usableFromInline var boxedAnalysis: Boxed<PhotoAnalysis>
+    @usableFromInline var boxedDecision: Boxed<CullDecision>
+    @usableFromInline var boxedPlan: Boxed<EditPlan>
+    @usableFromInline var boxedWritten = Boxed<WrittenSidecar>(nil)
+    @usableFromInline var boxedAlternativeWritten = Boxed<WrittenSidecar>(nil)
     /// Decisão manual na revisão (tem prioridade sobre a automática).
     public var override: Verdict?
     /// Hash do último sidecar que o app gravou (para não sobrescrever edições suas).
@@ -18,10 +20,6 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
     public var alternativeFile: String?
     /// Hash do sidecar gravado na cópia.
     public var alternativeSidecarHash: String?
-    /// O que o app gravou no XMP (para reconhecer depois o que você mudou no Lightroom).
-    public var written: WrittenSidecar?
-    /// O mesmo, para a cópia com a versão alternativa.
-    public var alternativeWritten: WrittenSidecar?
     /// Analisar de novo (a análise antiga continua valendo até a nova chegar).
     public var needsAnalysis: Bool?
     /// Marcada como revisada junto com outras ("Marcar Todas como Revisadas"):
@@ -30,15 +28,44 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
 
     public init(id: String, analysis: PhotoAnalysis? = nil, decision: CullDecision? = nil, plan: EditPlan? = nil, override: Verdict? = nil, writtenSidecarHash: String? = nil, error: String? = nil, preferredVersion: EditAlternative.Reason? = nil, alternativeFile: String? = nil, alternativeSidecarHash: String? = nil) {
         self.id = id
-        self.analysis = analysis
-        self.decision = decision
-        self.plan = plan
+        boxedAnalysis = Boxed(analysis)
+        boxedDecision = Boxed(decision)
+        boxedPlan = Boxed(plan)
         self.override = override
         self.writtenSidecarHash = writtenSidecarHash
         self.error = error
         self.preferredVersion = preferredVersion
         self.alternativeFile = alternativeFile
         self.alternativeSidecarHash = alternativeSidecarHash
+    }
+
+    // As partes grandes (ver `Boxed`).
+
+    public var analysis: PhotoAnalysis? {
+        @inlinable get { boxedAnalysis.value }
+        @inlinable set { boxedAnalysis = Boxed(newValue) }
+    }
+
+    public var decision: CullDecision? {
+        @inlinable get { boxedDecision.value }
+        @inlinable set { boxedDecision = Boxed(newValue) }
+    }
+
+    public var plan: EditPlan? {
+        @inlinable get { boxedPlan.value }
+        @inlinable set { boxedPlan = Boxed(newValue) }
+    }
+
+    /// O que o app gravou no XMP (para reconhecer depois o que você mudou no Lightroom).
+    public var written: WrittenSidecar? {
+        @inlinable get { boxedWritten.value }
+        @inlinable set { boxedWritten = Boxed(newValue) }
+    }
+
+    /// O mesmo, para a cópia com a versão alternativa.
+    public var alternativeWritten: WrittenSidecar? {
+        @inlinable get { boxedAlternativeWritten.value }
+        @inlinable set { boxedAlternativeWritten = Boxed(newValue) }
     }
 
     /// Falta analisar (nunca analisada, ou marcada para analisar de novo).
@@ -134,5 +161,23 @@ extension SessionPhoto: Codable {
         alternativeWritten = c.optional(.alternativeWritten)
         needsAnalysis = c.optional(.needsAnalysis)
         reviewedInBulk = c.optional(.reviewedInBulk)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(analysis, forKey: .analysis)
+        try c.encodeIfPresent(decision, forKey: .decision)
+        try c.encodeIfPresent(plan, forKey: .plan)
+        try c.encodeIfPresent(override, forKey: .override)
+        try c.encodeIfPresent(writtenSidecarHash, forKey: .writtenSidecarHash)
+        try c.encodeIfPresent(error, forKey: .error)
+        try c.encodeIfPresent(preferredVersion, forKey: .preferredVersion)
+        try c.encodeIfPresent(alternativeFile, forKey: .alternativeFile)
+        try c.encodeIfPresent(alternativeSidecarHash, forKey: .alternativeSidecarHash)
+        try c.encodeIfPresent(written, forKey: .written)
+        try c.encodeIfPresent(alternativeWritten, forKey: .alternativeWritten)
+        try c.encodeIfPresent(needsAnalysis, forKey: .needsAnalysis)
+        try c.encodeIfPresent(reviewedInBulk, forKey: .reviewedInBulk)
     }
 }
