@@ -14,16 +14,8 @@ struct ReviewWindow: View {
     @Environment(\.appearsActive) private var appearsActive
     let sessionID: UUID
 
-    @State private var scope: ReviewScope = .remaining
-    /// As fotos escolhidas na grade, se a revisão foi aberta com elas.
-    @State private var chosen: [String] = []
-    /// Fixa enquanto você revisa: decidir não tira a foto da lista.
-    @State private var queue: [String] = []
-    /// Onde cada foto da fila está no evento.
-    @State private var positions: [String: Int] = [:]
-    @State private var index = 0
-    @State private var finished = false
-    @State private var isReady = false
+    /// A fila, depois que as fotos do evento estão abertas.
+    @State private var list: ReviewList?
     @State private var closeUp = false
     @State private var showsEdit = false
     @State private var motion = ReviewMotion()
@@ -39,8 +31,8 @@ struct ReviewWindow: View {
     var body: some View {
         Group {
             if let session {
-                if isReady, session.isLoaded {
-                    review(session)
+                if let list, session.isLoaded {
+                    review(session, list)
                 } else {
                     ProgressView("Abrindo as fotos…")
                         .controlSize(.large)
@@ -59,8 +51,9 @@ struct ReviewWindow: View {
         .task {
             model.hold(sessionID)
             await model.loadPhotos(of: sessionID)
-            start(model.reviewRequests.removeValue(forKey: sessionID) ?? ReviewRequest(scope: .remaining))
-            isReady = true
+            let list = ReviewList(model: model, event: sessionID)
+            list.open(model.reviewRequests.removeValue(forKey: sessionID) ?? ReviewRequest(scope: .remaining))
+            self.list = list
             installScrollMonitor()
             if Demo.showsEdit {
                 try? await Task.sleep(for: .milliseconds(500))
@@ -83,39 +76,32 @@ struct ReviewWindow: View {
         }
     }
 
-    private func review(_ session: ImportSession) -> some View {
+    private func review(_ session: ImportSession, _ list: ReviewList) -> some View {
         VStack(spacing: 0) {
-            ReviewStage(
-                photo: finished ? nil : current,
+            CurrentPhoto(
+                list: list,
+                event: sessionID,
                 folder: session.folderURL,
                 thumbnails: model.place.thumbnails(for: sessionID),
                 showsCamera: session.summary.cameras.count > 1,
                 motion: motion,
                 mouseGestures: mouseGestures && !showingShortcuts,
                 closeUp: closeUp,
-                editOf: showsEdit ? sessionID : nil,
+                showsEdit: showsEdit,
+                onArrive: arrived,
                 onDecide: decide
             )
             .overlay {
-                if finished { completion(session) }
+                if list.isFinished { completion(session, list) }
             }
-            Filmstrip(
-                queue: queue,
-                current: finished || !queue.indices.contains(index) ? nil : queue[index],
-                thumbnails: model.place.thumbnails(for: sessionID),
-                photo: { photo($0, in: session) }
-            ) { id in
-                guard let position = queue.firstIndex(of: id) else { return }
-                finished = false
-                index = position
-            }
+            Filmstrip(list: list, thumbnails: model.place.thumbnails(for: sessionID))
         }
         .overlay {
             ReviewGlow(motion: motion)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
-        .toolbar { toolbar(session) }
+        .toolbar { toolbar(session, list) }
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
@@ -124,14 +110,14 @@ struct ReviewWindow: View {
         .onChange(of: model.reviewRequests[sessionID]) { _, request in
             guard let request else { return }
             model.reviewRequests[sessionID] = nil
-            start(request)
+            list.open(request)
+            motion.reset()
         }
         .onChange(of: model.lastUndone) { _, undone in
-            if let undone { show(undone) }
+            if let undone, list.follow(undone) { motion.reset() }
         }
-        .onChange(of: session.summary.decided) { addNewPhotos() }
-        .onChange(of: index) { arrived() }
-        .onChange(of: queue) { arrived() }
+        .onChange(of: session.summary.decided) { list.addNewPhotos() }
+        .onChange(of: list.queue) { openAhead() }
         .onChange(of: appearsActive) {
             guard !appearsActive, !Demo.showsEdit else { return }
             closeUp = false
@@ -149,15 +135,15 @@ struct ReviewWindow: View {
     // MARK: - Barra de ferramentas
 
     @ToolbarContentBuilder
-    private func toolbar(_ session: ImportSession) -> some ToolbarContent {
+    private func toolbar(_ session: ImportSession, _ list: ReviewList) -> some ToolbarContent {
         let summary = session.summary
         ToolbarItem(placement: .principal) {
-            Picker("Revisar", selection: Binding(get: { scope }, set: { rebuild($0, startID: nil) })) {
+            Picker("Revisar", selection: Binding(get: { list.scope }, set: { show($0) })) {
                 Text("Faltam \(Format.number(summary.toReview))").tag(ReviewScope.remaining)
                 Text("Todas").tag(ReviewScope.all)
                 Text("Mantidas").tag(ReviewScope.kept)
                 Text("Rejeitadas").tag(ReviewScope.rejected)
-                if !chosen.isEmpty { Text("Escolhidas").tag(ReviewScope.chosen) }
+                if !list.chosen.isEmpty { Text("Escolhidas").tag(ReviewScope.chosen) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -187,7 +173,7 @@ struct ReviewWindow: View {
                 Divider()
                 Button("Marcar as que Faltam como Revisadas", systemImage: "checkmark.circle") {
                     model.markAllReviewed(sessionID)
-                    rebuild(scope, startID: nil)
+                    show(list.scope)
                 }
                 .disabled(summary.toReview == 0)
                 .help("Saem da fila do jeito que estão. O app não aprende com elas, e dá para desfazer.")
@@ -210,14 +196,14 @@ struct ReviewWindow: View {
 
     // MARK: - Fim da fila
 
-    private func completion(_ session: ImportSession) -> some View {
+    private func completion(_ session: ImportSession, _ list: ReviewList) -> some View {
         let summary = session.summary, left = summary.toReview, isBusy = model.isBusy(sessionID)
         return VStack(spacing: 14) {
             Image(systemName: left == 0 ? "checkmark.circle.fill" : "checkmark.circle")
                 .font(.system(size: 44))
                 .foregroundStyle(.green)
                 .accessibilityHidden(true)
-            Text(left == 0 ? (isBusy ? "Tudo revisado até aqui" : "Tudo revisado") : (queue.isEmpty ? "Nada para revisar aqui" : "Fim desta lista"))
+            Text(left == 0 ? (isBusy ? "Tudo revisado até aqui" : "Tudo revisado") : (list.queue.isEmpty ? "Nada para revisar aqui" : "Fim desta lista"))
                 .font(.title2.weight(.semibold))
             Text(left == 0
                  ? (isBusy ? "As fotos em análise entram aqui quando ficarem prontas." : "\(Format.kept(summary.kept)) e \(Format.rejected(summary.rejected)).")
@@ -229,15 +215,12 @@ struct ReviewWindow: View {
                     .frame(maxWidth: 380)
             }
             HStack {
-                if !queue.isEmpty {
-                    Button("Voltar ao Começo") {
-                        finished = false
-                        index = 0
-                    }
+                if !list.queue.isEmpty {
+                    Button("Voltar ao Começo") { list.restart() }
                 }
                 if left > 0 {
                     Button("Concluir") { close() }
-                    Button("Revisar as que Faltam") { rebuild(.remaining, startID: nil) }
+                    Button("Revisar as que Faltam") { show(.remaining) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 } else {
@@ -253,53 +236,6 @@ struct ReviewWindow: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 
-    // MARK: - A fila
-
-    private func start(_ request: ReviewRequest) {
-        chosen = request.chosen
-        rebuild(request.scope, startID: request.startID)
-    }
-
-    private func rebuild(_ newScope: ReviewScope, startID: String?) {
-        scope = newScope
-        let photos = session?.photos ?? []
-        positions = Dictionary(photos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        if newScope == .chosen {
-            queue = chosen.filter { positions[$0] != nil }
-        } else {
-            queue = model.reviewQueue(newScope, of: sessionID)
-        }
-        index = startID.flatMap { queue.firstIndex(of: $0) } ?? 0
-        finished = queue.isEmpty
-        motion.reset()
-    }
-
-    /// Outro cartão do evento terminou de ser analisado: as fotos novas entram
-    /// no fim da fila, sem mexer na que você está vendo.
-    private func addNewPhotos() {
-        let photos = session?.photos ?? []
-        positions = Dictionary(photos.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let known = Set(queue)
-        let new = model.reviewQueue(scope, of: sessionID).filter { !known.contains($0) }
-        guard !new.isEmpty else { return }
-        let wasFinished = finished
-        queue += new
-        if wasFinished {
-            index = queue.count - new.count
-            finished = false
-        }
-    }
-
-    private func photo(_ id: String, in session: ImportSession) -> SessionPhoto? {
-        if let position = positions[id], session.photos.indices.contains(position), session.photos[position].id == id { return session.photos[position] }
-        return session.photos.first { $0.id == id }
-    }
-
-    private var current: SessionPhoto? {
-        guard !finished, queue.indices.contains(index), let session else { return nil }
-        return photo(queue[index], in: session)
-    }
-
     // MARK: - Teclas
 
     private func press(_ press: KeyPress) -> KeyPress.Result {
@@ -308,9 +244,9 @@ struct ReviewWindow: View {
               let command = PhotoCommand.command(for: key, in: .review) else { return .ignored }
         switch command {
         case .closeUp:
-            closeUp = press.phase != .up && current != nil
+            closeUp = press.phase != .up && list?.current != nil
         case .edited:
-            showsEdit = press.phase != .up && current != nil
+            showsEdit = press.phase != .up && list?.current != nil
         case .previous, .next:
             // Andar pode repetir com a tecla segurada; decidir, não.
             guard press.phase != .up else { return .ignored }
@@ -329,7 +265,7 @@ struct ReviewWindow: View {
     }
 
     private func decide(_ verdict: Verdict) {
-        guard let photo = current else { return }
+        guard let photo = list?.photo else { return }
         motion.launch(photo.id, verdict: verdict)
         model.setVerdict(verdict, for: [photo.id], in: sessionID)
         advance()
@@ -337,7 +273,7 @@ struct ReviewWindow: View {
 
     /// Aceita o que o app decidiu (a foto conta como revisada).
     private func accept() {
-        guard let photo = current else { return }
+        guard let photo = list?.photo else { return }
         motion.launch(photo.id, verdict: photo.verdict)
         model.confirmVerdict(of: photo.id, in: sessionID)
         advance()
@@ -345,27 +281,25 @@ struct ReviewWindow: View {
 
     /// A foto volta a ser decidida pelo app (deixa de contar como revisada).
     private func returnToAutomatic() {
-        guard let photo = current, photo.override != nil else { return }
+        guard let photo = list?.photo, photo.override != nil else { return }
         model.setVerdict(nil, for: [photo.id], in: sessionID)
     }
 
     private func advance() {
-        if index + 1 < queue.count {
-            index += 1
-        } else {
-            withAnimation(.smooth) { finished = true }
-        }
+        guard let list else { return }
+        // No fim da lista, o resumo aparece aos poucos.
+        if list.isLast { withAnimation(.smooth) { list.advance() } } else { list.advance() }
     }
 
     private func step(_ delta: Int) {
-        guard !queue.isEmpty else { return }
         motion.reset()
-        if finished {
-            finished = false
-            index = queue.count - 1
-        } else {
-            index = min(max(index + delta, 0), queue.count - 1)
-        }
+        list?.step(delta)
+    }
+
+    /// Outra lista de fotos, a partir da primeira.
+    private func show(_ scope: ReviewScope) {
+        list?.show(scope)
+        motion.reset()
     }
 
     // MARK: - Desfazer
@@ -377,33 +311,23 @@ struct ReviewWindow: View {
         if canUndo { model.undo() } else { NSSound.beep() }
     }
 
-    /// Volta para a foto que acabou de ser desfeita.
-    private func show(_ undone: UndoneStep) {
-        guard undone.event == sessionID else { return }
-        if undone.photoIDs.count > 1, scope == .remaining {
-            // Voltaram muitas de uma vez: entram de novo na fila.
-            rebuild(scope, startID: undone.photoIDs.first)
-        } else if let id = undone.photoIDs.first, let position = queue.firstIndex(of: id) {
-            motion.reset()
-            index = position
-            finished = false
-        }
-    }
-
     private func close() {
         dismissWindow(id: "review", value: sessionID)
     }
 
-    // MARK: - Abrir antes
+    // MARK: - Outra foto à vista
 
     private func arrived() {
-        closeUp = false
-        showsEdit = false
-        guard let session, !queue.isEmpty else { return }
+        if closeUp { closeUp = false }
+        if showsEdit { showsEdit = false }
+        openAhead()
+    }
+
+    /// As próximas fotos já ficam abertas quando você chega nelas.
+    private func openAhead() {
+        guard let session, let list else { return }
         let folder = session.folderURL
-        PreviewCache.shared.prefetch([1, 2, 3, 4, 5, 6, -1, -2].compactMap { offset in
-            queue.indices.contains(index + offset) ? folder.appendingPathComponent(queue[index + offset]) : nil
-        })
+        PreviewCache.shared.prefetch(list.nearby.map { folder.appendingPathComponent($0) })
     }
 
     // MARK: - Roda do mouse e trackpad
@@ -474,34 +398,54 @@ private struct ReviewGlow: View {
     }
 }
 
+// MARK: - A foto à vista
+
+/// Fica à parte da janela: andar só refaz isto e duas miniaturas da tira, e não
+/// a barra de ferramentas.
+private struct CurrentPhoto: View {
+    let list: ReviewList
+    let event: UUID
+    let folder: URL
+    let thumbnails: URL
+    let showsCamera: Bool
+    let motion: ReviewMotion
+    let mouseGestures: Bool
+    let closeUp: Bool
+    let showsEdit: Bool
+    let onArrive: () -> Void
+    let onDecide: (Verdict) -> Void
+
+    var body: some View {
+        ReviewStage(
+            photo: list.photo,
+            folder: folder,
+            thumbnails: thumbnails,
+            showsCamera: showsCamera,
+            motion: motion,
+            mouseGestures: mouseGestures,
+            closeUp: closeUp,
+            editOf: showsEdit ? event : nil,
+            onDecide: onDecide
+        )
+        .onChange(of: list.current, initial: true) { onArrive() }
+    }
+}
+
 // MARK: - Tira de miniaturas
 
 /// As fotos em sequência (como no Aperture), com a atual no meio.
 private struct Filmstrip: View {
     static let height: CGFloat = 104
-    let queue: [String]
-    let current: String?
+    let list: ReviewList
     let thumbnails: URL
-    let photo: (String) -> SessionPhoto?
-    var onSelect: (String) -> Void
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 6) {
-                    ForEach(queue, id: \.self) { id in
-                        let photo = self.photo(id)
-                        FilmstripCell(
-                            description: photo?.spokenDescription ?? id,
-                            thumbnail: thumbnails.appendingPathComponent(id + ".jpg"),
-                            verdict: photo.flatMap { $0.isDecided ? $0.verdict : nil },
-                            isYours: photo?.isReviewedByHand == true,
-                            isCurrent: id == current
-                        )
-                        .equatable()
-                        .id(id)
-                        .onTapGesture { onSelect(id) }
-                        .accessibilityAction { onSelect(id) }
+                    ForEach(list.queue, id: \.self) { id in
+                        FilmstripPhoto(id: id, list: list, thumbnail: thumbnails.appendingPathComponent(id + ".jpg"))
+                            .id(id)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -510,17 +454,50 @@ private struct Filmstrip: View {
             .scrollIndicators(.never)
             .frame(height: Self.height)
             .background(.bar)
-            .onChange(of: current) { _, new in
-                guard let new else { return }
-                withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(new, anchor: .center) }
-            }
+            .background { FilmstripFollower(list: list, proxy: proxy) }
             .onAppear { center(proxy) }
-            .onChange(of: queue) { center(proxy) }
+            .onChange(of: list.queue) { center(proxy) }
         }
     }
 
     private func center(_ proxy: ScrollViewProxy) {
-        if let current { proxy.scrollTo(current, anchor: .center) }
+        if let current = list.current { proxy.scrollTo(current, anchor: .center) }
+    }
+}
+
+/// Leva a tira até a foto à vista, sem refazer as miniaturas.
+private struct FilmstripFollower: View {
+    let list: ReviewList
+    let proxy: ScrollViewProxy
+
+    var body: some View {
+        Color.clear
+            .accessibilityHidden(true)
+            .onChange(of: list.current) { _, new in
+                guard let new else { return }
+                withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(new, anchor: .center) }
+            }
+    }
+}
+
+/// Uma miniatura, que olha sozinha a decisão e se é a foto à vista.
+private struct FilmstripPhoto: View {
+    let id: String
+    let list: ReviewList
+    let thumbnail: URL
+
+    var body: some View {
+        let photo = list.photo(id)
+        FilmstripCell(
+            description: photo?.spokenDescription ?? id,
+            thumbnail: thumbnail,
+            verdict: photo.flatMap { $0.isDecided ? $0.verdict : nil },
+            isYours: photo?.isReviewedByHand == true,
+            isCurrent: id == list.current
+        )
+        .equatable()
+        .onTapGesture { list.go(to: id) }
+        .accessibilityAction { list.go(to: id) }
     }
 }
 
