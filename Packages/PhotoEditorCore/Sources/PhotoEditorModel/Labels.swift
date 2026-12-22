@@ -706,7 +706,7 @@ public extension StyleIntensity {
         switch self {
         case .natural: return "Natural"
         case .balanced: return "Equilibrada"
-        case .full: return "Do perfil"
+        case .full: return "Completa"
         }
     }
 

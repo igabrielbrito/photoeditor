@@ -74,8 +74,10 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
     public var acceptsClocks: Bool?
     /// Última vez que você mexeu no evento (revisão, ajustes, Lightroom).
     public var lastActivityAt: Date?
-    /// Para quem valem as suas revisões e correções daqui.
+    /// Para quem valem as suas revisões daqui (e as correções, se `correctionsScope` for nil).
     public var learningScope: LearningScope = .pending
+    /// Para quem valem as suas correções do Lightroom, quando você separou das revisões.
+    public var correctionsScope: LearningScope?
     /// As suas revisões mudaram e ainda não foram passadas para o aprendizado.
     public var reviewsChanged: Bool?
 
@@ -94,6 +96,9 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
     }
 
     public var folderURL: URL { URL(fileURLWithPath: folderPath, isDirectory: true) }
+
+    /// Para quem valem as fotos que você corrige no Lightroom.
+    public var scopeOfCorrections: LearningScope { correctionsScope ?? learningScope }
 
     /// A seleção e a pré-edição já terminaram alguma vez: o evento continua
     /// utilizável mesmo se chegarem mais fotos e a análise delas parar no meio.
@@ -150,7 +155,7 @@ extension ImportSession: Codable {
         case id, eventName, folderPath, profileID, createdAt, eventDate, status, photos, summary, exportFolderPath, timings
         case cullingOverride, learnedAt, styleOverride, intensity, cropping, openedInLightroomAt, sidecarsUpdatedAt
         case keepDownloaded, quickAnalysis, allowMonochrome, cullingEnabled, editingEnabled, output, profileSnapshot
-        case missingFiles, acceptsClocks, lastActivityAt, learningScope, reviewsChanged
+        case missingFiles, acceptsClocks, lastActivityAt, learningScope, correctionsScope, reviewsChanged
     }
 
     public init(from decoder: Decoder) throws {
@@ -192,6 +197,7 @@ extension ImportSession: Codable {
         lastActivityAt = c.optional(.lastActivityAt)
         // Até a 0.10, tudo o que você revisava já ensinava o perfil.
         learningScope = c.value(.learningScope, or: .profile)
+        correctionsScope = c.optional(.correctionsScope)
         reviewsChanged = c.optional(.reviewsChanged)
     }
 
@@ -226,6 +232,7 @@ extension ImportSession: Codable {
         try c.encodeIfPresent(acceptsClocks, forKey: .acceptsClocks)
         try c.encodeIfPresent(lastActivityAt, forKey: .lastActivityAt)
         try c.encode(learningScope, forKey: .learningScope)
+        try c.encodeIfPresent(correctionsScope, forKey: .correctionsScope)
         try c.encodeIfPresent(reviewsChanged, forKey: .reviewsChanged)
     }
 }

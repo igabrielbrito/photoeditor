@@ -38,6 +38,17 @@ struct RootView: View {
         .sheet(item: $model.importRequest) { request in
             ImportSheet(request: request)
         }
+        .confirmationDialog(
+            model.leavingLesson?.question ?? "",
+            isPresented: Binding(get: { model.leavingLesson != nil }, set: { if !$0 { model.leavingLesson = nil } }),
+            presenting: model.leavingLesson
+        ) { lesson in
+            Button("Usar no Perfil") { model.remove(lesson, using: Set(lesson.parts)) }
+            Button("Só Neste Evento") { model.remove(lesson, using: []) }
+            Button("Cancelar", role: .cancel) {}
+        } message: { lesson in
+            Text("\(lesson.text) Depois que o evento sair da lista, o app não pergunta mais.")
+        }
         .alert(model.alert?.title ?? "", isPresented: alertIsPresented, presenting: model.alert) { alert in
             AlertButtons(alert: alert)
         } message: { alert in

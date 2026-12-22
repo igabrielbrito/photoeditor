@@ -125,12 +125,11 @@ public struct ImportDraft: Equatable, Sendable {
         if options.editingEnabled != profile.editing.enabled { parts.append(options.editingEnabled ? "com pré-edição" : "sem pré-edição") }
         if options.editingEnabled {
             if let style = profile.styleBook.styles.first(where: { $0.id == options.styleOverride }) { parts.append("estilo \(style.name)") }
-            if options.intensity != .full { parts.append("intensidade \(options.intensity.label.lowercased())") }
-            if !options.allowMonochrome { parts.append("sem P&B") }
+            parts += EditingDefaults(intensity: options.intensity, cropping: options.cropping, allowMonochrome: options.allowMonochrome)
+                .differences(from: EditingDefaults(profile.editing))
         }
         if options.culling.enabled {
-            if options.culling.focusLevel != profile.culling.focusLevel { parts.append("foco \(options.culling.focusLevel.label.lowercased())") }
-            if options.culling.eyesClosed != profile.culling.eyesClosed { parts.append("olhos fechados: \(options.culling.eyesClosed.label.lowercased())") }
+            parts += options.culling.differences(from: profile.culling)
         }
         if options.quickAnalysis { parts.append("análise rápida") }
         guard let first = parts.first else { return "Como no perfil" }

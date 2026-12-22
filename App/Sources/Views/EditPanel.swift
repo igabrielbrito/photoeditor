@@ -9,12 +9,15 @@ import SwiftUI
 struct EditPanel: View {
     @Environment(AppModel.self) private var model
     let sessionID: UUID
+    /// Abre uma folha do evento ("Usar no Perfil…").
+    let onOpen: (EventScreen.Sheet) -> Void
     @State private var choice: EditChoice
     @State private var pending: Task<Void, Never>?
     @State private var group = ChangeGroup()
 
-    init(sessionID: UUID, initial: EditChoice) {
+    init(sessionID: UUID, initial: EditChoice, onOpen: @escaping (EventScreen.Sheet) -> Void) {
         self.sessionID = sessionID
+        self.onOpen = onOpen
         _choice = State(initialValue: initial)
     }
 
@@ -92,6 +95,12 @@ struct EditPanel: View {
                             .disabled(model.replanning.contains(sessionID))
                     }
                 }
+            }
+
+            Section {
+                Button("Usar no Perfil…") { onOpen(.lesson) }
+                    .buttonStyle(.link)
+                    .help("Os próximos eventos começam com estes ajustes e com o que você ensinou aqui")
             }
         }
         .onChange(of: choice) { old, new in

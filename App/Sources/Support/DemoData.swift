@@ -71,6 +71,13 @@ enum DemoData {
     /// Cada tela das capturas do CI.
     private static func open(_ screen: String, in model: AppModel, main: UUID, running: UUID, profile: UUID) {
         model.selection = .home
+        // Um evento da semana passada que ainda não ensina o perfil.
+        if let past = model.sessions.last(where: { $0.id != main && $0.id != running }), screen == "home" || screen == "lesson" {
+            model.lessons = [EventLesson(
+                id: past.id, eventName: past.eventName, profileName: model.profile(profile)?.name ?? "",
+                reviews: 312, corrections: 40, selection: ["foco mínimo"], editing: ["sem P&B"]
+            )]
+        }
         switch screen {
         case "first":
             // Primeira vez: nada importado ainda.
@@ -80,6 +87,8 @@ enum DemoData {
             model.exampleCounts = [:]
         case "session":
             model.selection = .session(main)
+        case "lesson":
+            Demo.opensLesson = true
         case "several":
             model.selection = .session(main)
             Demo.selectsSeveral = true

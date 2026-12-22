@@ -213,6 +213,8 @@ final class UndoFlowTests: XCTestCase {
         let stage = try Stage()
         defer { stage.close() }
         let id = try await ready(stage), model = stage.model
+        // Já ensina o perfil: sai da lista sem perguntar nada.
+        model.update(id) { $0.learningScope = .profile }
         model.setVerdict(.reject, for: ["IMG_0001.CR2"], in: id)
         model.forgetSession(id)
         try await stage.wait { model.session(id) == nil && model.undoName?.hasPrefix("Remover") == true }

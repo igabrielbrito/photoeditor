@@ -237,6 +237,9 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         try c.encodeIfPresent(originalPath, forKey: .originalPath)
     }
 
+    /// Vale para os próximos eventos do perfil (senão, só para o dele).
+    public var teachesProfile: Bool { (scope ?? .profile) == .profile }
+
     /// A conta que gerou a impressão digital (0 = não se sabe).
     var knownPrintRevision: Int { FeaturePrint.revision(stored: printRevision, count: featurePrint.count) ?? 0 }
 
@@ -293,8 +296,6 @@ public extension Array where Element == ExampleRecord {
     /// Os exemplos que valem para um evento: os que ensinam o perfil, mais as
     /// correções dele. Sem evento, só os que ensinam o perfil.
     func teaching(_ event: UUID?) -> [ExampleRecord] {
-        filter { example in
-            (example.scope ?? .profile) == .profile || (event != nil && example.sessionID == event)
-        }
+        filter { $0.teachesProfile || (event != nil && $0.sessionID == event) }
     }
 }

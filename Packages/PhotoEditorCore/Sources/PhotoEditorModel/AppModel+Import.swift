@@ -180,8 +180,9 @@ public extension AppModel {
         order.options.apply(to: &session, profile: profile)
         session.output = profile.output.updatedToCurrentRatings()
         session.profileSnapshot = profile
-        // As suas revisões ensinam o perfil, como sempre foi.
-        session.learningScope = .profile
+        // O que você ensinar aqui vale só para o evento, até você dizer que vale
+        // para o perfil (o app pergunta alguns dias depois).
+        session.learningScope = .pending
         session.timings = ImportTimings(parts: 1)
         session.lastActivityAt = Date()
         if tools.isInCloud(folder) {

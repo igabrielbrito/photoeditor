@@ -176,13 +176,14 @@ extension AppModel {
         let known = await Disk.run {
             let presets = store.loadPresets(for: id), examples = store.examplesInfo(for: id), reviews = store.loadReviews(for: id)
             let training = store.loadSelection(for: id)
-            let calibration = reviews.isEmpty ? nil : CullingCalibration.compute(reviews.teaching(nil).flatMap(\.feedback))
+            let feedback = reviews.teaching(nil).flatMap(\.feedback)
+            let calibration = feedback.isEmpty ? nil : CullingCalibration.compute(feedback)
             return (presets: presets, examples: examples, model: store.loadModel(for: id), corrector: store.loadCorrector(for: id), report: store.loadReport(for: id), training: training, calibration: calibration)
         }
         showProblems()
         guard profile(id) != nil else { return }
         presets[id] = known.presets
-        exampleCounts[id] = known.examples.count
+        exampleCounts[id] = known.examples.teaching
         exampleCameras[id] = known.examples.cameras
         models[id] = known.model
         correctors[id] = known.corrector
@@ -199,12 +200,8 @@ extension AppModel {
         let store = profileStore
         // As correções de outros eventos só valem aqui se ensinaram o perfil.
         let examples = await Disk.run { store.loadExamples(for: id).teaching(event) }
-        return ProfileKnowledge(presets: presets[id] ?? [], examples: examples, model: models[id], method: reports[id]?.bestMethod, corrector: correctors[id], selection: selectionModel(for: session))
-    }
-
-    /// O que o app aprendeu com as suas revisões e vale neste evento.
-    func selectionModel(for session: ImportSession) -> SelectionModel? {
-        eventSelections[session.id] ?? selectionModels[session.profileID]
+        let selection = await selectionModel(for: session)
+        return ProfileKnowledge(presets: presets[id] ?? [], examples: examples, model: models[id], method: reports[id]?.bestMethod, corrector: correctors[id], selection: selection)
     }
 
     /// Exemplos lidos antes dos presets (ou de um preset que saiu) ganham o

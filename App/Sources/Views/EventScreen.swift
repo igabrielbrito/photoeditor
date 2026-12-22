@@ -9,11 +9,14 @@ final class EventScreen {
     enum Sheet: Identifiable {
         case summary
         case redo(Redo)
+        /// "Usar no Perfil…"
+        case lesson
 
         var id: String {
             switch self {
             case .summary: return "summary"
             case .redo: return "redo"
+            case .lesson: return "lesson"
             }
         }
     }
@@ -93,6 +96,9 @@ struct EventMenuItems: View {
             if let session { model.learn(fromSession: session.id) }
         }
         .disabled(!isReady || model.learning != nil)
+        Button("Usar no Perfil…", systemImage: "checkmark.rectangle.stack") { screen?.sheet = .lesson }
+            .disabled(!isReady || model.learning != nil)
+            .help("Passa para os próximos eventos o que você ensinou neste")
         Divider()
         Button("Resumo do Evento", systemImage: "chart.bar.doc.horizontal") { screen?.sheet = .summary }
             .disabled(session == nil)

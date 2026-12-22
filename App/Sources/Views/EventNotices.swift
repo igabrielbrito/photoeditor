@@ -7,17 +7,18 @@ import SwiftUI
 struct EventNotices: View {
     @Environment(AppModel.self) private var model
     let session: ImportSession
+    let screen: EventScreen
     @State private var showsAll = false
 
     var body: some View {
         let notices = model.notices(for: session)
         if let first = notices.first {
             VStack(spacing: 0) {
-                NoticeLine(notice: first, session: session, hidden: notices.count - 1, showsAll: $showsAll)
+                NoticeLine(notice: first, session: session, screen: screen, hidden: notices.count - 1, showsAll: $showsAll)
                 if showsAll {
                     ForEach(notices.dropFirst()) { notice in
                         Divider().padding(.leading, 44)
-                        NoticeLine(notice: notice, session: session, hidden: 0, showsAll: $showsAll)
+                        NoticeLine(notice: notice, session: session, screen: screen, hidden: 0, showsAll: $showsAll)
                     }
                 }
             }
@@ -32,6 +33,7 @@ private struct NoticeLine: View {
     @Environment(AppModel.self) private var model
     let notice: EventNotice
     let session: ImportSession
+    let screen: EventScreen
     /// Quantos avisos estão escondidos atrás deste.
     let hidden: Int
     @Binding var showsAll: Bool
@@ -97,6 +99,7 @@ private struct NoticeLine: View {
         case .failed: model.retryFailed(id)
         case .presetLens: model.fixPresetLens(id)
         case .lightroomEdits: model.learn(fromSession: id)
+        case .lesson: screen.sheet = .lesson
         case .outdated: model.reanalyze(id)
         }
     }

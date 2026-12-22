@@ -88,6 +88,7 @@ final class LightroomFlowTests: XCTestCase {
         defer { stage.close() }
         let id = try await ready(stage, photos: 40), model = stage.model
         let profile = model.profiles[0].id
+        model.update(id) { $0.learningScope = .profile }
         for number in [1, 2, 3, 4, 6, 7, 8, 9, 11, 12, 13, 14] {
             try stage.editInLightroom(String(format: "IMG_%04ld.CR2", number), of: id, ["Exposure2012": "+0.90"], rating: 1)
         }
@@ -151,9 +152,9 @@ final class LightroomFlowTests: XCTestCase {
 
         // Esquecer as revisões esquece também a seleção aprendida.
         let profile = model.profiles[0].id
-        XCTAssertNotNil(model.selectionModels[profile])
+        XCTAssertNotNil(model.learningState(for: model.session(id)!)?.model)
         model.forgetReviews(profileID: profile)
-        try await stage.wait { model.selectionModels[profile] == nil && model.selectionLearning[profile]?.outcome == nil }
+        try await stage.wait { model.learningState(for: model.session(id)!)?.outcome == nil }
         XCTAssertTrue(model.profileStore.loadReviews(for: profile).isEmpty)
         XCTAssertNil(model.profileStore.loadSelection(for: profile))
         XCTAssertTrue(model.safety.backups().contains { $0.url.lastPathComponent.contains("esquecer as revisões") })
@@ -167,8 +168,14 @@ final class LightroomFlowTests: XCTestCase {
         review(1...200, of: id, in: model)
         await model.learnReviews(of: id)
         let profile = model.profiles[0].id
-        XCTAssertNotNil(model.selectionModels[profile])
+        XCTAssertNil(model.selectionModels[profile], "ainda vale só para o evento")
+        // Antes de sair da lista, o app pergunta se vale para o perfil.
         model.forgetSession(id)
+        try await stage.wait { model.leavingLesson != nil }
+        let lesson = try XCTUnwrap(model.leavingLesson)
+        XCTAssertEqual(lesson.reviews, 200)
+        XCTAssertNotNil(model.session(id))
+        model.remove(lesson, using: Set(lesson.parts))
         try await stage.wait { model.session(id) == nil }
         model.flushPendingWrites()
         let again = await stage.open()

@@ -320,6 +320,10 @@ public struct EditingSettings: Equatable, Codable, Sendable {
     public var cropping: CroppingMode
     /// Fotos da mesma cena do evento ficam iguais às que você editou nele.
     public var copyEventEdits: Bool
+    /// Com que intensidade um evento novo começa.
+    public var intensity: StyleIntensity
+    /// Um evento novo começa podendo ter fotos em preto e branco.
+    public var allowMonochrome: Bool
 
     public init(
         enabled: Bool = true,
@@ -345,7 +349,9 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         alternativeOutput: AlternativeOutput = .keyword,
         recency: RecencyPreference = .medium,
         cropping: CroppingMode = .off,
-        copyEventEdits: Bool = true
+        copyEventEdits: Bool = true,
+        intensity: StyleIntensity = .full,
+        allowMonochrome: Bool = true
     ) {
         self.enabled = enabled
         self.defaultPresetID = defaultPresetID
@@ -371,10 +377,12 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         self.recency = recency
         self.cropping = cropping
         self.copyEventEdits = copyEventEdits
+        self.intensity = intensity
+        self.allowMonochrome = allowMonochrome
     }
 
     enum CodingKeys: String, CodingKey {
-        case recency, cropping, copyEventEdits
+        case recency, cropping, copyEventEdits, intensity, allowMonochrome
         case enabled, defaultPresetID, learnFromExamples, minimumExamples, neighbors, harmonizeExposure
         case exposureStrength, maxExposureShift, harmonizeWhiteBalance, whiteBalanceStrength, fallbackProcessVersion
         case method, neighborWeights, suggestDenoise
@@ -408,6 +416,8 @@ public struct EditingSettings: Equatable, Codable, Sendable {
         recency = c.value(.recency, or: d.recency)
         cropping = c.value(.cropping, or: d.cropping)
         copyEventEdits = c.value(.copyEventEdits, or: d.copyEventEdits)
+        intensity = c.value(.intensity, or: d.intensity)
+        allowMonochrome = c.value(.allowMonochrome, or: d.allowMonochrome)
     }
 }
 

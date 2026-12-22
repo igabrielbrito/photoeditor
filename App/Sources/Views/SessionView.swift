@@ -44,7 +44,7 @@ struct SessionView: View {
                 .toolbar { toolbar(session, visible: visible) }
                 .inspector(isPresented: Binding(get: { showsPanel && !showsStage }, set: { showsPanel = $0 })) {
                     @Bindable var screen = screen
-                    EventPanel(session: session, chosen: visible.filter { screen.selection.contains($0.id) }, part: $screen.panel) { screen.sheet = .redo($0) }
+                    EventPanel(session: session, chosen: visible.filter { screen.selection.contains($0.id) }, part: $screen.panel) { screen.sheet = $0 }
                         .inspectorColumnWidth(min: 280, ideal: 320, max: 420)
                         .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { panelWidth = $0 }
                 }
@@ -53,6 +53,7 @@ struct SessionView: View {
                         switch sheet {
                         case .summary: SessionSummary(session: session)
                         case let .redo(redo): RedoSheet(session: session, redo: redo)
+                        case .lesson: LessonSheet(sessionID: session.id)
                         }
                     }
                 }
@@ -122,7 +123,7 @@ struct SessionView: View {
             stopped(session)
         } else if visible.isEmpty {
             VStack(spacing: 0) {
-                EventNotices(session: session)
+                EventNotices(session: session, screen: screen)
                     .padding(.horizontal, 20)
                     .padding(.top, 12)
                 ContentUnavailableView {

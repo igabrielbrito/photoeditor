@@ -71,6 +71,7 @@ extension AppModel {
         preparing = nil
         if case let .session(id)? = selection { opened(id) }
         catchUpWork = Task { [weak self] in await self?.catchUp() }
+        findLessonsLater()
     }
 
     // MARK: - Dados das versões antigas

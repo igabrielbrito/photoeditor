@@ -37,9 +37,9 @@ public struct EventOptions: Equatable, Sendable {
         styleOverride = nil
         culling = profile.culling
         editingEnabled = profile.editing.enabled
-        intensity = .full
+        intensity = profile.editing.intensity
         cropping = profile.editing.cropping
-        allowMonochrome = true
+        allowMonochrome = profile.editing.allowMonochrome
         self.quickAnalysis = quickAnalysis
     }
 

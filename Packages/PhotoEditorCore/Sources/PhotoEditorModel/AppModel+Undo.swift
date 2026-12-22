@@ -15,6 +15,8 @@ public enum UndoChange: Sendable {
     case restoreProfile(UUID, from: URL)
     /// Apaga o perfil de novo.
     case deleteProfile(UUID)
+    /// O que o evento passou a ensinar ao perfil (ou deixou de ensinar).
+    case lesson(LessonAnswer)
 
     /// Guarda o que o app calculou (que uma análise nova deixa para trás).
     var isCalculated: Bool {
@@ -135,6 +137,11 @@ extension AppModel {
         case let .deleteProfile(id):
             guard let folder = await takeProfileOut(id) else { return nil }
             return (.restoreProfile(id, from: folder), [])
+        case let .lesson(answer):
+            guard let id = step.event, await apply(answer, to: id) else { return nil }
+            // Sem resposta de novo: a pergunta volta para o Início.
+            await findLessons()
+            return (.lesson(answer.reversed), [])
         }
     }
 

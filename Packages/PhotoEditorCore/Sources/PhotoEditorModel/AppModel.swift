@@ -185,6 +185,12 @@ public final class AppModel {
     public var reviewResults: [UUID: CullingCalibration.Result] = [:]
     /// Situação do aprendizado da seleção, por perfil.
     public var selectionLearning: [UUID: SelectionLearningState] = [:]
+    /// O mesmo, nos eventos em que as suas revisões ainda valem só para eles.
+    public internal(set) var eventLearning: [UUID: SelectionLearningState] = [:]
+    /// Eventos terminados há alguns dias: o app pergunta se valem para o perfil.
+    public var lessons: [EventLesson] = []
+    /// Um evento que vai sair da lista e ainda não ensina o perfil: pergunta antes.
+    public var leavingLesson: EventLesson?
     /// Pedidos para a janela de revisão de cada evento (o que mostrar ao abrir).
     public var reviewRequests: [UUID: ReviewRequest] = [:]
     /// Eventos refazendo a seleção ou a pré-edição em segundo plano.
@@ -203,6 +209,8 @@ public final class AppModel {
     public internal(set) var waitingLightroomQuit = false
     /// Gravando o que faltava antes de abrir o Lightroom com este evento.
     public internal(set) var openingLightroom: UUID?
+    /// A sua última edição no Lightroom em cada evento.
+    @ObservationIgnored var lightroomEditedAt: [UUID: Date] = [:]
     /// Fotos que uma versão antiga gravou com a correção da lente do preset.
     public internal(set) var presetLens: [UUID: Set<String>] = [:]
     /// Eventos que estão num cartão ou disco removível: o app não grava neles.
@@ -244,8 +252,6 @@ public final class AppModel {
     @ObservationIgnored var models: [UUID: TrainedModel] = [:]
     @ObservationIgnored var correctors: [UUID: ResidualCorrector] = [:]
     @ObservationIgnored var selectionModels: [UUID: SelectionModel] = [:]
-    /// Seleção aprendida que vale só num evento (o que você revisou nele).
-    @ObservationIgnored var eventSelections: [UUID: SelectionModel] = [:]
     @ObservationIgnored var profileLoads: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored var reviewWork: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored var reviewTimers: [UUID: Task<Void, Never>] = [:]
@@ -286,6 +292,8 @@ public final class AppModel {
     @ObservationIgnored var startWork: Task<Void, Never>?
     /// O que o app põe em dia sozinho, depois de abrir.
     @ObservationIgnored var catchUpWork: Task<Void, Never>?
+    @ObservationIgnored var lessonWork: Task<Void, Never>?
+    @ObservationIgnored var lessonsCheckedAt = Date.distantPast
     /// Eventos em que a impressão digital das fotos está sendo refeita.
     @ObservationIgnored var refreshingPrints: Set<UUID> = []
 

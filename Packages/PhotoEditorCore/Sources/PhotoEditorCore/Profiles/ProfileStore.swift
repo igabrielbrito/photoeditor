@@ -3,15 +3,21 @@ import Foundation
 /// O que há nos exemplos de um perfil, sem abrir todos eles.
 public struct ExamplesInfo: Codable, Equatable, Sendable {
     public var count: Int
+    /// Correções que ainda valem só para o evento delas, por evento (nil = resumo antigo).
+    public var onlyInEvent: [UUID: Int]?
     public var cameras: [CameraCount]
     /// Quantos exemplos vieram de cada conta de impressão digital (nil = resumo antigo).
     public var prints: [Int: Int]?
 
     public init(_ examples: [ExampleRecord]) {
         count = examples.count
+        onlyInEvent = Dictionary(examples.filter { !$0.teachesProfile }.compactMap { $0.sessionID }.map { ($0, 1) }, uniquingKeysWith: +)
         prints = Dictionary(examples.compactMap { $0.featurePrint.isEmpty ? nil : ($0.knownPrintRevision, 1) }, uniquingKeysWith: +)
         cameras = CameraCount.merged([examples.map { CameraCount(identity: $0.camera, count: 1) }])
     }
+
+    /// Quantos ensinam o perfil.
+    public var teaching: Int { count - (onlyInEvent ?? [:]).values.reduce(0, +) }
 }
 
 /// Guarda perfis, presets e o que o app aprendeu em disco:
@@ -263,7 +269,7 @@ public final class ProfileStore: @unchecked Sendable {
 
     /// Quantos exemplos o perfil tem e de quais câmeras (sem abrir todos).
     public func examplesInfo(for id: UUID) -> ExamplesInfo {
-        if let info = read(ExamplesInfo.self, Self.examplesInfoFile, for: id), info.prints != nil { return info }
+        if let info = read(ExamplesInfo.self, Self.examplesInfoFile, for: id), info.prints != nil, info.onlyInEvent != nil { return info }
         let info = ExamplesInfo(loadExamples(for: id))
         if info.count > 0, let data = try? DataCoding.encoder().encode(info) { try? write(data, Self.examplesInfoFile, for: id) }
         return info
@@ -320,6 +326,19 @@ public final class ProfileStore: @unchecked Sendable {
         return changed
     }
 
+    /// O evento trocou de perfil: as correções que valem só para ele vão junto
+    /// (as que ensinam o perfil antigo continuam lá).
+    public func moveExamples(of event: UUID, from old: UUID, to new: UUID) throws {
+        lock.lock(); defer { lock.unlock() }
+        guard old != new else { return }
+        let examples = loadExamples(for: old)
+        let moving = examples.filter { $0.sessionID == event && !$0.teachesProfile }
+        guard !moving.isEmpty else { return }
+        try addExamples(moving, to: new)
+        let ids = Set(moving.map(\.id))
+        try saveExamples(examples.filter { !ids.contains($0.id) }, for: old)
+    }
+
     // MARK: - Modelo treinado e relatório
 
     public func loadModel(for id: UUID) -> TrainedModel? { read(TrainedModel.self, "model.json", for: id) }
@@ -368,6 +387,13 @@ public final class ProfileStore: @unchecked Sendable {
         }
         try fileManager.createDirectory(at: reviewsFolder(id), withIntermediateDirectories: true)
         try DataCoding.encoder().encode(reviews).write(to: reviewsFile(reviews.id, id), options: .atomic)
+    }
+
+    /// Muda para quem valem as revisões de um evento.
+    public func setReviewsScope(_ scope: LearningScope, of event: UUID, for id: UUID) throws {
+        guard var reviews = loadReviews(of: event, for: id), reviews.scope != scope else { return }
+        reviews.scope = scope
+        try saveReviews(reviews, for: id)
     }
 
     public func removeReviews(of event: UUID, for id: UUID) {

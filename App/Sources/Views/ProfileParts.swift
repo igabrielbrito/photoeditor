@@ -333,6 +333,7 @@ struct ProfileSelectionPart: View {
             if profile.culling.useLearning {
                 LearningStatusLabel(state: model.selectionLearning[profileID])
             }
+            ForEach(model.eventsStillAside(of: profileID)) { AsideEventRow(event: $0) }
             lessons
         } header: {
             Text("Seu critério")
@@ -435,6 +436,24 @@ struct ProfileEditingPart: View {
                 Text("Grava os ajustes para o Lightroom. Desligado, só as estrelas.")
             }
         }
+
+        Section {
+            Picker(selection: $profile.editing.intensity) {
+                ForEach(StyleIntensity.allCases, id: \.self) { Text($0.label).tag($0) }
+            } label: {
+                Text("Intensidade")
+                Text(profile.editing.intensity.explanation)
+            }
+            Toggle(isOn: $profile.editing.allowMonochrome) {
+                Text("Preto e branco")
+                Text(profile.editing.allowMonochrome ? "O app pode deixar fotos em P&B." : "Nenhuma foto em P&B, nem como sugestão.")
+            }
+        } header: {
+            Text("Cada evento novo começa com")
+        } footer: {
+            Text("Dá para mudar em cada evento, na importação ou depois.")
+        }
+        .disabled(!profile.editing.enabled)
 
         Section {
             Toggle(isOn: $profile.editing.harmonizeExposure) {

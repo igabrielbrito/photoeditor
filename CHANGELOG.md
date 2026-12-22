@@ -36,6 +36,11 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **A precisão agora é a do resultado que chega ao Lightroom**, medida em eventos que o app não viu no treino. Os perfis são medidos de novo sozinhos, em segundo plano.
 - **O aprendizado fica protegido se a Apple mudar** a conta que diz se duas fotos se parecem.
 
+### Cada evento com as escolhas dele (0.11.0)
+- **O que você ensina num evento fica nele** até você dizer que vale para o perfil: o que você manteve e rejeitou, o que editou no Lightroom e os ajustes que mudou. Vale para os eventos novos; os de antes já ensinam o perfil.
+- **Três dias depois da última mexida, o app pergunta no Início**: "Usar no Perfil", "Só Neste Evento" ou "Escolher…", parte por parte. Não interrompe nada, e ⌘Z desfaz. Para decidir antes, use "Usar no Perfil…" no menu do evento.
+- **O perfil diz como um evento novo começa** também na intensidade e no preto e branco. A última importação não muda mais a próxima.
+
 ### Evento (0.11.0)
 - **As fotos primeiro.** Os avisos cabem numa linha, e só um botão fica em destaque por vez: "Revisar" e, quando não falta nenhuma, "Abrir no Lightroom".
 - **Painel ao lado das fotos** com três partes: Foto (decisão, motivo e edição), Seleção e Edição. Você muda os ajustes do evento e vê as fotos mudarem.

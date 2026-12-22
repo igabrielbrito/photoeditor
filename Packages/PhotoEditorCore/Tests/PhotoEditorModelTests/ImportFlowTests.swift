@@ -26,7 +26,7 @@ final class ImportFlowTests: XCTestCase {
         XCTAssertEqual(event.summary.rejected, 12)
         XCTAssertEqual(event.timings?.parts, 1)
         XCTAssertEqual(event.timings?.copiedFiles, 60)
-        XCTAssertEqual(event.learningScope, .profile)
+        XCTAssertEqual(event.learningScope, .pending)
         XCTAssertEqual(try stage.rating("IMG_0001.CR2", of: id), 1)
         XCTAssertEqual(try stage.rating("IMG_0005.CR2", of: id), -1)
         // O cartão saiu sozinho, e nada foi escrito nele.

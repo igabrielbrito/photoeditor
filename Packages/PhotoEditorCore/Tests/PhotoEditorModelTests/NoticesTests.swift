@@ -168,7 +168,8 @@ final class NoticesTests: XCTestCase {
         let all: [EventNotice] = [
             .openingLightroom, .reopeningLightroom(waitsForYou: false), .reopeningLightroom(waitsForYou: true), .stopped(left: 0), .stopped(left: 1204),
             .onCard, .criterion(offer), .reopenLightroom, .downloading(1), .onlyInCloud(1), .onlyInCloud(1204), .missingFiles([MissingFile(name: "a", reason: "b")]),
-            .failed(1), .failed(2), .presetLens(1), .presetLens(2), .lightroomEdits(1), .lightroomEdits(3016), .outdated(1), .outdated(2)
+            .failed(1), .failed(2), .presetLens(1), .presetLens(2), .lightroomEdits(1), .lightroomEdits(3016),
+            .lesson(EventLesson(id: UUID(), eventName: "Festa de Gala", profileName: "Igreja", reviews: 312)), .outdated(1), .outdated(2)
         ]
         for notice in all {
             XCTAssertTrue(notice.text.hasSuffix(".") || notice.text.hasSuffix("…"), notice.text)

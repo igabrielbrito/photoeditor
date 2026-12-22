@@ -31,7 +31,7 @@ struct PhotoGrid: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    EventNotices(session: session)
+                    EventNotices(session: session, screen: screen)
                     TipView(keysTip)
                         .tipBackground(.fill.quinary)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 16) {

@@ -10,6 +10,7 @@ public extension AppModel {
         var open = Set(holds.keys)
         if case let .session(id)? = selection { open.insert(id) }
         for id in open { refreshSession(id) }
+        findLessonsLater()
     }
 
     /// Traz as notas que você deu no Lightroom e confere o iCloud.
@@ -103,6 +104,7 @@ extension AppModel {
         lightroomEdits[id] = found.values.reduce(0) { $0 + ($1.isNewEdit ? 1 : 0) }
         let edited = Set(found.filter { !$0.value.status.isAppOwned }.keys)
         lightroomEdited[id] = edited
+        lightroomEditedAt[id] = edited.compactMap { found[$0]?.modifiedAt }.max()
         presetLens[id] = oldLens.subtracting(edited)
         // Uma gravação está para acontecer: ela mesma traz as notas.
         guard !found.isEmpty, !hasSidecarWork(id), !isBusy(id), let now = self.session(id), now.isLoaded, let output = profile(of: now)?.output else { return }
@@ -111,7 +113,9 @@ extension AppModel {
         log.write("\(ActivityLog.label(id)): \(decisions.count) decisões vieram do Lightroom")
         update(id) { event in
             event.reviewsChanged = true
-            event.lastActivityAt = Date()
+            // A nota foi dada lá, talvez dias atrás.
+            let changed = decisions.compactMap { found[$0.photoID]?.modifiedAt }.max() ?? Date()
+            event.lastActivityAt = max(event.lastActivityAt ?? .distantPast, min(changed, Date()))
         }
         learnLater(id)
     }

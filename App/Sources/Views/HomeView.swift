@@ -4,6 +4,8 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(AppModel.self) private var model
+    /// O evento em que você está escolhendo o que passa para o perfil.
+    @State private var choosing: EventLesson?
 
     private var recent: [ImportSession] { Array(model.sessions.prefix(12)) }
 
@@ -32,6 +34,11 @@ struct HomeView: View {
                         }
                         if let setup = model.setup { SetupSection(setup: setup) }
                         cardsSection
+                        // Uma pergunta por vez.
+                        if let lesson = model.lessons.first {
+                            LessonRow(lesson: lesson) { choosing = lesson }
+                                .transition(.opacity)
+                        }
                         if !recent.isEmpty { recentSection }
                     }
                     .padding(.horizontal, 28)
@@ -42,6 +49,12 @@ struct HomeView: View {
             }
         }
         .navigationTitle("Início")
+        .sheet(item: $choosing) { LessonSheet(sessionID: $0.id) }
+        .onAppear {
+            guard Demo.opensLesson else { return }
+            Demo.opensLesson = false
+            choosing = model.lessons.first
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("Importar Pasta", systemImage: "folder.badge.plus") {

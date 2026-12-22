@@ -8,14 +8,14 @@ import SwiftUI
 struct SelectionPanel: View {
     @Environment(AppModel.self) private var model
     let sessionID: UUID
-    /// Abre a folha "Refazer".
-    let onRedo: (Redo) -> Void
+    /// Abre uma folha do evento ("Refazer", "Usar no Perfil…").
+    let onOpen: (EventScreen.Sheet) -> Void
     @State private var settings: CullingSettings
     @State private var group = ChangeGroup()
 
-    init(sessionID: UUID, initial: CullingSettings, onRedo: @escaping (Redo) -> Void) {
+    init(sessionID: UUID, initial: CullingSettings, onOpen: @escaping (EventScreen.Sheet) -> Void) {
         self.sessionID = sessionID
-        self.onRedo = onRedo
+        self.onOpen = onOpen
         _settings = State(initialValue: initial)
     }
 
@@ -52,9 +52,9 @@ struct SelectionPanel: View {
 
             Section("Seu critério") {
                 Toggle("Escolher como eu escolho", isOn: $settings.useLearning)
-                    .help("Usa as fotos que você já revisou, em todos os eventos deste perfil.")
+                    .help("Usa as fotos que você já revisou neste evento e nos que ensinam o perfil.")
                 if settings.useLearning, settings.enabled, let session {
-                    LearningStatusLabel(state: model.selectionLearning[session.profileID], session: session)
+                    LearningStatusLabel(state: model.learningState(for: session), session: session)
                 }
             }
             .disabled(!settings.enabled)
@@ -82,7 +82,7 @@ struct SelectionPanel: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button("Analisar de Novo…") { onRedo(.analysis) }
+                        Button("Analisar de Novo…") { onOpen(.redo(.analysis)) }
                     }
                 }
             }
@@ -113,9 +113,8 @@ struct SelectionPanel: View {
                     if let profileSettings { settings = profileSettings }
                 }
                 .disabled(profileSettings.map { AppModel.sameRules($0, settings) } ?? true)
-                Button("Usar nos Próximos Eventos") { model.saveCullingToProfile(from: sessionID) }
-                    .disabled(session?.cullingOverride == nil)
-                    .help("Salva estas regras no perfil")
+                Button("Usar no Perfil…") { onOpen(.lesson) }
+                    .help("Os próximos eventos começam com estas regras e com o que você ensinou aqui")
             }
             .buttonStyle(.link)
         }

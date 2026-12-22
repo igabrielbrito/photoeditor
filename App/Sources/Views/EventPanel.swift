@@ -24,8 +24,8 @@ struct EventPanel: View {
     /// As escolhidas na grade, na ordem dela.
     let chosen: [SessionPhoto]
     @Binding var part: Part
-    /// Abre a folha "Refazer".
-    let onRedo: (Redo) -> Void
+    /// Abre uma folha do evento ("Refazer", "Usar no Perfil…").
+    let onOpen: (EventScreen.Sheet) -> Void
 
     var body: some View {
         content
@@ -54,11 +54,11 @@ struct EventPanel: View {
             }
         case .selection:
             adjusting(symbol: "slider.horizontal.3") {
-                SelectionPanel(sessionID: session.id, initial: model.cullingSettings(for: session), onRedo: onRedo)
+                SelectionPanel(sessionID: session.id, initial: model.cullingSettings(for: session), onOpen: onOpen)
             }
         case .editing:
             adjusting(symbol: "wand.and.stars") {
-                EditPanel(sessionID: session.id, initial: model.editChoice(for: session))
+                EditPanel(sessionID: session.id, initial: model.editChoice(for: session), onOpen: onOpen)
             }
         }
     }

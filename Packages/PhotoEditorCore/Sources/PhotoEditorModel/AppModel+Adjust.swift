@@ -116,17 +116,6 @@ public extension AppModel {
         }
     }
 
-    /// Passa a seleção ajustada do evento para o perfil (vale para os próximos eventos).
-    func saveCullingToProfile(from id: UUID) {
-        guard let session = session(id), let override = session.cullingOverride, var profile = profile(session.profileID) else { return }
-        var rules = override
-        rules.learnedFocusOffsets = profile.culling.learnedFocusOffsets
-        rules.enabled = profile.culling.enabled
-        profile.culling = rules
-        save(profile)
-        update(id) { $0.cullingOverride = nil }
-    }
-
     /// As duas escolhem do mesmo jeito (o que o app aprendeu não conta: vem sempre do perfil).
     nonisolated static func sameRules(_ lhs: CullingSettings, _ rhs: CullingSettings) -> Bool {
         var lhs = lhs
@@ -187,7 +176,7 @@ extension AppModel {
                     return event.photos
                 }
             } else {
-                let settings = EventProcessor.culling(for: session, profile: profile), learned = self.selectionModel(for: session)
+                let settings = EventProcessor.culling(for: session, profile: profile), learned = await self.selectionModel(for: session)
                 decided = await Disk.run {
                     let decisions = EventProcessor.select(session.photos.compactMap(\.analysis), settings: settings, output: profile.output, learned: learned)
                     return session.photos.compactMap { photo in

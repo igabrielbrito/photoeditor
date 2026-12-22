@@ -53,8 +53,16 @@ public extension AppModel {
                 profile.culling.learnedFocusOffsets = [:]
                 self.save(profile)
             }
+            for session in self.sessions where session.profileID == id { self.eventLearning[session.id] = nil }
             await self.reloadKnowledge(of: id)
         }
+    }
+
+    /// O que o app aprendeu para escolher as fotos deste evento: com as suas
+    /// revisões do perfil e, enquanto elas valem só para ele, com as daqui.
+    func learningState(for session: ImportSession) -> SelectionLearningState? {
+        if session.learningScope != .profile, let own = eventLearning[session.id], own.outcome != nil { return own }
+        return selectionLearning[session.profileID]
     }
 }
 
@@ -123,31 +131,50 @@ extension AppModel {
             save(profile)
             flashWorkGlow()
         }
-        await trainSelection(id, with: reviews.teaching(nil))
-        // Revisões que valem só no evento: ele aprende com elas e com o perfil.
-        guard let event, session(event)?.learningScope != .profile else { return }
-        let own = reviews.teaching(event)
-        eventSelections[event] = await Task.detached(priority: .utility) { SelectionLearning.train(SelectionLearning.samples(from: own)).model }.value
+        if await trainSelection(id, with: reviews.teaching(nil)) {
+            // Os eventos com critério próprio partem do que o perfil sabe.
+            for session in sessions where session.profileID == id { eventLearning[session.id] = nil }
+        }
+        if let event { await learnInEvent(event) }
     }
 
-    private func trainSelection(_ id: UUID, with reviews: [EventReviews]) async {
+    /// O que o app aprendeu com as suas revisões e vale neste evento.
+    func selectionModel(for session: ImportSession) async -> SelectionModel? {
+        if session.learningScope != .profile, eventLearning[session.id] == nil { await learnInEvent(session.id) }
+        return learningState(for: session)?.model ?? selectionModels[session.profileID]
+    }
+
+    /// Revisões que ainda valem só no evento: ele aprende com elas e com as do perfil.
+    func learnInEvent(_ id: UUID) async {
+        guard let session = session(id), session.learningScope != .profile else { return }
+        let store = profileStore, profileID = session.profileID
+        let outcome = await Task.detached(priority: .utility) { () -> SelectionLearning.Outcome? in
+            guard store.loadReviews(of: id, for: profileID) != nil else { return nil }
+            return SelectionLearning.train(SelectionLearning.samples(from: store.loadReviews(for: profileID).teaching(id)))
+        }.value
+        guard self.session(id)?.learningScope != .profile else { return }
+        eventLearning[id] = SelectionLearningState(outcome: outcome)
+    }
+
+    /// - Returns: false = as mesmas revisões de antes (dão sempre o mesmo resultado).
+    private func trainSelection(_ id: UUID, with reviews: [EventReviews]) async -> Bool {
         let signature = reviews.signature, store = profileStore
-        // As mesmas revisões dão sempre o mesmo resultado.
-        guard await Disk.run({ store.loadSelection(for: id)?.signature }) != signature else { return }
+        guard await Disk.run({ store.loadSelection(for: id)?.signature }) != signature else { return false }
         selectionLearning[id, default: SelectionLearningState()].training = true
         let outcome = await Task.detached(priority: .utility) { SelectionLearning.train(SelectionLearning.samples(from: reviews)) }.value
-        guard profile(id) != nil else { return }
+        guard profile(id) != nil else { return false }
         let training = SelectionTraining(outcome: outcome, signature: signature)
         await Disk.run { try? store.saveSelection(training, for: id) }
         selectionModels[id] = training.model
         selectionLearning[id] = SelectionLearningState(outcome: outcome)
+        return true
     }
 
     /// Conta quantas fotos ainda não revisadas mudariam com o que o app aprendeu.
     func offerCriterion(_ id: UUID) async {
         criterionOffers[id] = nil
         guard let session = session(id), session.isLoaded, session.status == .ready, !isBusy(id), session.summary.toReview > 0, let profile = profile(of: session) else { return }
-        let settings = EventProcessor.culling(for: session, profile: profile), learned = selectionModel(for: session)
+        let settings = EventProcessor.culling(for: session, profile: profile), learned = await selectionModel(for: session)
         guard settings.enabled, learned != nil || !settings.learnedFocusOffsets.isEmpty else { return }
         let offer = await Disk.run {
             let decisions = EventProcessor.select(session.photos.compactMap(\.analysis), settings: settings, output: profile.output, learned: learned)
@@ -163,13 +190,21 @@ extension AppModel {
         criterionOffers[id] = offer
     }
 
-    /// O evento trocou de perfil: as revisões dele passam a ensinar o novo.
+    /// O evento trocou de perfil: o que você revisou nele vai junto, e também as
+    /// correções que valem só para ele.
     func moveReviews(of event: UUID, from old: UUID, to new: UUID) {
         let store = profileStore
+        eventLearning[event] = nil
         Task { [weak self] in
-            await Disk.run { store.moveReviews(of: event, from: old, to: new) }
+            await Disk.run {
+                store.moveReviews(of: event, from: old, to: new)
+                try? store.moveExamples(of: event, from: old, to: new)
+            }
             guard let self else { return }
-            for id in [old, new] where self.profile(id) != nil { await self.learnFromReviews(profileID: id, event: id == new ? event : nil) }
+            for id in [old, new] where self.profile(id) != nil {
+                await self.learnFromReviews(profileID: id, event: id == new ? event : nil)
+                await self.reloadKnowledge(of: id)
+            }
         }
     }
 }

@@ -19,7 +19,8 @@ public extension AppModel {
 }
 
 extension AppModel {
-    func learnNow(fromSession id: UUID, profileID: UUID) async {
+    /// - Parameter quietly: só guarda os exemplos, sem avisar nem refazer o evento.
+    func learnNow(fromSession id: UUID, profileID: UUID, quietly: Bool = false) async {
         guard await loadPhotos(of: id) else {
             learning = nil
             return
@@ -41,11 +42,11 @@ extension AppModel {
         if profile(of: session)?.output.rejectMarking == .oneStar { request.rejectedRatings.insert(1) }
         request.intensity = session.intensity ?? .full
         request.event = id
-        request.scope = session.learningScope == .profile ? nil : session.learningScope
-        await learn(request, profileID: profileID)
+        request.scope = session.scopeOfCorrections == .profile ? nil : session.scopeOfCorrections
+        await learn(request, profileID: profileID, quietly: quietly)
     }
 
-    private func learn(_ request: LearningPipeline.Request, profileID: UUID) async {
+    private func learn(_ request: LearningPipeline.Request, profileID: UUID, quietly: Bool = false) async {
         await profileLoads[profileID]?.value
         let started = Date()
         let pipeline = LearningPipeline(presets: presets[profileID] ?? [], analyzer: tools.analyzer(nil, false, false), plan: analysisPlan) { @MainActor [weak self] done, total in
@@ -70,10 +71,11 @@ extension AppModel {
         let saved = await Disk.run { Result { try store.addExamples(examples, to: profileID) } }
         learning = nil
         await reloadKnowledge(of: profileID)
-        guard case let .success(total) = saved else {
-            if case let .failure(error) = saved { alert = AppAlert(title: "Não foi possível guardar os exemplos", message: error.localizedDescription) }
+        if case let .failure(error) = saved {
+            alert = AppAlert(title: "Não foi possível guardar os exemplos", message: error.localizedDescription)
             return
         }
+        let total = exampleCounts[profileID] ?? 0
         log.write("aprendeu com \(examples.count) fotos (o perfil tem \(total))")
         if let id = request.event {
             update(id) {
@@ -82,8 +84,9 @@ extension AppModel {
             }
             lightroomEdits[id] = 0
         }
+        guard !quietly else { return }
         let willTrain = total >= LearningTrainer.minimumExamples && !examples.isEmpty && request.scope == nil
-        let summary = Self.summary(of: result, pairs: pairs, total: total, trains: willTrain)
+        let summary = Self.summary(of: result, pairs: pairs, scope: request.scope, profile: (profile(profileID)?.name ?? "", total), trains: willTrain)
         if willTrain { train(profileID: profileID, announce: false) }
         // As suas correções valem para o resto do mesmo evento: refaz a
         // pré-edição das fotos que você ainda não editou.
@@ -98,13 +101,14 @@ extension AppModel {
         alert = AppAlert(title: "Aprendizado concluído", message: summary)
     }
 
-    private static func summary(of result: LearningPipeline.Result, pairs: [(app: DevelopSettings, appPresetID: String?, final: DevelopSettings, finalPresetID: String?)], total: Int, trains: Bool) -> String {
+    private static func summary(of result: LearningPipeline.Result, pairs: [(app: DevelopSettings, appPresetID: String?, final: DevelopSettings, finalPresetID: String?)], scope: LearningScope?, profile: (name: String, total: Int), trains: Bool) -> String {
         func were(_ count: Int, _ one: String, _ many: String) -> String { "\(Format.photos(count)) \(count == 1 ? one : many)" }
         var parts: [String] = []
         if result.examples.isEmpty {
             parts.append("Nenhuma foto com edição sua foi encontrada.")
         } else {
-            parts.append("\(were(result.examples.count, "virou exemplo", "viraram exemplo")) (o perfil agora tem \(Format.number(total))).")
+            let place = scope == nil ? "(o perfil agora tem \(Format.number(profile.total)))" : "deste evento"
+            parts.append("\(were(result.examples.count, "virou exemplo", "viraram exemplo")) \(place).")
             let recognized = result.examples.filter { $0.presetID != nil }.count
             parts.append("Preset reconhecido em \(Format.number(recognized)).")
         }
@@ -115,6 +119,7 @@ extension AppModel {
         var text = parts.joined(separator: " ")
         if !pairs.isEmpty { text += "\n\n" + CorrectionSummary.compute(pairs).text }
         if trains { text += "\n\nO perfil está sendo treinado em segundo plano." }
+        if scope == .pending, !result.examples.isEmpty { text += "\n\nPor enquanto, isso vale só para este evento. Daqui a alguns dias, o app pergunta se vale também para o perfil \(profile.name)." }
         return text
     }
 }
@@ -143,6 +148,14 @@ extension AppModel {
         guard examples.count >= LearningTrainer.minimumExamples else {
             if announce {
                 alert = AppAlert(title: "Poucos exemplos", message: "Para treinar são necessárias pelo menos \(LearningTrainer.minimumExamples) fotos editadas por você. Este perfil tem \(examples.count).")
+            } else if models[profileID] != nil {
+                // As correções que tinham treinado o perfil não valem mais para ele.
+                await Disk.run {
+                    try? store.saveModel(nil, for: profileID)
+                    try? store.saveReport(nil, for: profileID)
+                    try? store.saveCorrector(nil, for: profileID)
+                }
+                await reloadKnowledge(of: profileID)
             }
             return
         }

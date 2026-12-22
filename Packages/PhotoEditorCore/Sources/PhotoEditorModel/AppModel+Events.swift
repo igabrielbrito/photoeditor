@@ -63,16 +63,35 @@ public extension AppModel {
     /// Tira o evento da lista. As fotos e os XMP continuam na pasta; a análise
     /// fica guardada por um tempo, para dar para desfazer.
     func forgetSession(_ id: UUID) {
-        guard !isBusy(id), let session = session(id) else { return }
-        let name = session.eventName.isEmpty ? "Evento" : "“\(session.eventName)”"
+        guard !isBusy(id), session(id) != nil else { return }
         Task { [weak self] in
-            guard let self, let folder = await self.takeEventOut(id) else { return }
-            self.record(UndoStep(name: "Remover \(name) da Lista", change: .bringBack(id, from: folder)))
+            guard let self else { return }
+            // Fora da lista, não dá mais para perguntar se vale para o perfil.
+            if self.session(id)?.learningScope == .pending, let lesson = await self.lesson(of: id), lesson.reviews + lesson.corrections > 0 {
+                self.leavingLesson = lesson
+            } else {
+                await self.forgetNow(id)
+            }
+        }
+    }
+
+    /// A resposta de quando o evento está saindo da lista.
+    func remove(_ lesson: EventLesson, using parts: Set<EventLesson.Part>) {
+        leavingLesson = nil
+        lessons.removeAll { $0.id == lesson.id }
+        Task { [weak self] in
+            await self?.answerNow(lesson, using: parts)
+            await self?.forgetNow(lesson.id)
         }
     }
 }
 
 extension AppModel {
+    private func forgetNow(_ id: UUID) async {
+        guard let name = session(id)?.eventName, let folder = await takeEventOut(id) else { return }
+        record(UndoStep(name: "Remover \(name.isEmpty ? "Evento" : "“\(name)”") da Lista", change: .bringBack(id, from: folder)))
+    }
+
     // MARK: - Mudar um evento
 
     /// Tudo o que muda um evento passa por aqui.
@@ -100,6 +119,7 @@ extension AppModel {
             if await self.loadPhotos(of: id) {
                 self.refreshSession(id)
                 await self.refreshPrints(ofEvent: id)
+                if self.eventLearning[id] == nil { await self.learnInEvent(id) }
             }
             self.releaseUnused()
         }
@@ -269,7 +289,9 @@ extension AppModel {
         cloudDownloads.remove(id)
         reviewRequests[id] = nil
         criterionOffers[id] = nil
-        eventSelections[id] = nil
+        eventLearning[id] = nil
+        lightroomEditedAt[id] = nil
+        lessons.removeAll { $0.id == id }
         unfinishedCopies[id] = nil
         replacingAfterJob[id] = nil
         if reopeningLightroom == id { cancelLightroomReopen() }

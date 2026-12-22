@@ -25,6 +25,8 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     /// Gravadas por uma versão antiga com a lente em que o preset foi feito.
     case presetLens(Int)
     case lightroomEdits(Int)
+    /// O evento terminou há alguns dias: vale para o perfil?
+    case lesson(EventLesson)
     /// Analisadas por uma versão antiga do app.
     case outdated(Int)
 
@@ -43,6 +45,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .clocks: return "clocks"
         case .presetLens: return "presetLens"
         case .lightroomEdits: return "lightroomEdits"
+        case .lesson: return "lesson"
         case .outdated: return "outdated"
         }
     }
@@ -61,7 +64,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .openingLightroom, .reopeningLightroom, .reopenLightroom: return "arrow.triangle.2.circlepath"
         case .stopped: return "pause.circle"
         case .onCard, .missingFiles: return "sdcard"
-        case .criterion, .lightroomEdits: return "sparkles"
+        case .criterion, .lightroomEdits, .lesson: return "sparkles"
         case .downloading, .onlyInCloud: return "icloud.and.arrow.down"
         case .failed: return "exclamationmark.triangle"
         case .clocks: return "clock.badge.questionmark"
@@ -101,6 +104,8 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
             return "\(Format.photos(count)) ainda \(count == 1 ? "usa" : "usam") a correção da lente do preset, e não a da lente da foto."
         case let .lightroomEdits(count):
             return "Você editou \(Format.photos(count)) no Lightroom. O app pode aprender com \(count == 1 ? "ela" : "elas")."
+        case let .lesson(lesson):
+            return "O que você ensinou aqui ainda vale só para este evento, e não para o perfil \(lesson.profileName)."
         case let .outdated(count):
             return count == 1 ? "1 foto foi analisada por uma versão antiga do app." : "\(Format.photos(count)) foram analisadas por uma versão antiga do app."
         }
@@ -120,6 +125,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .failed: return "Tentar de Novo"
         case .presetLens: return "Corrigir"
         case .lightroomEdits: return "Aprender"
+        case .lesson: return "Decidir…"
         case .outdated: return "Analisar de Novo"
         }
     }
@@ -141,6 +147,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .onlyInCloud: return "Baixa as fotos e não deixa o macOS tirá-las do Mac enquanto você trabalha."
         case .presetLens: return "O Lightroom passa a escolher a correção pela lente de cada foto. O resto da edição não muda."
         case .lightroomEdits: return "Nas próximas fotos parecidas, o app chega mais perto do seu resultado."
+        case let .lesson(lesson): return lesson.text
         case .outdated: return "Analisa só essas fotos e refaz a seleção e a edição. O que você decidiu e editou continua."
         case .failed: return "As fotos continuam na pasta do evento."
         case .clocks: return "Se o relógio de uma delas estiver errado, as fotos ficam fora de ordem no Lightroom. A seleção não muda: o app olha cada câmera à parte."
@@ -191,7 +198,11 @@ public extension AppModel {
         if summary.failed > 0 { notices.append(.failed(summary.failed)) }
         if session.acceptsClocks != true, let gap = ClockGap.find(in: summary.cameras) { notices.append(.clocks(gap)) }
         if let photos = presetLens[id], !photos.isEmpty { notices.append(.presetLens(photos.count)) }
-        if let edits = lightroomEdits[id], edits > 0, learning == nil { notices.append(.lightroomEdits(edits)) }
+        if let lesson = lessons.first(where: { $0.id == id }) {
+            notices.append(.lesson(lesson))
+        } else if let edits = lightroomEdits[id], edits > 0, learning == nil {
+            notices.append(.lightroomEdits(edits))
+        }
         if summary.outdated > 0 { notices.append(.outdated(summary.outdated)) }
         return notices
     }

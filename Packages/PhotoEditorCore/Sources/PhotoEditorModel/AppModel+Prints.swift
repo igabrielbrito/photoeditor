@@ -15,15 +15,19 @@ extension AppModel {
             if changed || reports[id]?.isOutdated == true { retrain.append(id) }
         }
         for id in retrain where (exampleCounts[id] ?? 0) >= LearningTrainer.minimumExamples {
-            // Um de cada vez, e nunca no meio de uma importação.
-            while training != nil || learning != nil || !running.isEmpty {
-                guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-            }
-            guard profile(id) != nil else { continue }
-            log.write("treinando de novo o que veio de uma versão antiga")
-            training = TrainingState(profileID: id, stage: "Preparando", fraction: 0)
-            await trainNow(profileID: id, announce: false, notify: false)
+            log.write("treinar de novo o que veio de uma versão antiga")
+            await trainWhenIdle(id)
         }
+    }
+
+    /// Treina sem avisar: um perfil de cada vez, e nunca no meio de uma importação.
+    func trainWhenIdle(_ id: UUID) async {
+        while training != nil || learning != nil || !running.isEmpty {
+            guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+        }
+        guard profile(id) != nil else { return }
+        training = TrainingState(profileID: id, stage: "Preparando", fraction: 0)
+        await trainNow(profileID: id, announce: false, notify: false)
     }
 
     /// - Returns: true = algum exemplo mudou.

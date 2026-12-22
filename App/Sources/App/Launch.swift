@@ -109,6 +109,8 @@ enum Demo {
     static var opensSelection = false
     static var opensReview = false
     static var opensEditing = false
+    /// "Usar no Perfil…", a partir do Início.
+    static var opensLesson = false
     /// Várias fotos escolhidas na grade.
     static var selectsSeveral = false
     /// 1 = "Opções deste evento".
