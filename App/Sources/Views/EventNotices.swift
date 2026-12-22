@@ -74,7 +74,9 @@ private struct NoticeLine: View {
                         .buttonBorderShape(.capsule)
                         .help(notice.help)
                         .popover(isPresented: $showingFiles, arrowEdge: .bottom) {
-                            if case let .missingFiles(files) = notice { MissingFilesList(files: files) }
+                            if case let .missingFiles(files) = notice {
+                                MissingFilesList(files: files, copyAgain: model.canCopyAgain(session.id) ? { model.resume(session.id) } : nil)
+                            }
                         }
                 }
             }
@@ -117,6 +119,8 @@ private struct NoticeLine: View {
 /// Quais arquivos do cartão ficaram de fora, e por quê.
 struct MissingFilesList: View {
     let files: [MissingFile]
+    /// nil = o cartão não está conectado.
+    let copyAgain: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -140,6 +144,9 @@ struct MissingFilesList: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxHeight: 240)
+            if let copyAgain {
+                Button("Tentar de Novo", action: copyAgain)
+            }
         }
         .padding(16)
         .frame(width: 320)

@@ -36,7 +36,7 @@ public protocol MacServices: AnyObject {
     func eject(_ volume: URL) async throws
 
     func lightroom() -> LightroomState
-    /// Abre o Lightroom, com o caminho da pasta copiado e, se pedir, a pasta à mostra no Finder.
+    /// Abre o Lightroom e, se pedir, mostra a pasta no Finder.
     func openLightroom(folder: URL, revealInFinder: Bool)
     /// Pede para o Lightroom fechar e espera. false = ele não fechou.
     func quitLightroom() async -> Bool

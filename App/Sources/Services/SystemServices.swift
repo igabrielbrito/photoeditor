@@ -21,11 +21,8 @@ enum Lightroom {
         applicationURL.map { FileManager.default.displayName(atPath: $0.path) } ?? "Lightroom"
     }
 
-    /// Abre o Lightroom, copia o caminho da pasta (para colar na aba Local) e
-    /// mostra a pasta no Finder, pronta para arrastar.
+    /// Abre o Lightroom e mostra a pasta no Finder, pronta para arrastar.
     static func open(folder: URL, revealInFinder: Bool = true) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(folder.path, forType: .string)
         if let url = applicationURL {
             let configuration = NSWorkspace.OpenConfiguration()
             configuration.activates = true
@@ -72,6 +69,11 @@ enum Finder {
 
     static func open(_ url: URL) {
         NSWorkspace.shared.open(url)
+    }
+
+    static func copyPath(_ url: URL) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.path, forType: .string)
     }
 
     /// "Imagens › PhotoEditor": o caminho a partir da sua pasta, com os nomes

@@ -329,7 +329,7 @@ struct SessionView: View {
         }
         .disabled(session.status != .ready || model.isBusy(session.id) || model.reopeningLightroom != nil || model.openingLightroom != nil)
         .popoverTip(lightroomTip)
-        .help("Abre o Lightroom e mostra a pasta do evento. O caminho da pasta fica copiado, no lugar do que você tinha copiado antes.")
+        .help("Abre o Lightroom e mostra a pasta do evento no Finder")
         .confirmationDialog("Reabrir o Lightroom?", isPresented: Bindable(screen).confirmsReopen) {
             Button("Reabrir o Lightroom") { model.reopenLightroom(sessionID) }
             Button("Só Mostrar o Lightroom") { model.openInLightroom(session) }

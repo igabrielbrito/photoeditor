@@ -107,6 +107,10 @@ struct EventMenuItems: View {
         }
         .keyboardShortcut("r", modifiers: [.command, .shift])
         .disabled(session == nil)
+        Button("Copiar Caminho da Pasta", systemImage: "document.on.document") {
+            if let session { Finder.copyPath(session.folderURL) }
+        }
+        .disabled(session == nil)
         if let export = session?.exportFolderPath {
             Button("Abrir Pasta de Exportação", systemImage: "square.and.arrow.up") { Finder.open(URL(fileURLWithPath: export)) }
         }

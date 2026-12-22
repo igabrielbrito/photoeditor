@@ -273,6 +273,11 @@ public extension AppModel {
         live[id] = nil
     }
 
+    /// O cartão das fotos que faltaram está conectado: dá para tentar copiar de novo.
+    func canCopyAgain(_ id: UUID) -> Bool {
+        !isBusy(id) && (unfinishedCopies[id] ?? []).contains { FileManager.default.fileExists(atPath: $0.source.folder.path) }
+    }
+
     /// Tira o aviso das fotos que não deu para copiar.
     func dismissMissingFiles(_ id: UUID) {
         update(id) { $0.missingFiles = nil }
@@ -335,6 +340,11 @@ extension AppModel {
             if result.isComplete {
                 unfinishedCopies[id]?.removeAll { $0.id == order.id }
                 if order.ejects, let volume = order.volume { ejectAfterCopy(volume) }
+            } else {
+                // Na hora, com o cartão ainda na mão (o aviso também fica no evento).
+                let warning = Self.missingPhotos(result)
+                alert = warning
+                mac.notify(title: warning.title, body: warning.message)
             }
             if session.keepDownloaded == true {
                 let folder = session.folderURL, tools = tools
@@ -356,6 +366,21 @@ extension AppModel {
             }
             settle(id)
         }
+    }
+
+    /// O que dizer quando a cópia termina sem todas as fotos.
+    nonisolated static func missingPhotos(_ result: PhotoIntake.Result) -> AppAlert {
+        let missing = result.missing, isOne = missing.count == 1
+        let title = isOne ? "1 foto não foi copiada" : "\(Format.photos(missing.count)) não foram copiadas"
+        if let reason = result.interruption {
+            return AppAlert(title: title, message: "\(reason) Conecte o cartão de novo e clique em Importar: o app copia só o que falta. As fotos que chegaram já estão sendo analisadas.")
+        }
+        var list = missing.prefix(3).map { "\($0.name): \($0.reason)" }
+        if missing.count > 3 { list.append("e mais \(Format.number(missing.count - 3))") }
+        return AppAlert(
+            title: title,
+            message: list.joined(separator: "\n") + "\n\nAntes de formatar o cartão, veja se dá para salvar \(isOne ? "esta foto" : "estas fotos") de outro jeito. As outras já estão no Mac, e a análise continua."
+        )
     }
 
     /// A cópia foi conferida: o cartão já pode sair, mesmo com a análise no meio.

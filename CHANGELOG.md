@@ -10,13 +10,14 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **O app reconhece direito o que você editou no Lightroom.** Mudar só a nota não conta como edição: a foto continua sendo atualizada. Mudar qualquer ajuste, até um que o app não conhece, conta: a foto é sua e ele não mexe.
 - **De uma foto para outra só passa o que está liberado**, como luz, cor, curva, nitidez e vinheta. Um recurso novo do Lightroom não passa mais sozinho (foi assim que surgiram a dupla exposição e a lente errada).
 - **Regravar não apaga mais nada do arquivo.** Título, copyright, cidade, GPS e giro ficam como estão.
+- **"Abrir no Lightroom" não troca mais o que você tinha copiado.** O caminho da pasta agora está em "Copiar Caminho da Pasta", no menu do evento.
 - **As palavras-chave do app não vão mais nas fotos.** Os motivos aparecem só no app. Quem filtra por elas no Lightroom liga de volta em Perfil › Lightroom.
 
 ### Cartão e importação (0.11.0)
 - **Importar numa tela só**, com o nome, o perfil e a pasta já sugeridos. O resto fica em "Opções deste evento".
 - **O cartão sai logo depois da cópia conferida**, sem esperar a análise (com "Ejetar o cartão depois de copiar" ligado).
 - **O app nunca grava no cartão**, nem quando você escolhe uma pasta dele. Depois de importar, o cartão mostra só as fotos que faltam.
-- **Um arquivo com defeito não para mais a importação.** O app copia o resto e mostra o que ficou de fora. Se não couber no Mac, ele avisa antes de começar.
+- **Um arquivo com defeito não para mais a importação.** O app copia o resto e avisa na hora o que ficou de fora, com o cartão ainda na mão. Se não couber no Mac, ele avisa antes de começar.
 - **Dois eventos com o mesmo nome e a mesma data não se misturam mais**: o app pergunta se é para juntar ou criar outra pasta. Duas fotos com o mesmo número ganham nomes diferentes.
 - **"Cancelar" virou "Pausar".** A análise é salva a cada 50 fotos e continua de onde parou, mesmo se o app fechar no meio.
 - **Dá para revisar um cartão enquanto o outro é analisado.** O botão "Revisar" continua na barra, e as fotos novas entram na fila quando ficam prontas.

@@ -324,13 +324,32 @@ final class ImportFlowTests: XCTestCase {
         XCTAssertGreaterThan(event.photos.count, 20)
         XCTAssertEqual((event.missingFiles?.count ?? 0) + event.photos.count, 200)
         XCTAssertTrue(stage.mac.ejected.isEmpty)
+        // O aviso sai quando a cópia para, sem esperar a análise.
+        XCTAssertEqual(model.alert?.title, "\(event.missingFiles?.count ?? 0) fotos não foram copiadas")
+        XCTAssertEqual(stage.mac.notices.first?.title, model.alert?.title)
+        XCTAssertFalse(model.canCopyAgain(id))
         // O cartão volta: continuar copia só o que falta.
         try FileManager.default.moveItem(at: stage.root.appendingPathComponent("fora"), to: stage.volume)
+        XCTAssertTrue(model.canCopyAgain(id))
         model.resume(id)
         try await stage.idle(id)
         XCTAssertEqual(model.session(id)?.photos.count, 200)
         XCTAssertNil(model.session(id)?.missingFiles)
         try await stage.wait { stage.mac.ejected == [stage.volume] }
+    }
+
+    func testMissingPhotosAreExplained() {
+        var result = PhotoIntake.Result(copied: 805)
+        result.missing = [MissingFile(name: "IMG_0007.CR2", reason: "não deu para abrir o arquivo no cartão")]
+        let one = AppModel.missingPhotos(result)
+        XCTAssertEqual(one.title, "1 foto não foi copiada")
+        XCTAssertTrue(one.message.hasPrefix("IMG_0007.CR2: não deu para abrir o arquivo no cartão\n\n"))
+        XCTAssertTrue(one.message.contains("salvar esta foto"))
+        result.missing = (1...5).map { MissingFile(name: "IMG_000\($0).CR2", reason: "a cópia não ficou igual ao original") }
+        let many = AppModel.missingPhotos(result)
+        XCTAssertEqual(many.title, "5 fotos não foram copiadas")
+        XCTAssertTrue(many.message.contains("\ne mais 2\n"))
+        XCTAssertFalse(many.message.contains("IMG_0004"))
     }
 
     @MainActor
