@@ -12,7 +12,8 @@ EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info
 PROCESS="$APP/Contents/MacOS/$EXE"
 VOLUME=/Volumes/EOS_DIGITAL
 WORK=$(mktemp -d)
-mkdir -p "$OUT" "$WORK/teste" "$WORK/DCIM" "$WORK/depois"
+HANDS=""
+mkdir -p "$OUT" "$WORK/teste" "$WORK/DCIM" "$WORK/depois" "$WORK/maos"
 OUT="$(cd "$OUT" && pwd)"
 NOTES="$WORK/teste/resultado.txt"
 defaults write com.apple.CrashReporter DialogType none
@@ -27,6 +28,7 @@ problem() {
 }
 
 save() {
+  [[ -z "$HANDS" ]] || kill "$HANDS" 2>/dev/null || true
   cp "$NOTES" "$WORK"/*.err "$OUT/" 2>/dev/null || true
   cat "$NOTES" 2>/dev/null
 }
@@ -45,6 +47,11 @@ make_card() {
     && hdiutil detach -quiet "$VOLUME"
 }
 make_card "$WORK/cartao1.dmg" && make_card "$WORK/cartao2.dmg" com-mais-fotos || problem "o cartão de mentira não foi criado"
+
+# Quem mexe no ponteiro e no trackpad quando o app pede.
+xcrun swiftc -O "$HERE/maos.swift" -o "$WORK/maos/programa" || problem "o programa que mexe no ponteiro não compilou"
+"$WORK/maos/programa" "$WORK/maos" &
+HANDS=$!
 
 # Espera um texto novo nas anotações do app (ou a falha, ou o app fechar).
 await() {
@@ -76,7 +83,7 @@ closed() {
 part() {
   local name="$1" card="$2" end="$3" seen
   seen=$([[ -f "$NOTES" ]] && wc -l < "$NOTES" | tr -d ' ')
-  open -n -F --stderr "$WORK/$name.err" "$APP" --args --import-test "$WORK/teste"
+  open -n -F --stderr "$WORK/$name.err" "$APP" --args --import-test "$WORK/teste" --hands "$WORK/maos"
   if [[ -n "$card" ]]; then
     await "pode ligar o cartão" 60 "${seen:-0}" || problem "$name: o app não chegou a pedir o cartão"
     hdiutil attach -quiet "$card" || problem "$name: o cartão não montou"
@@ -87,6 +94,7 @@ part() {
       photograph "revisão aberta" revisao 0
       photograph "revisão com a edição" revisao-edicao 0
       photograph "revisão de perto" revisao-perto 0
+      photograph "revisão arrastando" revisao-arrastando 1.5
     fi
   fi
   await "$end" 420 "${seen:-0}" || problem "$name: $(grep FALHOU "$NOTES" | tail -1 | sed -E 's/.*FALHOU: //')"
@@ -108,4 +116,5 @@ hdiutil detach -quiet "$VOLUME" || true
 if unzip -p "$WORK/teste/diagnostico.zip" | grep -aqi "Culto de Teste\|IMG_0"; then problem "o diagnóstico leva nomes de eventos ou de fotos"; fi
 
 save
+grep -q "gestos da revisão: certos" "$NOTES" || echo "::warning::Teste de importação: os gestos da revisão não foram testados"
 echo "Teste de importação: tudo certo"

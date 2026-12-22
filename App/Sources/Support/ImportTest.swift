@@ -10,7 +10,8 @@ import PhotoEditorModel
 /// mentira quando o app pede, abre o app de novo e confere os arquivos. São
 /// três partes, uma por vez que o app abre:
 /// 1. evento novo: copiar, soltar o cartão, analisar, escolher, gravar os XMP,
-///    desfazer, ver com a edição, revisar com as teclas e salvar o diagnóstico;
+///    desfazer, ver com a edição, salvar o diagnóstico e revisar com as teclas,
+///    o mouse e o trackpad;
 /// 2. o mesmo cartão, agora com mais fotos, vai para o mesmo evento, e o app
 ///    cai no meio da análise;
 /// 3. a análise continua de onde parou.
@@ -18,14 +19,14 @@ import PhotoEditorModel
 /// Um build em que isso falha não é publicado.
 @MainActor
 enum ImportTest {
-    private struct Problem: LocalizedError {
+    struct Problem: LocalizedError {
         var errorDescription: String?
         init(_ text: String) { errorDescription = text }
     }
 
     private static let start = Date()
     private static var file: FileHandle?
-    private static var model: AppModel { .shared }
+    static var model: AppModel { .shared }
 
     static func startIfRequested() {
         guard let folder = AppInfo.testFolder else { return }
@@ -106,12 +107,19 @@ enum ImportTest {
         model.alert = nil
 
         try await review(id)
+        try JSONEncoder().encode(decisions(in: unwrap(model.session(id), "o evento sumiu"))).write(to: folder.appendingPathComponent(decisionsName))
+    }
+
+    /// As suas decisões, para conferir quando o app abrir de novo.
+    private static let decisionsName = "decisoes.json"
+
+    private static func decisions(in session: ImportSession) -> [String: Verdict] {
+        Dictionary(uniqueKeysWithValues: session.photos.compactMap { photo in photo.override.map { (photo.id, $0) } })
     }
 
     // MARK: - A revisão, com as teclas
 
-    /// O que você faz em todo evento: abre a revisão e decide com as teclas. As
-    /// decisões ficam, para conferir na próxima vez que o app abrir.
+    /// O que você faz em todo evento: abre a revisão e decide.
     private static func review(_ id: UUID) async throws {
         // Sem a janela de atalhos, que aparece na primeira vez.
         UserDefaults.standard.set(true, forKey: "reviewShortcutsShown")
@@ -157,6 +165,11 @@ enum ImportTest {
             press(key, isDown: false, in: window)
             await pause(500)
         }
+        // As duas que as teclas deixaram sem decisão, e as seguintes.
+        press(.up, in: window)
+        press(.up, in: window)
+        await pause(500)
+        try await gestures(in: window, event: id, queue: queue, from: 2)
         press(.escape, in: window)
         try await wait(5, for: "Esc fechar a revisão") { !NSApp.windows.contains { $0.isReview && $0.isVisible } }
         let session = try unwrap(model.session(id), "o evento sumiu")
@@ -293,7 +306,8 @@ enum ImportTest {
         try check(await model.loadPhotos(of: id), "as fotos do evento não abriram")
         let session = try unwrap(model.session(id), "o evento sumiu")
         try check(session.photos.count == photos, "o evento devia ter \(photos) fotos, e tem \(session.photos.count)")
-        try check(session.photos.contains { $0.override == .keep }, "a sua revisão não foi salva")
+        let saved = try JSONDecoder().decode([String: Verdict].self, from: Data(contentsOf: unwrap(AppInfo.testFolder, "sem pasta").appendingPathComponent(decisionsName)))
+        try check(!saved.isEmpty && decisions(in: session) == saved, "as suas decisões não voltaram iguais: eram \(saved.count), e são \(decisions(in: session).count)")
         try check(session.photos.filter { $0.analysis?.featurePrint != nil }.count >= 11, "a análise não foi salva")
     }
 
@@ -392,11 +406,11 @@ enum ImportTest {
         """
     }
 
-    private static func note(_ text: String) {
+    static func note(_ text: String) {
         file?.write(Data("\(Format.decimal(Date().timeIntervalSince(start), digits: 1)) s  \(text)\n".utf8))
     }
 
-    private static func pause(_ milliseconds: Int) async {
+    static func pause(_ milliseconds: Int) async {
         try? await Task.sleep(for: .milliseconds(milliseconds))
     }
 
@@ -408,7 +422,7 @@ enum ImportTest {
         }
     }
 
-    private static func check(_ condition: Bool, _ problem: String) throws {
+    static func check(_ condition: Bool, _ problem: String) throws {
         if !condition { throw Problem(problem) }
     }
 

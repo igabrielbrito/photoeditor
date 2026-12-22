@@ -131,7 +131,7 @@ final class ReviewMotion {
     /// Soltou a foto. Devolve a decisão, se foi longe ou rápido o bastante.
     func drop(_ translation: CGFloat, predicted: CGFloat, width: CGFloat) -> Verdict? {
         isDragging = false
-        stroke.cancel()
+        stroke.release(toward: translation > 0 ? .right : .left)
         guard abs(translation) > Self.dragDistance(width) || abs(predicted) > max(280, width * 0.24) else {
             putBack()
             return nil

@@ -90,6 +90,9 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - `--import-test <pasta>` usa o app de verdade com um cartão de mentira, com os dados nessa pasta
   (`ImportTest`, `scripts/importacao.sh`). As fotos RAW são desenhadas por `scripts/cartao_de_teste.py`:
   nenhuma foto de ninguém entra no repositório, que é público.
+- `--hands <pasta>`: nos dois testes, quem mexe no ponteiro, na roda e no trackpad é outro programa
+  (`scripts/maos.swift`), a pedido do app (`TestHands`), porque um app não pode fazer isso sozinho. É assim que os
+  gestos da revisão são testados (`ImportTestGestures`): o que decide e, mais importante, o que não pode decidir.
 - `--speed-test <arquivo>` com `--demo --photos 3000` usa um evento enorme (rolar, filtrar, decidir, revisar) e
   anota por quanto tempo a janela ficou sem responder em cada coisa (`SpeedTest`, `scripts/velocidade.sh`).
   Serve para comparar uma versão com a outra: as máquinas do CI são virtuais e mais lentas que um Mac de verdade.

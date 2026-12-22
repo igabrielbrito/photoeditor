@@ -5,7 +5,7 @@ import PhotoEditorModel
 import SwiftUI
 
 /// `--speed-test <arquivo>`, com `--photos 3000`: usa um evento enorme como
-/// numa revisão de verdade e anota por quanto tempo o app ficou sem responder
+/// numa revisão de verdade e anota por quanto tempo a janela demorou a atender
 /// em cada coisa. O CI mostra os números (`scripts/velocidade.sh`).
 @MainActor
 enum SpeedTest {
@@ -35,13 +35,13 @@ enum SpeedTest {
             _ = pulse.take()
             await action()
             await wait(rest)
-            let waits = pulse.take()
-            let slow = waits.filter { $0 > 50 }
-            var line = "\(name): \(Int((waits.max() ?? 0).rounded())) ms no pior momento"
+            let waits = pulse.take().sorted(), slow = waits.filter { $0 > 50 }
+            var line = "\(name): \(Int((waits.last ?? 0).rounded())) ms no pior momento"
             if !slow.isEmpty {
                 let total = Int(slow.reduce(0, +))
                 line += ", \(slow.count) \(slow.count == 1 ? "vez" : "vezes") acima de 50 ms (\(total) ms ao todo)"
             }
+            if !waits.isEmpty { line += "; em 95% das vezes, até \(Format.decimal(waits[waits.count * 95 / 100], digits: 1)) ms" }
             note(line)
         }
 
@@ -78,6 +78,16 @@ enum SpeedTest {
             before = decided()
             await measure("decidir na revisão") { await press(["\u{F703}", "\u{F702}"], times: 40, every: 120, in: review) }
             note("  \(decided() - before) de 40 teclas decidiram")
+            if let hands = await TestHands() {
+                let stage = TestHands.stage(of: review)
+                await hands.place(CGPoint(x: stage.midX, y: stage.midY))
+                await measure("mexer o mouse na foto", then: 300) {
+                    for _ in 0..<3 { await hands.move("andar 90 20 500", "andar -90 -20 500") }
+                }
+                await measure("arrastar a foto e pôr de volta") { await hands.move("arrastar 80 0 700", "arrastar -80 0 700") }
+            } else {
+                note("sem quem mexa no ponteiro")
+            }
             await measure("fechar a revisão") { review.close() }
         } else {
             note("a revisão não abriu")

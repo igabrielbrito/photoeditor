@@ -29,8 +29,9 @@ O número de build é o número da execução do CI.
    versão sem novidades escritas não é publicada.
 3. Compila com os dois SDKs e testa o app no macOS:
    - mexe na janela em todas as telas (`scripts/janelas.sh`);
-   - importa um cartão de mentira de verdade, do cartão ao XMP, com o app
-     caindo no meio e continuando (`scripts/importacao.sh`);
+   - importa um cartão de mentira de verdade, do cartão ao XMP, revisa com as
+     teclas, o mouse e o trackpad, e continua depois de o app cair no meio
+     (`scripts/importacao.sh`);
    - usa um evento de 3.000 fotos e anota quanto o app demora a responder
      (`scripts/velocidade.sh`);
    - tira as capturas (`scripts/capturas.sh`);

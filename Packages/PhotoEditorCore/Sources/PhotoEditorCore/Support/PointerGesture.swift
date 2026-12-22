@@ -9,7 +9,9 @@ import Foundation
 /// - termina dentro da foto. Quem passa direto está indo a outro lugar (um
 ///   botão, a tira de miniaturas, outro monitor);
 /// - a volta não conta: depois de decidir, o ponteiro precisa parar de novo, e
-///   para o lado contrário só vale um movimento bem mais rápido que uma volta.
+///   para o lado contrário só vale um movimento bem mais rápido que uma volta;
+/// - depois de arrastar uma foto com o botão apertado, nem esse vale: a volta
+///   é para pegar a próxima.
 public struct PointerGesture: Sendable {
     public enum Direction: Sendable { case left, right }
 
@@ -59,6 +61,9 @@ public struct PointerGesture: Sendable {
     private var candidate: Candidate?
     /// O último gesto que decidiu, até o ponteiro voltar ou começar outro.
     private var decided: Direction?
+    /// Para que lado a última foto foi arrastada, até o ponteiro parar longe dali.
+    private var dropped: Direction?
+    private var dropSpot: Sample?
 
     public init() {}
 
@@ -70,6 +75,7 @@ public struct PointerGesture: Sendable {
         let now = Sample(time: time, x: x, y: y)
         let speed = last.map { hypot(x - $0.x, y - $0.y) / max(1e-6, time - $0.time) } ?? 0
         last = now
+        if dropped != nil, dropSpot == nil { dropSpot = now }
         // Saiu de onde estava parado? Se ficou o bastante, o gesto começa ali.
         var rested: Sample?
         if let spot = still, hypot(x - spot.x, y - spot.y) < Self.tremor {
@@ -88,16 +94,21 @@ public struct PointerGesture: Sendable {
             if speed < Self.arrivalSpeed || time - candidate.time >= Self.confirmation { return decide(candidate) }
             return waiting(candidate, since: time)
         }
+        let distance = Self.distance(width: width)
         if let rested, isInside(rested, width: width, height: height) {
             anchor = rested
             startedAt = time
+            if let spot = dropSpot, hypot(rested.x - spot.x, rested.y - spot.y) >= distance { endDrop() }
         }
         guard let start = anchor else { return Update() }
 
         let dx = x - start.x, dy = y - start.y
         let direction: Direction = dx > 0 ? .right : .left
         let returning = decided != nil && direction != decided
-        let distance = Self.distance(width: width)
+        if let dropped, direction != dropped {
+            anchor = nil
+            return Update()
+        }
         let straight = abs(dy) <= Self.maximumSlope * abs(dx)
         let slow = time - startedAt > distance / (returning ? Self.minimumReturnSpeed : Self.minimumSpeed)
         if slow || (!straight && hypot(dx, dy) > distance * 0.35) {
@@ -129,6 +140,18 @@ public struct PointerGesture: Sendable {
         anchor = nil
         candidate = nil
         decided = nil
+    }
+
+    /// Soltou uma foto que estava arrastando para este lado.
+    public mutating func release(toward direction: Direction) {
+        cancel()
+        dropped = direction
+        dropSpot = nil
+    }
+
+    private mutating func endDrop() {
+        dropped = nil
+        dropSpot = nil
     }
 
     private mutating func decide(_ candidate: Candidate) -> Update {

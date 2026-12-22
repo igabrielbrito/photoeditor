@@ -24,8 +24,8 @@ final class PointerGestureTests: XCTestCase {
     }
 
     /// Faz o caminho como o app faz: cada movimento e, com o ponteiro parado, o aviso.
-    private func run(_ points: [Point]) -> [PointerGesture.Direction] {
-        var gesture = PointerGesture(), decisions: [PointerGesture.Direction] = [], settlesAt: Double?
+    private func run(_ points: [Point], after gesture: PointerGesture = PointerGesture()) -> [PointerGesture.Direction] {
+        var gesture = gesture, decisions: [PointerGesture.Direction] = [], settlesAt: Double?
         for point in points {
             if let due = settlesAt, due <= point.t {
                 if let decision = gesture.settle().decision { decisions.append(decision) }
@@ -94,6 +94,20 @@ final class PointerGestureTests: XCTestCase {
         let end = first.last?.t ?? 0
         XCTAssertEqual(run(first + path(from: (690, 380), to: (880, 385), in: 0.25, at: end + 0.4)), [.right, .right])
         XCTAssertEqual(run(first + path(from: (690, 380), to: (500, 385), in: 0.22, at: end + 0.4)), [.right, .left], "rápido, para o outro lado, é outro gesto")
+    }
+
+    /// Quem arrasta a foto com o botão apertado volta depressa para pegar a próxima.
+    func testComingBackToGrabTheNextPhotoNeverDecides() {
+        var dragged = PointerGesture()
+        dragged.release(toward: .right)
+        let spot = (x: 950.0, y: 390.0), trembling = [Point(t: 0, x: 951, y: 390), Point(t: 0.02, x: 952, y: 391)]
+        let back = path(from: spot, to: center, in: 0.25, at: 0.8)
+        XCTAssertEqual(run(trembling + back, after: dragged), [], "olha a próxima foto e volta depressa")
+        let nudged = trembling + path(from: spot, to: (962, 390), in: 0.05, at: 0.3)
+        XCTAssertEqual(run(nudged + path(from: (962, 390), to: center, in: 0.25, at: 0.8), after: dragged), [], "a mão se ajeita antes de voltar")
+        let left = path(from: center, to: (520, 380), in: 0.3, at: 1.4)
+        XCTAssertEqual(run(trembling + back + left, after: dragged), [.left], "depois de parar, é um gesto como os outros")
+        XCTAssertEqual(run(trembling + path(from: spot, to: (1150, 390), in: 0.25, at: 0.8), after: dragged), [.right], "para o mesmo lado não é volta")
     }
 
     func testProgressFollowsThePointer() {
