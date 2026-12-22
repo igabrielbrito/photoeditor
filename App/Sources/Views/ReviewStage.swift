@@ -221,7 +221,7 @@ struct ReviewStage: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(photo.map(spoken) ?? "")
+        .accessibilityLabel(photo?.spokenDescription ?? "")
         .accessibilityHidden(photo == nil)
         .accessibilityAction(named: "Manter") { onDecide(.keep) }
         .accessibilityAction(named: "Rejeitar") { onDecide(.reject) }
@@ -252,10 +252,10 @@ struct ReviewStage: View {
 
     /// O que está decidido, por quem e por quê.
     private func decision(_ photo: SessionPhoto) -> some View {
-        let keep = photo.verdict == .keep, yours = photo.override != nil
-        let color: Color = keep ? .green : .red
+        let keep = photo.verdict == .keep, yours = photo.isReviewedByHand, isDecided = photo.isDecided
+        let color: Color = isDecided ? (keep ? .green : .red) : .gray
         return VStack(alignment: .trailing, spacing: 6) {
-            Label(keep ? (yours ? "Mantida por você" : "Mantida pelo app") : (yours ? "Rejeitada por você" : "Rejeitada pelo app"), systemImage: keep ? "checkmark" : "xmark")
+            Label(photo.verdictText, systemImage: isDecided ? (keep ? "checkmark" : "xmark") : "hourglass")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
@@ -300,13 +300,6 @@ struct ReviewStage: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 14)
             .allowsHitTesting(false)
-    }
-
-    /// O que o leitor de tela diz: a foto, a decisão e os motivos.
-    private func spoken(_ photo: SessionPhoto) -> String {
-        let decision = photo.verdict == .keep ? "mantida" : "rejeitada"
-        let reasons = (photo.decision?.allReasons ?? []).map { $0.label.lowercased() }
-        return "\(photo.id), \(decision) \(photo.override == nil ? "pelo app" : "por você")\(reasons.isEmpty ? "" : ": \(reasons.joined(separator: ", "))")"
     }
 
     /// Arrastar a foto para os lados (como um cartão).

@@ -12,6 +12,7 @@ final class PhotoNotesTests: XCTestCase {
         XCTAssertEqual(rejected.note, "Foco no fundo")
         XCTAssertEqual(rejected.reasonText, "Foco no fundo e olhos fechados")
         XCTAssertEqual(rejected.decisionText, "Do app")
+        XCTAssertEqual(rejected.verdictText, "Rejeitada pelo app")
         XCTAssertEqual(rejected.spokenDescription, "IMG_4200, rejeitada, foco no fundo e olhos fechados")
     }
 
@@ -21,6 +22,7 @@ final class PhotoNotesTests: XCTestCase {
         XCTAssertNil(kept.note, "você manteve: a dúvida do app sai da grade")
         XCTAssertEqual(kept.reasonText, "Desfocada", "mas continua no painel")
         XCTAssertEqual(kept.decisionText, "Sua, travada")
+        XCTAssertEqual(kept.verdictText, "Mantida por você")
         XCTAssertEqual(kept.spokenDescription, "IMG_4200, mantida, desfocada, revisada por você")
 
         let rejected = photo(CullDecision(verdict: .keep), override: .reject)
@@ -30,6 +32,7 @@ final class PhotoNotesTests: XCTestCase {
         var bulk = photo(CullDecision(verdict: .keep), override: .keep)
         bulk.reviewedInBulk = true
         XCTAssertEqual(bulk.decisionText, "Do app, travada")
+        XCTAssertEqual(bulk.verdictText, "Mantida pelo app", "você só tirou da fila")
         XCTAssertEqual(bulk.spokenDescription, "IMG_4200, mantida, revisada em conjunto")
     }
 
@@ -50,6 +53,9 @@ final class PhotoNotesTests: XCTestCase {
         broken.analysis = PhotoAnalysis(id: "IMG_1.CR3", sharpness: 100, exposure: ExposureStats(meanLuma: 0.4, highlightClip: 0, shadowClip: 0))
         XCTAssertEqual(broken.spokenDescription, "IMG_1, esperando a seleção")
         XCTAssertEqual(broken.decisionText, "Ainda não escolhida")
+        XCTAssertEqual(broken.verdictText, "Ainda não escolhida")
+        XCTAssertNil(PhotoGroup([broken, broken]).verdict)
+        XCTAssertEqual(PhotoGroup([broken]).kept, 0)
         broken.analysis = nil
         broken.error = "arquivo com defeito"
         XCTAssertEqual(broken.note, "Não abriu")

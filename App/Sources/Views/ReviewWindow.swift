@@ -488,10 +488,10 @@ private struct Filmstrip: View {
                     ForEach(Array(queue.enumerated()), id: \.element) { position, id in
                         let photo = self.photo(id)
                         FilmstripCell(
-                            name: id,
+                            description: photo?.spokenDescription ?? id,
                             thumbnail: thumbnails.appendingPathComponent(id + ".jpg"),
-                            isRejected: photo?.verdict == .reject,
-                            isReviewed: photo?.override != nil,
+                            verdict: photo.flatMap { $0.isDecided ? $0.verdict : nil },
+                            isYours: photo?.isReviewedByHand == true,
                             isCurrent: position == index
                         )
                         .equatable()
@@ -521,53 +521,54 @@ private struct Filmstrip: View {
 }
 
 private struct FilmstripCell: View, Equatable {
-    let name: String
+    let description: String
     let thumbnail: URL
-    let isRejected: Bool
-    let isReviewed: Bool
+    /// nil = ainda não escolhida.
+    let verdict: Verdict?
+    let isYours: Bool
     let isCurrent: Bool
     @Environment(\.appearsActive) private var appearsActive
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
-        a.name == b.name && a.thumbnail == b.thumbnail && a.isRejected == b.isRejected && a.isReviewed == b.isReviewed && a.isCurrent == b.isCurrent
+        a.description == b.description && a.thumbnail == b.thumbnail && a.verdict == b.verdict && a.isYours == b.isYours && a.isCurrent == b.isCurrent
     }
 
     var body: some View {
         ThumbnailImage(url: thumbnail, contentMode: .fill)
             .frame(width: 102, height: 68)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .opacity(isRejected ? 0.5 : 1)
+            .opacity(verdict == .reject ? 0.5 : 1)
             .overlay(alignment: .bottomTrailing) {
-                VerdictMark(isRejected: isRejected, isReviewed: isReviewed)
-                    .padding(4)
+                if let verdict {
+                    VerdictMark(isRejected: verdict == .reject, isYours: isYours)
+                        .padding(4)
+                }
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(isCurrent ? (appearsActive ? Color.accentColor : Color.gray) : Color.clear, lineWidth: 3)
             }
             .scaleEffect(isCurrent ? 1.06 : 1)
-            .help("\(name): \(decision)")
+            .help(description)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(name), \(decision)")
+            .accessibilityLabel(description)
             .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
     }
-
-    private var decision: String { "\(isRejected ? "rejeitada" : "mantida") \(isReviewed ? "por você" : "pelo app")" }
 }
 
 /// ✓ ou ✕. Cheio: você decidiu. Só o contorno: decisão do app.
 struct VerdictMark: View {
     let isRejected: Bool
-    let isReviewed: Bool
+    let isYours: Bool
     var size: CGFloat = 16
 
     var body: some View {
         let color: Color = isRejected ? .red : .green
         Image(systemName: isRejected ? "xmark" : "checkmark")
             .font(.system(size: size * 0.5, weight: .heavy))
-            .foregroundStyle(isReviewed ? Color.white : color)
+            .foregroundStyle(isYours ? Color.white : color)
             .frame(width: size, height: size)
-            .background(isReviewed ? (isRejected ? Color.rejectFill : .keepFill) : Color.black.opacity(0.65), in: Circle())
+            .background(isYours ? (isRejected ? Color.rejectFill : .keepFill) : Color.black.opacity(0.65), in: Circle())
             .overlay(Circle().strokeBorder(color, lineWidth: 1.5))
             .accessibilityHidden(true)
     }

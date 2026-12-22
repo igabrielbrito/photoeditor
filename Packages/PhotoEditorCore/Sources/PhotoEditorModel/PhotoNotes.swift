@@ -36,6 +36,12 @@ public extension SessionPhoto {
 
     private static var onlyOfMoment: String { "Única do momento" }
 
+    /// O que está decidido e por quem: "Mantida pelo app", "Rejeitada por você".
+    var verdictText: String {
+        guard isDecided else { return "Ainda não escolhida" }
+        return (verdict == .keep ? "Mantida " : "Rejeitada ") + (isReviewedByHand ? "por você" : "pelo app")
+    }
+
     /// De quem é a decisão: "Sua, travada".
     var decisionText: String {
         if override != nil { return isReviewedByHand ? "Sua, travada" : "Do app, travada" }
@@ -137,6 +143,7 @@ public struct PhotoGroup: Equatable, Sendable {
     public init(_ photos: some Sequence<SessionPhoto>) {
         for photo in photos {
             count += 1
+            guard photo.isDecided else { continue }
             if photo.verdict == .keep { kept += 1 } else { rejected += 1 }
             if photo.override != nil { reviewed += 1 }
         }
