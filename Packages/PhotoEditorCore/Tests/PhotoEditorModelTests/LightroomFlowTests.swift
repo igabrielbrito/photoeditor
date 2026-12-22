@@ -144,6 +144,30 @@ final class LightroomFlowTests: XCTestCase {
     }
 
     @MainActor
+    func testLightroomIsNotOpenedWithoutTheFolder() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await ready(stage), model = stage.model, folder = stage.folder(id)
+        let away = stage.root.appendingPathComponent("fora")
+        try FileManager.default.moveItem(at: folder, to: away)
+        model.openInLightroom(model.session(id)!)
+        XCTAssertNil(model.openingLightroom)
+        XCTAssertEqual(model.alert?.title, "Pasta do evento não encontrada")
+        XCTAssertTrue(model.foldersGone.contains(id))
+        model.reopenLightroom(id)
+        XCTAssertNil(model.reopeningLightroom)
+        XCTAssertTrue(stage.mac.opened.isEmpty)
+        XCTAssertNil(model.session(id)?.openedInLightroomAt)
+
+        // O disco voltou: abre normalmente, e o aviso sai.
+        try FileManager.default.moveItem(at: away, to: folder)
+        model.openInLightroom(model.session(id)!)
+        XCTAssertTrue(model.foldersGone.isEmpty)
+        try await stage.wait { stage.mac.opened.count == 1 }
+        XCTAssertNotNil(model.session(id)?.openedInLightroomAt)
+    }
+
+    @MainActor
     func testLightroomThatDoesNotQuit() async throws {
         let stage = try Stage()
         defer { stage.close() }

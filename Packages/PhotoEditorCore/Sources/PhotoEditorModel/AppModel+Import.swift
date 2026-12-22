@@ -259,13 +259,6 @@ public extension AppModel {
         }
     }
 
-    /// A pasta do evento ainda está lá? Se não, avisa.
-    private func folderExists(_ session: ImportSession) -> Bool {
-        if FileManager.default.fileExists(atPath: session.folderPath) { return true }
-        alert = AppAlert(title: "Pasta do evento não encontrada", message: "A pasta \(session.folderURL.lastPathComponent) foi movida ou apagada, ou está num disco que não está conectado.")
-        return false
-    }
-
     /// Esconde o aviso de um trabalho que já terminou.
     func dismissJob(_ id: UUID) {
         guard jobs[id]?.isRunning == false else { return }

@@ -79,6 +79,16 @@ extension AppModel {
         return true
     }
 
+    /// A pasta do evento ainda está lá? Se não, avisa.
+    func folderExists(_ session: ImportSession) -> Bool {
+        let isThere = FileManager.default.fileExists(atPath: session.folderPath)
+        noteFolder(of: session.id, isGone: !isThere)
+        if !isThere {
+            alert = AppAlert(title: "Pasta do evento não encontrada", message: "A pasta \(session.folderURL.lastPathComponent) foi movida ou apagada, ou está num disco que não está conectado.")
+        }
+        return isThere
+    }
+
     /// A pasta do evento saiu do lugar (um disco desconectado) ou voltou.
     func noteFolder(of id: UUID, isGone: Bool) {
         guard session(id) != nil, foldersGone.contains(id) != isGone else { return }

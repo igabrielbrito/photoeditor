@@ -62,7 +62,7 @@ public extension AppModel {
     /// Grava o que faltava e abre o Lightroom com a pasta do evento à mão.
     func openInLightroom(_ session: ImportSession) {
         let id = session.id
-        guard openingLightroom == nil else { return }
+        guard openingLightroom == nil, folderExists(session) else { return }
         openingLightroom = id
         Task { [weak self] in
             guard let self else { return }
@@ -81,7 +81,7 @@ public extension AppModel {
 
     /// Fecha e abre de novo o Lightroom, para ele ler os ajustes novos.
     func reopenLightroom(_ id: UUID) {
-        guard reopeningLightroom == nil, session(id) != nil else { return }
+        guard reopeningLightroom == nil, let session = session(id), folderExists(session) else { return }
         reopeningLightroom = id
         waitingLightroomQuit = false
         Task { [weak self] in
