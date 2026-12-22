@@ -142,7 +142,7 @@ public struct PointerGesture: Sendable {
         decided = nil
     }
 
-    /// Soltou uma foto que estava arrastando para este lado.
+    /// Decidiu uma foto arrastando para este lado.
     public mutating func release(toward direction: Direction) {
         cancel()
         dropped = direction
