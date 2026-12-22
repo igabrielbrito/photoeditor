@@ -117,11 +117,11 @@ enum ImportTest {
         let card = try await cardConnected(photos: 20, new: 8)
         let target = try await importPhotos(from: card, named: "Outro evento")
         try check(target == id, "as fotos novas deviam ir para o evento que já existe")
-        try await wait(90, for: "a análise das fotos novas") {
-            guard let session = model.session(id), session.status == .analyzing else { return false }
-            return session.photos.count == 20 && session.summary.waiting < 8
+        try await wait(120, for: "a análise das fotos novas") {
+            guard let job = model.jobs[id], job.phase == .analyzing else { return false }
+            return job.completed >= 2
         }
-        note("o app cai no meio da análise, com \(model.session(id)?.summary.waiting ?? 0) fotos por analisar")
+        note("o app cai no meio da análise, na foto \(model.jobs[id]?.completed ?? 0) de \(model.jobs[id]?.total ?? 0)")
         kill(getpid(), SIGKILL)
     }
 
@@ -130,7 +130,9 @@ enum ImportTest {
     private static func continueAnalysis(of id: UUID) async throws {
         note("parte 3: continuar de onde parou")
         try await checkMemory(of: id, photos: 20)
-        note("faltavam \(model.session(id)?.summary.waiting ?? 0) fotos")
+        let waiting = model.session(id)?.summary.waiting ?? 0
+        note("faltavam \(waiting) fotos")
+        try check(waiting > 0, "a queda foi no meio da análise, e o app acha que não falta nada")
         model.resume(id)
         try await analysisEnded(id, after: nil)
         let session = try unwrap(model.session(id), "o evento sumiu")
