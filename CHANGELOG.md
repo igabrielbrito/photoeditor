@@ -10,6 +10,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **O app reconhece direito o que você editou no Lightroom.** Mudar só a nota não conta como edição: a foto continua sendo atualizada. Mudar qualquer ajuste, até um que o app não conhece, conta: a foto é sua e ele não mexe.
 - **De uma foto para outra só passa o que está liberado**, como luz, cor, curva, nitidez e vinheta. Um recurso novo do Lightroom não passa mais sozinho (foi assim que surgiram a dupla exposição e a lente errada).
 - **Regravar não apaga mais nada do arquivo.** Título, copyright, cidade, GPS e giro ficam como estão.
+- **Vale a sua última decisão.** Decidir uma foto no app enquanto ele lia as notas do Lightroom podia voltar atrás sozinho.
 - **"Abrir no Lightroom" não troca mais o que você tinha copiado.** O caminho da pasta agora está em "Copiar Caminho da Pasta", no menu do evento.
 - **As palavras-chave do app não vão mais nas fotos.** Os motivos aparecem só no app. Quem filtra por elas no Lightroom liga de volta em Perfil › Lightroom.
 
@@ -60,7 +61,9 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **Decidir e andar ficou mais leve em eventos grandes.** A janela não espera mais a placa de vídeo terminar o brilho, que continua igual, e as outras telas só se atualizam quando você faz uma pausa na revisão.
 
 ### Nada se perde (0.11.0)
-- **⌘Z no app inteiro**: decisões, ajustes, "Remover da Lista", perfis apagados. A tecla U volta mesmo para a decisão do app.
+- **⌘Z no app inteiro**: decisões, ajustes, "Remover da Lista", perfis apagados, mesmo com um ajuste ainda no meio. A tecla U volta mesmo para a decisão do app.
+- **O que ficou pela metade termina sozinho.** Se o app fechar ou o Mac desligar no meio de um ajuste ou de uma gravação, ele continua quando abrir de novo, sem confundir o que gravou com o que você fez no Lightroom.
+- **A pasta do evento num disco desconectado não atrapalha mais.** Você pode decidir e ajustar sem ela: o app avisa e grava tudo quando a pasta voltar.
 - **Eventos grandes muito mais leves.** Num evento de 3 mil fotos, cada escolha sua grava menos de 0,1 MB, em vez dos mais de 30 MB do evento inteiro, e só os eventos que você abre ficam na memória. Se o macOS deixou os XMP só no iCloud, o app pede todos juntos, em vez de esperar um por um.
 - **O que o app aprendeu não some mais.** Se um arquivo estragar, ele é separado, o que está bom é recuperado e o app avisa. Há cópias automáticas dos seus dados.
 - **Ajustes › Dados**, nova: voltar a uma cópia, exportar tudo e **Salvar Diagnóstico**, um registro sem fotos nem nomes, para descobrir a causa quando algo travar ou a janela congelar.

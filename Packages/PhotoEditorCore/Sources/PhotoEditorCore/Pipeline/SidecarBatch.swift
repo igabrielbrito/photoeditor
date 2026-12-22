@@ -13,17 +13,22 @@ public enum SidecarBatch {
         public var decided: Set<String>
         /// Você mandou atualizar também as fotos que editou no Lightroom.
         public var replacingEdits: Bool
+        /// Só estas podem ser trocadas (nil = todas).
+        public var replaceable: Set<String>?
         /// Onde guardar o XMP dessas fotos antes de trocar (obrigatório para trocar).
         public var backupFolder: URL?
 
-        public init(presetNames: [String: String] = [:], creatorTool: String, only: Set<String>? = nil, decided: Set<String> = [], replacingEdits: Bool = false, backupFolder: URL? = nil) {
+        public init(presetNames: [String: String] = [:], creatorTool: String, only: Set<String>? = nil, decided: Set<String> = [], replacingEdits: Bool = false, replaceable: Set<String>? = nil, backupFolder: URL? = nil) {
             self.presetNames = presetNames
             self.creatorTool = creatorTool
             self.only = only
             self.decided = decided
             self.replacingEdits = replacingEdits
+            self.replaceable = replaceable
             self.backupFolder = backupFolder
         }
+
+        func replacesEdits(of id: String) -> Bool { replacingEdits && replaceable?.contains(id) != false }
     }
 
     public struct Report: Sendable, Equatable {
@@ -36,23 +41,42 @@ public enum SidecarBatch {
         /// Não deu para gravar, e o primeiro motivo.
         public var failed = 0
         public var firstError: String?
+        /// As que ficaram para depois, porque alguém mandou parar (nil = foi até o fim).
+        public var left: Set<String>?
 
         public init() {}
+
+        /// Os números de uma gravação feita em duas partes.
+        public func adding(_ more: Report) -> Report {
+            var result = more
+            result.written += written
+            result.protected += protected
+            result.replaced.formUnion(replaced)
+            result.failed += failed
+            result.firstError = firstError ?? more.firstError
+            return result
+        }
     }
 
     /// Grava (ou regrava) os XMP. Fotos que você editou no Lightroom ficam
     /// como estão; nas que você só classificou lá, a nota que você deu vira a
     /// decisão da foto aqui (menos nas que você acabou de decidir no app) e os
     /// ajustes ainda são atualizados.
-    /// - Parameter profile: o perfil que vale no evento (com as marcas dele).
+    /// - Parameters:
+    ///   - profile: o perfil que vale no evento (com as marcas dele).
+    ///   - shouldStop: perguntado antes de cada foto (a edição mudou de novo: o resto fica para a próxima).
     @discardableResult
-    public static func write(_ session: inout ImportSession, profile: Profile, options: Options, fileManager: FileManager = .default, onProgress: (Int) -> Void = { _ in }) -> Report {
+    public static func write(_ session: inout ImportSession, profile: Profile, options: Options, fileManager: FileManager = .default, shouldStop: () -> Bool = { false }, onProgress: (Int) -> Void = { _ in }) -> Report {
         var report = Report()
         var done = 0
         let duplicates = profile.editing.alternativeOutput == .duplicate
         for index in session.photos.indices {
             let photo = session.photos[index]
             if let only = options.only, !only.contains(photo.id) { continue }
+            if report.left != nil || shouldStop() {
+                report.left = (report.left ?? []).union([photo.id])
+                continue
+            }
             done += 1
             onProgress(done)
             guard photo.analysis != nil else { continue }
@@ -81,7 +105,7 @@ public enum SidecarBatch {
             if !status.isAppOwned { photo.written?.sawInLightroom(file) }
         }
 
-        guard status.isAppOwned || options.replacingEdits || options.decided.contains(photo.id) else {
+        guard status.isAppOwned || options.replacesEdits(of: photo.id) || options.decided.contains(photo.id) else {
             report.protected += 1
             return
         }
@@ -94,7 +118,7 @@ public enum SidecarBatch {
                 reference: photo.sidecarReference,
                 knownStatus: status,
                 decision: source,
-                replacingEdits: options.replacingEdits && options.backupFolder != nil,
+                replacingEdits: options.replacesEdits(of: id) && options.backupFolder != nil,
                 backup: { try backUp($0, of: id, to: options.backupFolder, fileManager: fileManager) },
                 fileManager: fileManager
             )
@@ -110,6 +134,54 @@ public enum SidecarBatch {
             report.failed += 1
             if report.firstError == nil { report.firstError = error.localizedDescription }
         }
+    }
+
+    // MARK: - Gravação interrompida
+
+    /// O app fechou no meio de uma gravação, antes de guardar o que gravou. Os
+    /// XMP que já estão como ele queria são dele: sem isto, pareceriam edições
+    /// suas (e as notas, decisões suas). Não altera nada.
+    /// - Returns: o registro que faltou guardar, foto a foto.
+    public static func unrecorded(_ session: ImportSession, profile: Profile, options: Options) -> [String: WrittenSidecar] {
+        var found: [String: WrittenSidecar] = [:]
+        for photo in session.photos where photo.analysis != nil {
+            let url = Sidecar.sidecarURL(for: session.folderURL.file(photo.id))
+            guard let data = try? Data(contentsOf: url) else { continue }
+            let hash = ContentHash.hex(ContentHash.fnv1a64(data)), before = photo.written
+            guard hash != before?.hash ?? photo.writtenSidecarHash, let xml = String(data: data, encoding: .utf8), let file = try? Sidecar.parse(xml) else { continue }
+            func sidecar(_ decision: CullDecision?, _ plan: EditPlan? = photo.plan) -> Sidecar {
+                SidecarComposer.compose(decision: decision, plan: plan, output: profile.output, creatorTool: options.creatorTool, presetNames: options.presetNames)
+            }
+            // A versão da edição também pode ter sido trocada enquanto ele gravava.
+            let versions = [photo.plan] + (photo.plan?.alternatives ?? []).map { alternative in
+                var plan = photo.plan
+                plan?.useAlternative(alternative.id)
+                return plan
+            }
+            guard let develop = versions.lazy.map({ DevelopComparison.fingerprint(sidecar(nil, $0).settings) })
+                .first(where: { DevelopComparison.change(file.settings, fingerprint: $0) == .none }) else { continue }
+
+            let wanted = sidecar(photo.effectiveDecision)
+            var record = WrittenSidecar(develop: develop, rating: file.rating, label: file.label, keywords: wanted.keywords, hash: hash, pick: file.pick, appMarks: file.marks)
+            // As notas que o app deu: a de agora ou, se você decidiu a foto enquanto ele gravava, a dele.
+            let own = [wanted.marks] + (photo.override == nil ? [] : [sidecar(photo.decision).marks])
+            if (file.pick ?? 0) != (before?.pick ?? 0) || !own.contains(file.marks) {
+                if let before, SidecarComposer.verdictChange(from: before, to: file, output: profile.output) == nil {
+                    // A nota continua a de antes.
+                    record.appMarks = before.requested
+                } else {
+                    // Você deu esta nota no Lightroom: ela é nova, e vira a sua decisão na conferência.
+                    let known = before?.fileMarks ?? wanted.marks
+                    record.rating = known.rating
+                    record.label = known.label
+                    record.pick = before?.pick
+                    record.appMarks = before?.requested ?? wanted.marks
+                    record.hash = before?.hash ?? ""
+                }
+            }
+            found[photo.id] = record
+        }
+        return found
     }
 
     // MARK: - Voltar atrás
@@ -169,7 +241,9 @@ public enum SidecarBatch {
         decision?.isHighlight = false
         var sidecar = SidecarComposer.compose(decision: decision, plan: version, output: profile.output, creatorTool: options.creatorTool, presetNames: options.presetNames)
         if profile.output.writeKeywords { sidecar.keywords.append(alternativeKeyword) }
-        let reference = SidecarWriter.Reference(written: photo.alternativeWritten, legacyHash: photo.alternativeSidecarHash, legacySettings: alternative.settings)
+        // Sem registro, um XMP igual a este é do próprio app (ele fechou antes de guardar o que gravou).
+        let reference = photo.alternativeSidecarHash.map { SidecarWriter.Reference(written: photo.alternativeWritten, legacyHash: $0, legacySettings: alternative.settings) }
+            ?? SidecarWriter.Reference(legacyHash: "", legacySettings: sidecar.settings)
         if let record = (try? SidecarWriter.write(sidecar, for: copy, reference: reference, fileManager: fileManager))?.record {
             photo.alternativeWritten = record
             photo.alternativeSidecarHash = record.hash
@@ -188,7 +262,8 @@ public enum SidecarBatch {
     /// O XMP de uma foto que mudou desde a última gravação do app.
     public struct Change: Sendable {
         public var status: SidecarStatus
-        /// O que o app tinha gravado quando conferiu (se gravar de novo, a conferência não vale mais).
+        /// O que o app sabia sobre o arquivo quando conferiu (se mudou, a conferência não vale mais).
+        var known: WrittenSidecar?
         var knownHash: String?
         /// Quando o arquivo mudou.
         public var modifiedAt: Date?
@@ -211,7 +286,7 @@ public enum SidecarBatch {
             let status = SidecarWriter.status(for: image, reference: reference, fileManager: fileManager)
             if status == .missing || status == .unchanged { continue }
             let modified = (try? fileManager.attributesOfItem(atPath: Sidecar.sidecarURL(for: image).path))?[.modificationDate] as? Date
-            found[photo.id] = Change(status: status, knownHash: reference.written?.hash ?? reference.legacyHash, modifiedAt: modified)
+            found[photo.id] = Change(status: status, known: photo.written, knownHash: photo.writtenSidecarHash, modifiedAt: modified)
         }
         return found
     }
@@ -224,9 +299,9 @@ public extension ImportSession {
     mutating func merge(lightroom found: [String: SidecarBatch.Change], output: OutputSettings) -> [(photoID: String, verdict: Verdict)] {
         var decisions: [(photoID: String, verdict: Verdict)] = []
         editPhotos(Set(found.keys)) { photo in
-            // O app gravou esta foto depois da conferência: a leitura ficou velha.
+            // O app mexeu no XMP desta foto depois da conferência: a leitura ficou velha.
             guard let change = found[photo.id], let file = change.status.file,
-                  (photo.written?.hash ?? photo.writtenSidecarHash) == change.knownHash else { return }
+                  photo.written == change.known, photo.writtenSidecarHash == change.knownHash else { return }
             var decided = false
             if let written = photo.written, let verdict = SidecarComposer.verdictChange(from: written, to: file, output: output) {
                 decided = true

@@ -41,12 +41,11 @@ public extension AppModel {
     /// Troca a pré-edição de uma foto por outra versão (P&B, colorida, outro
     /// preset). A escolha vale também quando o evento for refeito.
     func useAlternative(_ alternativeID: String, for photoID: String, in id: UUID) {
-        guard let session = session(id), session.isLoaded else { return }
-        let choices = EventChoices(session)
+        guard session(id)?.isLoaded == true else { return }
         let before = update(id) { $0.editPhotos([photoID]) { $0.useAlternative(alternativeID) } } ?? []
         guard !before.isEmpty else { return }
         update(id) { $0.lastActivityAt = Date() }
-        record(UndoStep(name: "Trocar Versão", event: id, change: .event(EventVersion(choices: choices, photos: before))))
+        record(UndoStep(name: "Trocar Versão", event: id, change: .event(EventVersion(photos: before))))
         queueSidecars(id, ids: [photoID], delay: .milliseconds(300)) { [weak self] report in
             guard report.protected > 0 else { return }
             self?.alert = AppAlert(

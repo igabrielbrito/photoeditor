@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import XCTest
 @testable import PhotoEditorCore
@@ -153,6 +154,143 @@ final class UndoFlowTests: XCTestCase {
         try await stage.idle(id)
         XCTAssertEqual(try Sidecar.parse(stage.text("IMG_0001.CR2", of: id)).settings.values["Contrast2012"], "+40")
         XCTAssertNil(model.undoName)
+    }
+
+    // MARK: - Com um ajuste ainda sendo calculado
+
+    @MainActor
+    private func natural(_ model: AppModel, _ id: UUID, replacingEdits: Bool = false) {
+        var choice = model.editChoice(for: model.session(id)!)
+        choice.intensity = .natural
+        model.applyEditing(choice, to: id, replacingEdits: replacingEdits)
+    }
+
+    /// O ⌘Z desfaz o que você fez por último, e o menu diz o que é.
+    @MainActor
+    func testTheLastThingIsUndoneFirst() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await ready(stage), model = stage.model
+        model.setVerdict(.keep, for: ["IMG_0002.CR2"], in: id)
+        await model.undoNow()
+        XCTAssertEqual(model.redoName, "Manter Foto")
+        natural(model, id)
+        XCTAssertNil(model.redoName, "uma ação nova encerra o que dava para refazer")
+        XCTAssertEqual(model.undoName, "Ajustar Edição")
+        XCTAssertEqual(model.nextUndoEvent, id)
+        model.setVerdict(.reject, for: ["IMG_0001.CR2"], in: id)
+        XCTAssertEqual(model.undoName, "Rejeitar Foto")
+        var step = await model.undoNow()
+        XCTAssertEqual(step?.photoIDs, ["IMG_0001.CR2"])
+        XCTAssertNil(stage.photo("IMG_0001.CR2", of: id)?.override)
+        XCTAssertEqual(model.session(id)?.intensity, .natural, "o ajuste continua")
+        XCTAssertEqual(model.undoName, "Ajustar Edição")
+        step = await model.undoNow()
+        XCTAssertEqual(step?.name, "Ajustar Edição")
+        XCTAssertNil(model.session(id)?.intensity)
+        XCTAssertNil(model.undoName)
+        try await stage.idle(id)
+        XCTAssertEqual(try Sidecar.parse(stage.text("IMG_0001.CR2", of: id)).settings.values["Contrast2012"], "+40")
+        XCTAssertEqual(try stage.rating("IMG_0001.CR2", of: id), 1)
+    }
+
+    /// Trocar a versão de uma foto no meio do cálculo é um passo só dela.
+    @MainActor
+    func testChangingAVersionDuringAnAdjustment() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await ready(stage), model = stage.model, name = "IMG_0004.CR2"
+        model.update(id) { event in
+            event.editPhotos([name]) { $0.analysis?.sceneLabels = ["tripod", "camera"].map { SceneLabel(identifier: $0, confidence: 0.9) } }
+        }
+        model.reprocess(id)
+        try await stage.idle(id)
+        let version = try XCTUnwrap(stage.photo(name, of: id)?.plan?.alternatives?.first)
+        let before = EventChoices(model.session(id)!), plan = stage.photo(name, of: id)?.plan
+        natural(model, id)
+        model.useAlternative(version.id, for: name, in: id)
+        try await stage.idle(id)
+        XCTAssertEqual(stage.photo(name, of: id)?.preferredVersion, version.reason)
+        await model.undoNow()
+        await model.undoNow()
+        try await stage.idle(id)
+        XCTAssertEqual(EventChoices(model.session(id)!), before)
+        XCTAssertEqual(stage.photo(name, of: id)?.plan, plan)
+        XCTAssertEqual(model.undoName, "Refazer Evento")
+        await model.redoNow()
+        await model.redoNow()
+        try await stage.idle(id)
+        XCTAssertEqual(model.session(id)?.intensity, .natural)
+        XCTAssertEqual(stage.photo(name, of: id)?.preferredVersion, version.reason)
+    }
+
+    /// Tirar o evento da lista espera o ajuste: ele volta (e está no disco) com a edição nova.
+    @MainActor
+    func testRemovingAnEventDuringAnAdjustment() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await ready(stage), model = stage.model, sidecar = stage.sidecar("IMG_0001.CR2", of: id)
+        model.update(id) { $0.learningScope = .profile }
+        natural(model, id)
+        model.forgetSession(id)
+        try await stage.wait { model.session(id) == nil && model.undoName?.hasPrefix("Remover") == true }
+        XCTAssertEqual(try Sidecar.parse(String(contentsOf: sidecar, encoding: .utf8)).settings.values["Contrast2012"], "+20")
+        await model.undoNow()
+        await model.loadPhotos(of: id)
+        XCTAssertEqual(model.session(id)?.intensity, .natural)
+        XCTAssertEqual(stage.photo("IMG_0001.CR2", of: id)?.plan?.settings.values["Contrast2012"], "+20")
+        XCTAssertNil(model.session(id)?.pending)
+    }
+
+    /// ⌘Z com as editadas no Lightroom ainda sendo trocadas: todas ficam como
+    /// você deixou, e refazer troca todas.
+    @MainActor
+    func testUndoingInTheMiddleOfReplacing() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await ready(stage, photos: 30), model = stage.model
+        let names = model.session(id)!.photos.map(\.id), edited = names.enumerated().filter { $0.offset % 3 != 0 }.map(\.element)
+        for name in edited { try stage.editInLightroom(name, of: id, ["Exposure2012": "+1.35"], rating: try stage.rating(name, of: id)) }
+        await model.checkLightroom(id)
+        XCTAssertEqual(model.editedCount(id), 20)
+        func texts() throws -> [String] { try edited.map { try stage.text($0, of: id) } }
+        let mine = try texts()
+
+        // A gravação para na 12ª foto até o ⌘Z chegar.
+        let first = DispatchSemaphore(value: 0), reached = DispatchSemaphore(value: 0), goOn = DispatchSemaphore(value: 0)
+        first.signal()
+        model.sidecarHolds[id] = 1
+        natural(model, id, replacingEdits: true)
+        try await stage.wait { model.pendingSidecars[id] != nil && model.sidecarTimers[id] == nil }
+        model.pendingSidecars[id]?.progress = { done in
+            guard done == 12, first.wait(timeout: .now()) == .success else { return }
+            reached.signal()
+            goOn.wait()
+        }
+        model.sidecarHolds[id] = nil
+        model.writeWaitingSidecars(id)
+        try await stage.wait { reached.wait(timeout: .now()) == .success }
+        XCTAssertNotEqual(try texts(), mine)
+        let undo = Task { await model.undoNow() }
+        try await stage.wait { model.sidecarsInFlight[id]?.isStopped == true }
+        goOn.signal()
+        let step = await undo.value
+        XCTAssertEqual(step?.name, "Ajustar Edição")
+        try await stage.idle(id)
+        XCTAssertEqual(try texts(), mine)
+        XCTAssertEqual(try Sidecar.parse(stage.text(names[0], of: id)).settings.values["Contrast2012"], "+40")
+        try await stage.wait { model.lightroomChecks.isEmpty }
+        XCTAssertEqual(model.editedCount(id), 20)
+
+        await model.redoNow()
+        try await stage.idle(id)
+        XCTAssertEqual(stage.values("Contrast2012", of: id), ["+20"])
+        XCTAssertFalse(stage.values("Exposure2012", of: id).contains("+1.35"))
+        try await stage.wait { model.lightroomChecks.isEmpty }
+        XCTAssertEqual(model.editedCount(id), 0)
+        await model.undoNow()
+        try await stage.idle(id)
+        XCTAssertEqual(try texts(), mine)
     }
 
     /// Num evento de uma versão antiga, as regras de hoje escolheriam outras

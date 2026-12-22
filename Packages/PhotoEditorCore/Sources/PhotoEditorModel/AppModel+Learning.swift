@@ -7,7 +7,10 @@ public extension AppModel {
     func learn(fromFolder folder: URL, profileID: UUID) {
         guard learning == nil else { return }
         learning = LearningState(profileID: profileID, completed: 0, total: 0)
-        Task { await learn(LearningPipeline.Request(folder: folder, source: folder.lastPathComponent), profileID: profileID) }
+        Task {
+            let request = LearningPipeline.Request(folder: folder, source: folder.lastPathComponent)
+            await learn(request, from: await Disk.run { LearningPipeline.read(request) }, profileID: profileID)
+        }
     }
 
     /// Aprende com as edições que você fez no Lightroom nas fotos deste evento.
@@ -21,16 +24,23 @@ public extension AppModel {
 extension AppModel {
     /// - Parameter quietly: só guarda os exemplos, sem avisar nem refazer o evento.
     func learnNow(fromSession id: UUID, profileID: UUID, quietly: Bool = false) async {
-        guard await loadPhotos(of: id) else {
+        // O app grava antes o que faltava: o que sobrar de diferente é seu.
+        guard await loadPhotos(of: id), let marks = session(id).flatMap(profile(of:))?.output.rejectMarking,
+              let (read, mark) = await readingSidecars(id, { _, session in
+                  let request = Self.request(for: session, rejectMarking: marks)
+                  return (request: request, reading: LearningPipeline.read(request))
+              }) else {
             learning = nil
             return
         }
-        // Primeiro o app grava o que faltava: o que sobrar de diferente é seu.
-        await settleSidecars(id)
-        guard let session = session(id) else {
-            learning = nil
-            return
-        }
+        var reading = read.reading
+        // Ele não parou de gravar edições enquanto lia: uma dele não pode ensinar como se fosse sua.
+        if let requests = sidecarRequests[id], requests.editsChanged(since: mark) { reading.edits.removeAll { requests.touched($0.relative, since: mark) } }
+        await learn(read.request, from: reading, profileID: profileID, quietly: quietly)
+    }
+
+    /// O que o app sabe do evento, para separar as edições suas.
+    nonisolated private static func request(for session: ImportSession, rejectMarking: OutputSettings.RejectMarking) -> LearningPipeline.Request {
         var request = LearningPipeline.Request(folder: session.folderURL, source: session.eventName)
         for photo in session.photos {
             if let analysis = photo.analysis { request.knownAnalyses[photo.id] = analysis }
@@ -39,14 +49,14 @@ extension AppModel {
             // Cópias com a outra versão que você não mexeu também não são edições suas.
             if let file = photo.alternativeFile, let reference = SidecarBatch.alternativeReference(photo) { request.written[file] = reference }
         }
-        if profile(of: session)?.output.rejectMarking == .oneStar { request.rejectedRatings.insert(1) }
+        if rejectMarking == .oneStar { request.rejectedRatings.insert(1) }
         request.intensity = session.intensity ?? .full
-        request.event = id
+        request.event = session.id
         request.scope = session.scopeOfCorrections == .profile ? nil : session.scopeOfCorrections
-        await learn(request, profileID: profileID, quietly: quietly)
+        return request
     }
 
-    private func learn(_ request: LearningPipeline.Request, profileID: UUID, quietly: Bool = false) async {
+    private func learn(_ request: LearningPipeline.Request, from reading: LearningPipeline.Reading, profileID: UUID, quietly: Bool = false) async {
         await profileLoads[profileID]?.value
         let started = Date()
         let pipeline = LearningPipeline(presets: presets[profileID] ?? [], analyzer: tools.analyzer(nil, false, false), plan: analysisPlan) { @MainActor [weak self] done, total in
@@ -54,7 +64,7 @@ extension AppModel {
             self.learning = LearningState(profileID: profileID, completed: done, total: total, startedAt: started)
             if done % 4 == 0 { self.workPulses += 1 }
         }
-        var result = await pipeline.learn(request)
+        var result = await pipeline.learn(request, from: reading)
         let plans = request.event.flatMap { session($0) }.map { event in
             Dictionary(event.photos.compactMap { photo in photo.plan.map { (photo.id, $0) } }, uniquingKeysWith: { first, _ in first })
         } ?? [:]
@@ -79,8 +89,7 @@ extension AppModel {
         log.write("aprendeu com \(examples.count) fotos (o perfil tem \(total))")
         if let id = request.event {
             update(id) {
-                // O que você editou enquanto ele lia ainda é novidade.
-                $0.learnedAt = started
+                $0.learnedAt = reading.startedAt
                 $0.lastActivityAt = Date()
             }
             lightroomEdits[id] = 0

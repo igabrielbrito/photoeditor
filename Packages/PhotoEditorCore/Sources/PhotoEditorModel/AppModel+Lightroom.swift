@@ -13,9 +13,11 @@ public extension AppModel {
         findLessonsLater()
     }
 
-    /// Traz as notas que você deu no Lightroom e confere o iCloud.
+    /// Traz as notas que você deu no Lightroom, confere o iCloud e termina o
+    /// que ficou pela metade (a pasta pode ter voltado agora).
     func refreshSession(_ id: UUID) {
         checkLightroomEdits(id)
+        if session(id)?.pending?.isEmpty == false { Task { await finishPendingWork(of: id) } }
         Task { await refreshCloudStatus(id) }
     }
 
@@ -104,25 +106,37 @@ public extension AppModel {
     }
 }
 
+/// O que os XMP de um evento dizem agora.
+private struct LightroomReading: Sendable {
+    var found: [String: SidecarBatch.Change]
+    var isOnCard: Bool
+    var oldLens: Set<String>
+}
+
 extension AppModel {
     func checkLightroom(_ id: UUID) async {
-        guard let session = session(id), session.isLoaded, session.status == .ready, !isBusy(id) else { return }
-        let tools = tools, folder = session.folderURL
-        let (found, isOnCard, oldLens) = await Disk.run {
-            tools.bringSidecars(of: session.photos.map(\.id), in: folder)
-            return (SidecarBatch.check(session), tools.isOnCard(folder), Set(session.photos.filter(\.usesPresetLens).map(\.id)))
-        }
+        guard session(id)?.isLoaded == true, let (value, mark) = await readingSidecars(id, { tools, session -> LightroomReading? in
+            guard FileManager.default.fileExists(atPath: session.folderPath) else { return nil }
+            tools.bringSidecars(of: session.photos.map(\.id), in: session.folderURL)
+            return LightroomReading(found: SidecarBatch.check(session), isOnCard: tools.isOnCard(session.folderURL), oldLens: Set(session.photos.filter(\.usesPresetLens).map(\.id)))
+        }) else { return }
+        noteFolder(of: id, isGone: value == nil)
+        // Sem a pasta não há o que conferir: fica o que o app já sabia.
+        guard let reading = value else { return }
         // Enquanto lia, o app pode ter aprendido com estas mesmas fotos.
-        guard let learnedAt = self.session(id).map(\.learnedAt) else { return }
-        if isOnCard { eventsOnCard.insert(id) } else { eventsOnCard.remove(id) }
+        guard let learnedAt = session(id).map(\.learnedAt) else { return }
+        let found = reading.found
+        if reading.isOnCard { eventsOnCard.insert(id) } else { eventsOnCard.remove(id) }
         lightroomEdits[id] = found.values.reduce(0) { $0 + ($1.isNewEdit(since: learnedAt) ? 1 : 0) }
         let edited = Set(found.filter { !$0.value.status.isAppOwned }.keys)
         lightroomEdited[id] = edited
         lightroomEditedAt[id] = edited.compactMap { found[$0]?.modifiedAt }.max()
-        presetLens[id] = oldLens.subtracting(edited)
-        // Uma gravação está para acontecer: ela mesma traz as notas.
-        guard !found.isEmpty, !hasSidecarWork(id), !isBusy(id), let now = self.session(id), now.isLoaded, let output = profile(of: now)?.output else { return }
-        let decisions = update(id) { $0.merge(lightroom: found, output: output) } ?? []
+        presetLens[id] = reading.oldLens.subtracting(edited)
+        // As fotos em que você mexeu aqui enquanto ele lia ficam com a sua
+        // decisão: a próxima gravação confere cada uma.
+        let news = found.filter { sidecarRequests[id]?.touched($0.key, since: mark) != true }
+        guard !news.isEmpty, !isBusy(id), let now = session(id), now.isLoaded, let output = profile(of: now)?.output else { return }
+        let decisions = update(id) { $0.merge(lightroom: news, output: output) } ?? []
         guard !decisions.isEmpty else { return }
         log.write("\(ActivityLog.label(id)): \(decisions.count) decisões vieram do Lightroom")
         update(id) { event in
@@ -132,6 +146,23 @@ extension AppModel {
             event.lastActivityAt = max(event.lastActivityAt ?? .distantPast, min(changed, Date()))
         }
         learnLater(id)
+    }
+
+    /// Lê os XMP do evento em segundo plano sem confundir o que é seu com o que
+    /// é do app: o que ele estava gravando termina antes e, se outra edição for
+    /// gravada no meio da leitura, ele lê de novo.
+    /// - Returns: o que foi lido e a marca dos pedidos de gravação (ver `SidecarRequests`).
+    func readingSidecars<Value: Sendable>(_ id: UUID, _ read: @escaping @Sendable (MacTools, ImportSession) -> Value) async -> (value: Value, mark: Int)? {
+        var last: (value: Value, mark: Int)?
+        for _ in 0..<3 {
+            guard await recordInterruptedWrite(id) else { return nil }
+            await settleSidecars(id)
+            guard let session = session(id), session.isLoaded, session.status == .ready, session.pending?.writes != true, !isBusy(id) else { return nil }
+            let mark = sidecarRequests[id]?.done ?? 0, tools = tools
+            last = (await Disk.run { read(tools, session) }, mark)
+            guard sidecarRequests[id]?.editsChanged(since: mark) == true else { break }
+        }
+        return last
     }
 
     func refreshLightroomState() {

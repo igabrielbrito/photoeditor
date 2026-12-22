@@ -107,12 +107,13 @@ public struct EventVersion: Sendable, Equatable {
         case replace(Set<String>)
     }
 
-    public var choices: EventChoices
+    /// As escolhas do evento (nil = a ação não mexeu nelas, e desfazer também não mexe).
+    public var choices: EventChoices?
     /// Só as fotos que mudaram.
     public var photos: [SessionPhoto]
     public var edits: Edits?
 
-    public init(choices: EventChoices, photos: [SessionPhoto], edits: Edits? = nil) {
+    public init(choices: EventChoices? = nil, photos: [SessionPhoto], edits: Edits? = nil) {
         self.choices = choices
         self.photos = photos
         self.edits = edits
@@ -122,6 +123,7 @@ public struct EventVersion: Sendable, Equatable {
     public func merged(with newer: EventVersion) -> EventVersion {
         let known = Set(photos.map(\.id))
         var result = self
+        result.choices = choices ?? newer.choices
         result.photos += newer.photos.filter { !known.contains($0.id) }
         if result.edits == nil { result.edits = newer.edits }
         return result
@@ -131,8 +133,12 @@ public struct EventVersion: Sendable, Equatable {
 public extension ImportSession {
     /// O evento volta ao que era. Devolve como ele estava, para refazer.
     mutating func apply(_ version: EventVersion) -> EventVersion {
-        let choices = EventChoices(self)
-        restore(version.choices)
-        return EventVersion(choices: choices, photos: restore(version.photos))
+        var now = EventVersion(photos: [])
+        if let choices = version.choices {
+            now.choices = EventChoices(self)
+            restore(choices)
+        }
+        now.photos = restore(version.photos)
+        return now
     }
 }

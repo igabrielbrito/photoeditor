@@ -220,6 +220,8 @@ public final class AppModel {
     public internal(set) var presetLens: [UUID: Set<String>] = [:]
     /// Eventos que estão num cartão ou disco removível: o app não grava neles.
     public internal(set) var eventsOnCard: Set<UUID> = []
+    /// Eventos com a pasta fora do lugar (um disco desconectado): os XMP esperam por ela.
+    public internal(set) var foldersGone: Set<UUID> = []
 
     // iCloud
     /// Fotos de cada evento que estão só no iCloud. Sem valor: a pasta não está no iCloud.
@@ -295,12 +297,22 @@ public final class AppModel {
 
     @ObservationIgnored var pendingSidecars: [UUID: PendingSidecars] = [:]
     @ObservationIgnored var sidecarTimers: [UUID: Task<Void, Never>] = [:]
-    @ObservationIgnored var sidecarsInFlight: Set<UUID> = []
+    @ObservationIgnored var sidecarsInFlight: [UUID: SidecarWrite] = [:]
+    /// Os pedidos de cada evento, para quem lê os XMP enquanto o app grava.
+    @ObservationIgnored var sidecarRequests: [UUID: SidecarRequests] = [:]
+    /// Eventos em que a fila espera, porque a edição está mudando (ver `changingEdits`).
+    @ObservationIgnored var sidecarHolds: [UUID: Int] = [:]
+    @ObservationIgnored var sidecarWaiters: [UUID: [CheckedContinuation<Void, Never>]] = [:]
+    /// Eventos terminando o que ficou pela metade quando o app fechou.
+    @ObservationIgnored var finishing: Set<UUID> = []
+    @ObservationIgnored var interruptedChecks: [UUID: Task<Bool, Never>] = [:]
     @ObservationIgnored let sidecarResults = SidecarResults()
     @ObservationIgnored var lastSidecarAlert = Date.distantPast
 
     /// Ajustes sendo calculados (um cálculo novo do mesmo evento toma o lugar do anterior).
-    @ObservationIgnored var calculations: [UUID: Calculation] = [:]
+    @ObservationIgnored var calculations: [UUID: Calculation] = [:] {
+        didSet { historyChanged() }
+    }
     /// As escolhas do evento antes do ajuste que ainda está sendo calculado.
     @ObservationIgnored var choicesBefore: [UUID: EventChoices] = [:]
     @ObservationIgnored var undoWork: Task<Void, Never>?

@@ -46,8 +46,9 @@ public extension AppModel {
     @discardableResult
     func undoNow() async -> UndoneStep? {
         // Um ajuste que ainda está sendo calculado: basta parar.
-        if let id = cancelCalculation() {
-            let step = UndoneStep(name: "Ajuste", event: id, photoIDs: [])
+        if let (id, calculation) = unfinishedAdjustment {
+            cancelCalculation(of: id)
+            let step = UndoneStep(name: calculation.name, event: id, photoIDs: [])
             lastUndone = step
             return step
         }
@@ -62,9 +63,11 @@ public extension AppModel {
 
 extension AppModel {
     func historyChanged() {
-        if undoName != history.undoName { undoName = history.undoName }
+        let running = unfinishedAdjustment
+        let undo = running?.calculation.name ?? history.undoName, event = running?.event ?? history.next?.event
+        if undoName != undo { undoName = undo }
         if redoName != history.redoName { redoName = history.redoName }
-        if nextUndoEvent != history.next?.event { nextUndoEvent = history.next?.event }
+        if nextUndoEvent != event { nextUndoEvent = event }
     }
 
     func record(_ step: UndoStep) {
@@ -91,19 +94,21 @@ extension AppModel {
         }
         if let id = step.event, session(id) != nil {
             await loadPhotos(of: id)
-            if step.change.isCalculated {
-                // A análise está usando o evento: os ajustes esperam ela terminar.
-                guard !isBusy(id) else {
-                    mac.beep()
-                    return nil
-                }
-                // O que está sendo gravado termina antes.
-                await settleSidecars(id)
+            // A análise está usando o evento: os ajustes esperam ela terminar.
+            if step.change.isCalculated, isBusy(id) {
+                mac.beep()
+                return nil
             }
         }
         // Enquanto esperava, você fez outra coisa: esse passo não é mais o próximo.
         guard next(history)?.id == step.id else { return nil }
-        let applied = await apply(step)
+        let applied: (inverse: UndoChange, photos: [String])?
+        if step.change.isCalculated, let id = step.event {
+            // Uma gravação no meio para antes: o que falta dela já não vale.
+            applied = await changingEdits(of: id) { next(history)?.id == step.id ? await apply(step) : nil }
+        } else {
+            applied = await apply(step)
+        }
         guard next(history)?.id == step.id else { return nil }
         commit(&history, applied?.inverse)
         guard let applied else {
@@ -150,15 +155,19 @@ extension AppModel {
     private func apply(_ version: EventVersion, to id: UUID) async -> (inverse: UndoChange, photos: [String])? {
         guard let session = session(id), var inverse = update(id, { $0.apply(version) }) else { return nil }
         update(id) { $0.lastActivityAt = Date() }
-        if session.profileID != version.choices.profileID { moveReviews(of: id, from: session.profileID, to: version.choices.profileID) }
+        if let profileID = version.choices?.profileID, profileID != session.profileID { moveReviews(of: id, from: session.profileID, to: profileID) }
         switch version.edits {
         case let .restore(ids, folder):
-            // Os arquivos que você tinha editado no Lightroom voltam como eram.
+            // Os arquivos que você tinha editado no Lightroom voltam como eram,
+            // e os que ainda esperavam a troca já não vão ser trocados.
             let event = session.folderURL, photos = session.photos.filter { ids.contains($0.id) }
+            let waiting = pendingSidecars[id]?.replacement.map { $0.ids ?? Set(photos.map(\.id)) } ?? []
+            pendingSidecars[id]?.replacement = nil
+            sidecarRequests[id, default: SidecarRequests()].ask(nil)
             let restored = await Disk.run(on: Disk.sidecars) { SidecarBatch.restoreEdits(of: photos, in: event, from: folder) }
             update(id) { $0.restoreSidecarRecords(of: restored, from: version.photos) }
-            inverse.edits = .replace(restored)
-            queueSidecars(id, ids: nil, delay: .zero)
+            inverse.edits = .replace(restored.union(waiting))
+            queueSidecars(id, ids: nil, delay: .zero) { [weak self] _ in self?.checkLightroomEdits(id) }
         case let .replace(ids):
             let backup = newEditBackup(for: id)
             inverse.edits = .restore(ids, from: backup)

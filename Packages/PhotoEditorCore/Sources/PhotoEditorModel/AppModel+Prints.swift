@@ -6,16 +6,18 @@ import PhotoEditorCore
 /// fotos que o app já conhece ganham a conta nova em segundo plano, a partir
 /// das miniaturas, sem analisar tudo de novo.
 extension AppModel {
-    /// O que ficou para depois de abrir: exemplos com a conta antiga e perfis
-    /// com a precisão medida por uma versão antiga do app.
+    /// O que ficou para depois de abrir: trabalhos que pararam no meio, exemplos
+    /// com a conta antiga e perfis que ainda não aprenderam com todos os exemplos
+    /// (ou tiveram a precisão medida por uma versão antiga do app).
     func catchUp() async {
+        await finishPendingWork()
         var retrain: [UUID] = []
         for id in profiles.map(\.id) {
-            let changed = await refreshExamplePrints(of: id)
-            if changed || reports[id]?.isOutdated == true { retrain.append(id) }
+            let changed = await refreshExamplePrints(of: id), report = reports[id]
+            if changed || report?.isOutdated == true || report?.exampleCount != exampleCounts[id] { retrain.append(id) }
         }
         for id in retrain where (exampleCounts[id] ?? 0) >= LearningTrainer.minimumExamples {
-            log.write("treinar de novo o que veio de uma versão antiga")
+            log.write("treinar com o que ainda não entrou no perfil")
             await trainWhenIdle(id)
         }
     }

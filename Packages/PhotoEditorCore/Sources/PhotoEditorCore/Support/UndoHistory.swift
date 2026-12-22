@@ -74,6 +74,9 @@ public struct UndoHistory<Change: Sendable>: Sendable {
         return step
     }
 
+    /// Uma ação nova começou (e ainda não terminou): o que tinha sido desfeito já não volta.
+    public mutating func forgetUndone() { undone = [] }
+
     /// As fotos do evento foram analisadas de novo: voltar ao que o app tinha
     /// calculado antes não faz mais sentido.
     /// - Parameter condition: quais passos esquecer (de fábrica, todos os do evento).

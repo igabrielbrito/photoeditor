@@ -46,12 +46,22 @@ public struct LearningPipeline: Sendable {
         public var relativePaths: [String: String] = [:]
     }
 
-    private struct Candidate: Sendable {
-        var file: SourceFile
-        var relative: String
-        var settings: DevelopSettings
-        var usedDenoise: Bool
-        var editedAt: Date?
+    /// As edições suas que estão na pasta.
+    struct Reading: Sendable {
+        struct Edit: Sendable {
+            var file: SourceFile
+            /// Caminho dentro da pasta.
+            var relative: String
+            var settings: DevelopSettings
+            var usedDenoise: Bool
+            var editedAt: Date?
+        }
+
+        /// Quando ele começou a ler (o que você editar depois disso ainda é novidade).
+        let startedAt = Date()
+        var edits: [Edit] = []
+        /// As contagens do que ficou de fora.
+        var skipped = Result()
     }
 
     let presets: [LightroomPreset]
@@ -67,70 +77,71 @@ public struct LearningPipeline: Sendable {
     }
 
     public func learn(_ request: Request) async -> Result {
-        var (candidates, result) = await Disk.run { Self.read(request) }
+        await learn(request, from: await Disk.run { Self.read(request) })
+    }
 
+    func learn(_ request: Request, from reading: Reading) async -> Result {
+        var result = reading.skipped
         // Analisa o que falta: fotos de fora do app, as de versões antigas (sem
         // assunto, cor e cena), as que tiveram a luz medida na prévia JPEG e as
         // que têm a impressão digital de outra conta do macOS.
         let revision = analyzer.printRevision
-        let missing = candidates.map(\.relative).filter { relative in
+        let missing = reading.edits.map(\.relative).filter { relative in
             guard let known = request.knownAnalyses[relative] else { return true }
             return known.tone == nil || (known.meteringVersion ?? 0) < 2 || !known.hasPrint(revision: revision)
         }
         let fresh = await analyze(missing, in: request.folder)
 
-        for candidate in candidates {
-            guard let analysis = fresh[candidate.relative] ?? request.knownAnalyses[candidate.relative], let print = analysis.featurePrint else {
+        for edit in reading.edits {
+            guard let analysis = fresh[edit.relative] ?? request.knownAnalyses[edit.relative], let print = analysis.featurePrint else {
                 result.failed += 1
                 continue
             }
-            if candidate.usedDenoise { result.withDenoise += 1 }
+            if edit.usedDenoise { result.withDenoise += 1 }
             var named = analysis
-            named.id = candidate.file.fileName
-            result.relativePaths[candidate.file.fingerprint] = candidate.relative
+            named.id = edit.file.fileName
+            result.relativePaths[edit.file.fingerprint] = edit.relative
             var example = ExampleRecord(
-                id: candidate.file.fingerprint,
+                id: edit.file.fingerprint,
                 analysis: named,
                 featurePrint: print,
-                presetID: PresetMatcher.bestMatch(for: candidate.settings, among: presets)?.id,
-                settings: candidate.settings,
+                presetID: PresetMatcher.bestMatch(for: edit.settings, among: presets)?.id,
+                settings: edit.settings,
                 source: request.source,
-                usedDenoise: candidate.usedDenoise
+                usedDenoise: edit.usedDenoise
             )
-            example.originalPath = candidate.file.url.path
-            example.editedAt = candidate.editedAt
+            example.originalPath = edit.file.url.path
+            example.editedAt = edit.editedAt
             example.sessionID = request.event
             example.scope = request.scope
             example.intensity = request.intensity
             result.examples.append(example)
         }
-        candidates = []
         return result
     }
 
     // MARK: - Ler as edições
 
-    private static func read(_ request: Request) -> ([Candidate], Result) {
-        var result = Result()
-        var candidates: [Candidate] = []
+    static func read(_ request: Request) -> Reading {
+        var reading = Reading()
         for file in ImportScanner.scan(request.folder, extensions: ImportSettings.rawExtensions) {
             let relative = ImportScanner.relativePath(of: file.url, in: request.folder)
             let sidecarURL = Sidecar.sidecarURL(for: file.url)
             guard let data = try? Data(contentsOf: sidecarURL), let xml = String(data: data, encoding: .utf8) else {
-                result.skippedUnedited += 1
+                reading.skipped.skippedUnedited += 1
                 continue
             }
             // Só o que o app gravou (você no máximo mudou a nota): não é uma edição sua.
             if let reference = request.written[relative], !SidecarWriter.status(of: data, reference: reference).isExample {
-                result.skippedUnedited += 1
+                reading.skipped.skippedUnedited += 1
                 continue
             }
             guard let sidecar = try? Sidecar.parse(xml), !sidecar.settings.values.isEmpty else {
-                result.skippedUnedited += 1
+                reading.skipped.skippedUnedited += 1
                 continue
             }
             if request.rejected.contains(relative) || sidecar.rating.map(request.rejectedRatings.contains) == true {
-                result.skippedRejected += 1
+                reading.skipped.skippedRejected += 1
                 continue
             }
             var settings = sidecar.settings.removingPresetMetadata()
@@ -142,9 +153,9 @@ public struct LearningPipeline: Sendable {
             }
             // Quando você editou: o XMP é regravado pelo Lightroom a cada edição.
             let edited = (try? FileManager.default.attributesOfItem(atPath: sidecarURL.path))?[.modificationDate] as? Date
-            candidates.append(Candidate(file: file, relative: relative, settings: settings, usedDenoise: denoise, editedAt: edited))
+            reading.edits.append(.init(file: file, relative: relative, settings: settings, usedDenoise: denoise, editedAt: edited))
         }
-        return (candidates, result)
+        return reading
     }
 
     // MARK: - Analisar

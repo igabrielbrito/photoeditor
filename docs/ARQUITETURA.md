@@ -45,11 +45,23 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - **Nada se perde.** Evento em dois arquivos (a análise, grande, e as escolhas,
   pequeno), cópias automáticas dos dados (`DataSafety`) e arquivo estragado
   separado, com aviso, em vez de lido como vazio.
+- **O que ficou pela metade termina sozinho.** O evento salvo diz o que o app
+  estava fazendo (`PendingWork`) e vai para o disco antes de uma gravação grande.
+  Ao abrir de novo, `finishPendingWork` recalcula e grava o que faltava. Os XMP
+  que já estavam como o app queria são reconhecidos como dele
+  (`SidecarBatch.unrecorded`), e não como edições ou notas do usuário.
+- **Ler e gravar ao mesmo tempo.** Cada pedido de gravação tem um número
+  (`SidecarRequests`): quem lê os XMP em segundo plano sabe quais fotos o app
+  mudou enquanto lia, e a última decisão do usuário vale. Se a edição muda no
+  meio de uma gravação grande, ela para e o resto é gravado já com a nova.
 - **Do Dev para a versão final.** Para o macOS são dois apps, com pastas
   separadas. Na primeira abertura, a versão final copia os dados do Dev
   (`DataHandover`), sem mexer no original.
 - **Tudo dá para desfazer.** Cada ação guarda no `UndoHistory` como voltar.
   Só o que não volta pede confirmação.
+- **Em qualquer ordem.** `RandomUseTests` usa o app ao acaso (decidir, ajustar,
+  ⌘Z, editar no Lightroom, fechar e cair no meio) e confere as regras que não
+  podem falhar. Uma semente repete sempre os mesmos passos.
 - **Aprendizado por semelhança (vizinhos mais próximos).** Funciona com poucas
   centenas de exemplos, não precisa de treino demorado e melhora a cada evento.
   O preset de cada exemplo é reconhecido pela "assinatura" (curvas, HSL,

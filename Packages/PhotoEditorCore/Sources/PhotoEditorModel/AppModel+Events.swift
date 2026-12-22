@@ -166,7 +166,10 @@ extension AppModel {
         keep.formUnion(pendingSaves)
         keep.formUnion(savesInFlight.keys)
         keep.formUnion(pendingSidecars.keys)
-        keep.formUnion(sidecarsInFlight)
+        keep.formUnion(sidecarsInFlight.keys)
+        keep.formUnion(sidecarHolds.keys)
+        keep.formUnion(interruptedChecks.keys)
+        keep.formUnion(finishing)
         keep.formUnion(calculations.keys)
         keep.formUnion(reviewWork.keys)
         keep.formUnion(reviewTimers.keys)
@@ -194,35 +197,59 @@ extension AppModel {
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled, let self else { return }
             self.saveTimer = nil
-            await self.save(self.pendingSaves)
+            self.send(self.pendingSaves)
         }
     }
 
     /// Salva o evento agora e espera terminar (o andamento da importação).
-    func saveNow(_ id: UUID) async { await save([id]) }
-
-    private func save(_ ids: Set<UUID>) async {
-        let snapshots = ids.compactMap { session($0) }
-        pendingSaves.subtract(ids)
-        guard !snapshots.isEmpty else { return }
-        for session in snapshots { savesInFlight[session.id, default: 0] += 1 }
-        let store = sessionStore
-        let failures = await Disk.run(on: Disk.sessions) { () -> [UUID: String] in
-            var failures: [UUID: String] = [:]
-            for session in snapshots {
-                do { try store.save(session) } catch { failures[session.id] = error.localizedDescription }
-            }
-            return failures
-        }
-        for session in snapshots {
-            let count = (savesInFlight[session.id] ?? 1) - 1
-            savesInFlight[session.id] = count > 0 ? count : nil
-        }
-        saved(failures)
+    func saveNow(_ id: UUID) async {
+        await withCheckedContinuation { continuation in send([id]) { continuation.resume() } }
     }
 
-    /// Não deu para salvar (disco cheio): avisa uma vez e continua tentando.
-    private func saved(_ failures: [UUID: String]) {
+    /// O evento como vai para o disco, com o que ainda falta terminar nele: se o
+    /// app fechar no meio, ele continua daí.
+    private func snapshot(_ id: UUID) -> ImportSession? {
+        guard var session = session(id) else { return nil }
+        var pending = session.pending ?? PendingWork()
+        if let running = calculations[id] {
+            pending.selects = pending.selects || running.selects
+            pending.edits = pending.edits || running.edits
+        }
+        if hasSidecarWork(id) {
+            pending.writes = true
+            pending.decided.formUnion(sidecarsInFlight[id]?.decided ?? [])
+            pending.decided.formUnion(pendingSidecars[id]?.decided ?? [])
+        }
+        session.pending = pending.isEmpty ? nil : pending
+        return session
+    }
+
+    /// Manda os eventos para o disco, na ordem em que foi chamado (sem esperar).
+    func send(_ ids: Set<UUID>, then completion: @escaping @MainActor () -> Void = {}) {
+        let snapshots = ids.compactMap(snapshot)
+        pendingSaves.subtract(ids)
+        guard !snapshots.isEmpty else { return completion() }
+        for session in snapshots { savesInFlight[session.id, default: 0] += 1 }
+        let store = sessionStore
+        Disk.sessions.async { [weak self] in
+            var problems: [UUID: String] = [:]
+            for session in snapshots {
+                do { try store.save(session) } catch { problems[session.id] = error.localizedDescription }
+            }
+            let failures = problems
+            Task { @MainActor [weak self] in
+                self?.saved(snapshots.map(\.id), failures: failures)
+                completion()
+            }
+        }
+    }
+
+    /// Terminou de salvar. Se não deu (disco cheio), avisa uma vez e continua tentando.
+    private func saved(_ ids: [UUID], failures: [UUID: String]) {
+        for id in ids {
+            let count = (savesInFlight[id] ?? 1) - 1
+            savesInFlight[id] = count > 0 ? count : nil
+        }
         for id in failures.keys where session(id) != nil { pendingSaves.insert(id) }
         if let reason = failures.values.first {
             log.write("não salvou \(failures.count) eventos: \(reason)")
@@ -241,7 +268,7 @@ extension AppModel {
     func saveAllNow() {
         saveTimer?.cancel()
         saveTimer = nil
-        let snapshots = pendingSaves.compactMap { session($0) }
+        let snapshots = pendingSaves.compactMap(snapshot)
         pendingSaves = []
         let store = sessionStore
         // Espera a gravação em andamento e grava o que falta, na ordem.
@@ -275,10 +302,13 @@ extension AppModel {
     /// Tira o evento da lista e guarda a análise dele numa pasta (nil = não deu).
     func takeEventOut(_ id: UUID) async -> URL? {
         guard !isBusy(id), await loadPhotos(of: id) || session(id) != nil else { return nil }
-        // O que você decidiu há pouco ainda vai para os XMP e para o perfil.
-        await settleSidecars(id)
-        await learnReviews(of: id)
-        guard !isBusy(id), let session = session(id) else { return nil }
+        // O que você ajustou e decidiu há pouco ainda vai para os XMP e para o perfil.
+        repeat {
+            await settleCalculation(id)
+            await settleSidecars(id)
+            await learnReviews(of: id)
+        } while calculations[id] != nil
+        guard !isBusy(id), let session = snapshot(id) else { return nil }
         log.write("\(ActivityLog.label(id)): saiu da lista")
         let store = sessionStore, folder = newRemovedFolder()
         let error = await Disk.run(on: Disk.sessions) { () -> String? in
@@ -304,6 +334,7 @@ extension AppModel {
         pendingSaves.remove(id)
         pendingSidecars.removeValue(forKey: id)?.completions.forEach { $0(SidecarBatch.Report()) }
         sidecarTimers.removeValue(forKey: id)?.cancel()
+        sidecarRequests[id] = nil
         reviewTimers.removeValue(forKey: id)?.cancel()
         cloudWatch.removeValue(forKey: id)?.cancel()
         calculations[id] = nil
@@ -316,6 +347,7 @@ extension AppModel {
         lightroomEdited[id] = nil
         presetLens[id] = nil
         eventsOnCard.remove(id)
+        foldersGone.remove(id)
         cloudOnly[id] = nil
         cloudDownloads.remove(id)
         reviewRequests[id] = nil

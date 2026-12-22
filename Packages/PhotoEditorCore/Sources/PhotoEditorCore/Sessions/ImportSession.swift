@@ -82,6 +82,8 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
     public var reviewsChanged: Bool?
     /// A análise começou e não chegou ao fim (a seleção, a edição e os XMP vêm depois dela).
     public var isUnfinished: Bool?
+    /// O que o app ainda estava fazendo quando o evento foi salvo (ver `PendingWork`).
+    public var pending: PendingWork?
 
     public init(id: UUID = UUID(), eventName: String, folderPath: String, profileID: UUID, createdAt: Date = Date(), eventDate: Date, status: Status = .copying, photos: [SessionPhoto] = [], exportFolderPath: String? = nil, timings: ImportTimings? = nil) {
         self.id = id
@@ -160,6 +162,7 @@ extension ImportSession: Codable {
         case cullingOverride, learnedAt, styleOverride, intensity, cropping, openedInLightroomAt, sidecarsUpdatedAt
         case keepDownloaded, quickAnalysis, allowMonochrome, cullingEnabled, editingEnabled, output, profileSnapshot
         case missingFiles, acceptsClocks, lastActivityAt, learningScope, correctionsScope, reviewsChanged, isUnfinished
+        case pending
     }
 
     public init(from decoder: Decoder) throws {
@@ -204,6 +207,7 @@ extension ImportSession: Codable {
         correctionsScope = c.optional(.correctionsScope)
         reviewsChanged = c.optional(.reviewsChanged)
         isUnfinished = c.optional(.isUnfinished)
+        pending = c.optional(.pending)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -240,6 +244,59 @@ extension ImportSession: Codable {
         try c.encodeIfPresent(correctionsScope, forKey: .correctionsScope)
         try c.encodeIfPresent(reviewsChanged, forKey: .reviewsChanged)
         try c.encodeIfPresent(isUnfinished, forKey: .isUnfinished)
+        try c.encodeIfPresent(pending, forKey: .pending)
+    }
+}
+
+/// O que o app estava fazendo num evento quando ele foi salvo. Se o app fechar no
+/// meio (ou o Mac desligar), ele termina quando abrir de novo.
+public struct PendingWork: Equatable, Sendable {
+    /// Refazendo a seleção com as escolhas que o evento já tem.
+    public var selects: Bool
+    /// Refazendo a pré-edição.
+    public var edits: Bool
+    /// Gravando os XMP: os que já estão como o app queria são dele, mesmo sem o registro.
+    public var writes: Bool
+    /// Fotos que você decidiu aqui e que ainda não chegaram aos XMP: a sua
+    /// escolha vale mais que a nota do Lightroom, mesmo nas que você editou lá.
+    public var decided: Set<String>
+    /// Quantas vezes o app já tentou terminar sozinho.
+    public var attempts: Int
+
+    public init(selects: Bool = false, edits: Bool = false, writes: Bool = false, decided: Set<String> = [], attempts: Int = 0) {
+        self.selects = selects
+        self.edits = edits
+        self.writes = writes
+        self.decided = decided
+        self.attempts = attempts
+    }
+
+    /// Não falta nada.
+    public var isEmpty: Bool { !selects && !edits && !writes }
+
+    /// O mesmo, com alguma mudança.
+    public func with(_ change: (inout PendingWork) -> Void) -> PendingWork {
+        var result = self
+        change(&result)
+        return result
+    }
+}
+
+extension PendingWork: Codable {
+    enum CodingKeys: String, CodingKey { case selects, edits, writes, decided, attempts }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(selects: c.value(.selects, or: false), edits: c.value(.edits, or: false), writes: c.value(.writes, or: false), decided: Set(c.value(.decided, or: [String]())), attempts: c.value(.attempts, or: 0))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(selects, forKey: .selects)
+        try c.encode(edits, forKey: .edits)
+        try c.encode(writes, forKey: .writes)
+        if !decided.isEmpty { try c.encode(decided.sorted(), forKey: .decided) }
+        try c.encode(attempts, forKey: .attempts)
     }
 }
 

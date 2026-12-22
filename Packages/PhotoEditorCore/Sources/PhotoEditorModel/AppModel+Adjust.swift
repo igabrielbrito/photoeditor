@@ -32,8 +32,21 @@ struct Calculation {
     var edits: Bool
     /// Troca também as fotos editadas no Lightroom, guardando os arquivos aqui.
     var backup: URL?
+    /// Continuação de um ajuste que ficou pela metade quando o app fechou (não dá para desfazer).
+    var isResumed = false
     var startedAt = Date()
+    /// O último passo do ⌘Z quando ele começou: os que vierem depois são desfeitos antes.
+    var follows: UUID?
+    var work: Task<Void, Never>?
     var completions: [@MainActor (SidecarBatch.Report) -> Void] = []
+
+    /// Um ajuste que ainda não terminou dá lugar a este, com o que ele tinha prometido.
+    mutating func join(_ running: Calculation) {
+        selects = selects || running.selects
+        edits = edits || running.edits
+        backup = backup ?? running.backup
+        completions = running.completions + completions
+    }
 }
 
 public extension AppModel {
@@ -109,13 +122,13 @@ public extension AppModel {
             event.cullingEnabled = settings.enabled == profile.culling.enabled && event.cullingEnabled == nil ? nil : settings.enabled
         }
         criterionOffers[id] = nil
-        // Com uma pré-edição sendo refeita, as duas terminam juntas.
-        if var running = calculations[id], running.edits {
-            running.selects = true
-            calculate(id, running)
-        } else {
-            calculate(id, Calculation(name: name, group: group, selects: true, edits: false))
+        var calculation = Calculation(name: name, group: group, selects: true, edits: false)
+        if let running = calculations[id] {
+            // Com uma pré-edição sendo refeita, as duas terminam (e são desfeitas) juntas.
+            if running.edits, !running.isResumed { (calculation.name, calculation.group) = (running.name, running.group) }
+            calculation.join(running)
         }
+        calculate(id, calculation)
     }
 
     /// As duas escolhem do mesmo jeito (o que o app aprendeu não conta: vem sempre do perfil).
@@ -154,56 +167,82 @@ extension AppModel {
         var calculation = Calculation(name: name, group: group, selects: selecting, edits: true)
         if replacingEdits { calculation.backup = newEditBackup(for: id) }
         if let completion { calculation.completions.append(completion) }
-        // Um cálculo que ainda não terminou dá lugar a este, com o que ele tinha prometido.
-        if let running = calculations[id] {
-            calculation.selects = selecting || running.selects
-            calculation.backup = calculation.backup ?? running.backup
-            calculation.completions = running.completions + calculation.completions
-        }
+        if let running = calculations[id] { calculation.join(running) }
         calculate(id, calculation)
         return true
     }
 
-    private func calculate(_ id: UUID, _ order: Calculation) {
-        // Outro número: o resultado do cálculo anterior não vale mais.
-        let calculation = Calculation(name: order.name, group: order.group, selects: order.selects, edits: order.edits, backup: order.backup, completions: order.completions)
+    /// O cálculo anterior deste evento, se ainda não terminou, não vale mais.
+    func calculate(_ id: UUID, _ order: Calculation) {
+        var calculation = order
+        // Uma ação nova: o que tinha sido desfeito já não volta.
+        if !calculation.isResumed, history.canRedo { history.forgetUndone() }
+        // O que ficou pela metade da última vez termina junto.
+        if let pending = session(id)?.pending {
+            calculation.selects = calculation.selects || pending.selects
+            calculation.edits = calculation.edits || pending.edits
+        }
+        calculation.follows = history.next?.id
+        calculation.work = Task { [weak self, calculation] in await self?.work(on: calculation, of: id) }
         calculations[id] = calculation
         if calculation.edits { replanning.insert(id) }
-        Task { [weak self] in
-            guard let self, let session = self.session(id), let profile = self.profile(of: session) else { return }
-            let decided: [SessionPhoto]
-            if calculation.edits {
-                let knowledge = await self.knowledge(for: session), selects = calculation.selects
-                decided = await Disk.run {
-                    var event = session
-                    EventProcessor.decide(&event, profile: profile, knowledge: knowledge, selecting: selects)
-                    return event.photos
-                }
-            } else {
-                let settings = EventProcessor.culling(for: session, profile: profile), learned = await self.selectionModel(for: session)
-                decided = await Disk.run {
-                    let decisions = EventProcessor.select(session.photos.compactMap(\.analysis), settings: settings, output: profile.output, learned: learned)
-                    return session.photos.compactMap { photo in
-                        guard let decision = decisions[photo.id], decision != photo.decision else { return nil }
-                        var photo = photo
-                        photo.decision = decision
-                        return photo
-                    }
+        // Se o app fechar no meio, ele termina quando abrir de novo.
+        saveLater(id)
+    }
+
+    private func work(on calculation: Calculation, of id: UUID) async {
+        guard let session = session(id), let profile = profile(of: session) else {
+            if calculations[id]?.id == calculation.id { drop(id) }
+            return
+        }
+        let decided: [SessionPhoto]
+        if calculation.edits {
+            let knowledge = await knowledge(for: session), selects = calculation.selects
+            decided = await Disk.run {
+                var event = session
+                EventProcessor.decide(&event, profile: profile, knowledge: knowledge, selecting: selects)
+                return event.photos
+            }
+        } else {
+            let settings = EventProcessor.culling(for: session, profile: profile), learned = await selectionModel(for: session)
+            decided = await Disk.run {
+                let decisions = EventProcessor.select(session.photos.compactMap(\.analysis), settings: settings, output: profile.output, learned: learned)
+                return session.photos.compactMap { photo in
+                    guard let decision = decisions[photo.id], decision != photo.decision else { return nil }
+                    var photo = photo
+                    photo.decision = decision
+                    return photo
                 }
             }
-            // Você mudou de ideia enquanto calculava: esta conta não vale mais.
-            guard self.calculations[id]?.id == calculation.id else { return }
-            self.finish(calculation, of: id, with: decided)
+        }
+        // Você mudou de ideia enquanto calculava: esta conta não vale mais.
+        guard calculations[id]?.id == calculation.id else { return }
+        // Com uma gravação grande no meio, ela para: o que falta dela já ficou velho.
+        await changingEdits(of: id) {
+            guard calculations[id]?.id == calculation.id else { return }
+            finish(calculation, of: id, with: decided)
         }
     }
 
-    private func finish(_ calculation: Calculation, of id: UUID, with decided: [SessionPhoto]) {
+    /// Espera o ajuste que está sendo calculado neste evento.
+    func settleCalculation(_ id: UUID) async {
+        while let current = calculations[id] {
+            await current.work?.value
+            guard calculations[id]?.id != current.id else { return }
+        }
+    }
+
+    /// O ajuste não vai mais acontecer.
+    private func drop(_ id: UUID) {
         calculations[id] = nil
         replanning.remove(id)
-        guard let session = session(id), session.isLoaded else {
-            choicesBefore[id] = nil
-            return
-        }
+        choicesBefore[id] = nil
+    }
+
+    private func finish(_ calculation: Calculation, of id: UUID, with decided: [SessionPhoto]) {
+        guard let session = session(id), session.isLoaded else { return drop(id) }
+        calculations[id] = nil
+        replanning.remove(id)
         let choices = choicesBefore.removeValue(forKey: id) ?? EventChoices(session)
         let before = session.photos
         // Do cálculo vêm só a decisão automática e a edição; o que você mudou
@@ -211,12 +250,14 @@ extension AppModel {
         update(id) { event in
             event.merge(decided: decided, plans: calculation.edits)
             if calculation.edits, let live = self.profile(event.profileID) { event.profileSnapshot = live }
-            event.lastActivityAt = Date()
+            if calculation.selects { event.pending?.selects = false }
+            if calculation.edits { event.pending?.edits = false }
+            if !calculation.isResumed { event.lastActivityAt = Date() }
         }
         guard let now = self.session(id) else { return }
         var version = EventVersion(choices: choices, photos: calculation.backup == nil ? now.versions(changedSince: before) : before)
         if let backup = calculation.backup { version.edits = .restore(Set(before.map(\.id)), from: backup) }
-        if !version.photos.isEmpty || choices != EventChoices(now) {
+        if !calculation.isResumed, !version.photos.isEmpty || choices != EventChoices(now) {
             record(UndoStep(name: calculation.name, event: id, weight: max(1, version.photos.count), group: calculation.group, change: .event(version)))
         }
         flashWorkGlow()
@@ -226,16 +267,22 @@ extension AppModel {
         }
     }
 
-    /// ⌘Z com um ajuste ainda sendo calculado: para e volta às escolhas de antes.
-    func cancelCalculation() -> UUID? {
-        guard let id = calculations.max(by: { $0.value.startedAt < $1.value.startedAt })?.key else { return nil }
-        calculations[id] = nil
-        replanning.remove(id)
-        if let choices = choicesBefore.removeValue(forKey: id), let session = session(id) {
-            let profileID = session.profileID
-            update(id) { $0.restore(choices) }
-            if profileID != choices.profileID { moveReviews(of: id, from: profileID, to: choices.profileID) }
-        }
-        return id
+    /// O ajuste que ainda está sendo calculado, se foi a última coisa que você fez.
+    var unfinishedAdjustment: (event: UUID, calculation: Calculation)? {
+        guard let (id, calculation) = calculations.filter({ !$0.value.isResumed }).max(by: { $0.value.startedAt < $1.value.startedAt }),
+              calculation.follows == history.next?.id else { return nil }
+        return (id, calculation)
+    }
+
+    /// ⌘Z com o ajuste ainda sendo calculado: para e volta às escolhas de antes.
+    func cancelCalculation(of id: UUID) {
+        let choices = choicesBefore[id]
+        drop(id)
+        guard let choices, let session = session(id) else { return }
+        let profileID = session.profileID
+        update(id) { $0.restore(choices) }
+        if profileID != choices.profileID { moveReviews(of: id, from: profileID, to: choices.profileID) }
+        // O que faltava da última vez ia terminar junto com ele.
+        if session.pending?.isEmpty == false { Task { await finishPendingWork(of: id) } }
     }
 }

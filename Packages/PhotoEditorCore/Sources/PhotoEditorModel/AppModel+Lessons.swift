@@ -194,6 +194,7 @@ extension AppModel {
 
     func answerNow(_ lesson: EventLesson, using parts: Set<EventLesson.Part>) async {
         let id = lesson.id
+        await settleCalculation(id)
         guard let profileID = session(id)?.profileID, await loadPhotos(of: id), !isBusy(id) else { return }
         await learnReviews(of: id)
         if parts.contains(.corrections), (lightroomEdits[id] ?? 0) > 0, learning == nil {

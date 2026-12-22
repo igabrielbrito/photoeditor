@@ -69,6 +69,7 @@ final class SessionStoreTests: XCTestCase {
         event.output = OutputSettings(keptRating: 2)
         event.profileSnapshot = Profile(name: "Cultos")
         event.missingFiles = [MissingFile(name: "IMG_9999.CR3", reason: "arquivo com defeito no cartão")]
+        event.pending = PendingWork(selects: true, writes: true, attempts: 1)
         event.refreshSummary()
         try store().save(event)
 
@@ -77,6 +78,23 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(loaded, event)
         XCTAssertEqual(loaded.photos[1].analysis?.captureDate, event.photos[1].analysis?.captureDate, "a fração de segundo volta igual")
         XCTAssertTrue(safety.takeProblems().isEmpty)
+    }
+
+    /// O que faltava terminar aparece já na lista, e some quando termina.
+    func testUnfinishedWorkIsKept() throws {
+        var event = event(3)
+        try store().save(event)
+        XCTAssertNil(try XCTUnwrap(store().load(event.id)).pending)
+        event.pending = PendingWork(edits: true)
+        try store().save(event)
+        XCTAssertEqual(store().loadIndex().first?.pending, PendingWork(edits: true))
+        event.pending = nil
+        try store().save(event)
+        XCTAssertNil(store().loadIndex().first?.pending)
+        // De uma versão que não conhecia tudo.
+        let old = try JSONDecoder().decode(PendingWork.self, from: Data(#"{"edits":true}"#.utf8))
+        XCTAssertEqual(old, PendingWork(edits: true))
+        XCTAssertTrue(try JSONDecoder().decode(PendingWork.self, from: Data("{}".utf8)).isEmpty)
     }
 
     func testTheListOpensWithoutReadingThePhotos() throws {

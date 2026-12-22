@@ -178,6 +178,11 @@ final class NoticesTests: XCTestCase {
             XCTAssertEqual(notice.action == nil, notice.isWorking, notice.text)
             XCTAssertFalse(notice.text.contains("1204") || notice.text.contains("3016"), notice.text)
         }
+        // Este só informa: o app grava sozinho quando a pasta volta.
+        let gone = EventNotice.folderGone(path: "/Volumes/Fotos/Festa")
+        XCTAssertNil(gone.action)
+        XCTAssertFalse(gone.isWorking)
+        XCTAssertTrue(gone.help.contains("/Volumes/Fotos/Festa"))
         XCTAssertEqual(EventNotice.criterion(offer).text, "Pelo que você revisou, 1 das 1.204 fotos que faltam mudaria: 1 mantida.")
         XCTAssertEqual(EventNotice.onlyInCloud(1).text, "1 foto está só no iCloud, e o Lightroom espera o download para mostrar.")
         XCTAssertEqual(EventNotice.lightroomEdits(3016).text, "Você editou 3.016 fotos no Lightroom. O app pode aprender com elas.")

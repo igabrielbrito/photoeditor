@@ -79,11 +79,34 @@ final class PrintsTests: XCTestCase {
         try thumbnails(stage, event: id)
         let known = examples(stage, event: id, count: 20)
         try stage.model.profileStore.saveExamples(known, for: profileID)
+        await stage.model.trainNow(profileID: profileID, announce: false)
+        let report = try XCTUnwrap(stage.model.reports[profileID])
         await stage.model.saveNow(id)
         await stage.open()
         await stage.model.waitForCatchUp()
-        XCTAssertNil(stage.model.reports[profileID])
+        XCTAssertEqual(stage.model.reports[profileID]?.createdAt.timeIntervalSince1970 ?? 0, report.createdAt.timeIntervalSince1970, accuracy: 1)
         XCTAssertEqual(stage.model.profileStore.loadExamples(for: profileID).map(\.featurePrint), known.map(\.featurePrint))
+    }
+
+    /// O app fechou no meio do treino: os exemplos novos entram no perfil quando ele abre.
+    @MainActor
+    func testATrainingThatStoppedIsDoneAgain() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        try stage.shoot(24)
+        await stage.open()
+        let id = try await stage.importEvent(), profileID = stage.model.profiles[0].id
+        let known = examples(stage, event: id, count: 24)
+        try stage.model.profileStore.saveExamples(Array(known.prefix(20)), for: profileID)
+        await stage.model.trainNow(profileID: profileID, announce: false)
+        XCTAssertEqual(stage.model.reports[profileID]?.exampleCount, 20)
+        try stage.model.profileStore.saveExamples(known, for: profileID)
+        await stage.model.saveNow(id)
+
+        await stage.open()
+        await stage.model.waitForCatchUp()
+        XCTAssertEqual(stage.model.reports[profileID]?.exampleCount, 24)
+        XCTAssertNil(stage.model.alert)
     }
 
     /// A precisão medida do jeito antigo é medida de novo, uma vez, sem aviso.

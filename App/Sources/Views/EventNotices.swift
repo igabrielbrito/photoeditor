@@ -108,7 +108,7 @@ private struct NoticeLine: View {
     private func perform() {
         let id = session.id
         switch notice {
-        case .openingLightroom, .downloading, .clocks: break
+        case .openingLightroom, .downloading, .clocks, .folderGone: break
         case .reopeningLightroom: model.cancelLightroomReopen()
         case .stopped: model.resume(id)
         case .onCard: model.requestImport(folder: session.folderURL)

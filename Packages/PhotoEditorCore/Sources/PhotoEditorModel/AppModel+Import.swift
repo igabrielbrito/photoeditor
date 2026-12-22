@@ -425,7 +425,8 @@ extension AppModel {
     }
 
     private func analyze(_ id: UUID) async throws {
-        guard await loadPhotos(of: id), let session = session(id) else { throw JobError.eventGone }
+        // Se o app fechou enquanto gravava, primeiro ele vê o que já tinha gravado.
+        guard await loadPhotos(of: id), await recordInterruptedWrite(id) || session(id) != nil, let session = session(id) else { throw JobError.eventGone }
         guard let profile = profile(of: session) else { throw JobError.eventGone }
         let knowledge = await knowledge(for: session)
         try Task.checkCancellation()
@@ -476,6 +477,7 @@ extension AppModel {
             // A seleção foi feita de novo com o evento inteiro: os ajustes de
             // antes não voltam mais (as suas decisões, sim).
             history.forget(event: id) { $0.isCalculated }
+            update(id, save: false) { $0.pending?.selects = false; $0.pending?.edits = false }
             if session.summary.waiting > 0, running[id]?.isPaused != true {
                 // Chegaram mais fotos no último instante.
                 startAnalysis(id)

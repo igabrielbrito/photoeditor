@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import PhotoEditorTestSupport
 import XCTest
@@ -122,6 +123,16 @@ final class FakeLab: @unchecked Sendable {
     private var cards: [String] = []
     private var cloud: Set<String> = []
     private var pins: [Bool] = []
+    private var beforeWriting: (@Sendable () -> Void)?
+    private var afterReading: (@Sendable () -> Void)?
+    private let sidecarQueue = DispatchSpecificKey<Bool>()
+
+    init() { Disk.sidecars.setSpecific(key: sidecarQueue, value: true) }
+
+    /// Chamado quando o app vai começar a gravar (ou reler) os XMP de um evento, na fila deles.
+    func onWriting(_ action: (@Sendable () -> Void)?) { lock.withLock { beforeWriting = action } }
+    /// Chamado quando o app acabou de ler os XMP para conferir o Lightroom.
+    func onChecked(_ action: (@Sendable () -> Void)?) { lock.withLock { afterReading = action } }
 
     var freeSpace: Int64? { get { lock.withLock { space } } set { lock.withLock { space = newValue } } }
     var cardPaths: [String] { get { lock.withLock { cards } } set { lock.withLock { cards = newValue } } }
@@ -135,7 +146,11 @@ final class FakeLab: @unchecked Sendable {
             analyzer: { _, _, _ in self.analyzer },
             cameraModel: { _ in "Canon EOS 5D Mark III" },
             freeSpace: { _ in self.freeSpace },
-            isOnCard: { url in self.cardPaths.contains { url.path.hasPrefix($0) } },
+            isOnCard: { url in
+                let isWriting = DispatchQueue.getSpecific(key: self.sidecarQueue) == true
+                self.lock.withLock { isWriting ? self.beforeWriting : self.afterReading }?()
+                return self.cardPaths.contains { url.path.hasPrefix($0) }
+            },
             isInCloud: { _ in self.isInCloud },
             onlyInCloud: { _, files in files.filter(self.onlyInCloud.contains) },
             download: { _, files in self.onlyInCloud = self.onlyInCloud.subtracting(files) },
@@ -181,6 +196,49 @@ final class Stage {
         model.start()
         await model.waitForStart()
         return model
+    }
+
+    /// O app cai no meio da gravação que `action` começa: só os primeiros XMP
+    /// ficam prontos, e do resto fica o que estava no disco. Depois, abre de novo.
+    /// - Parameter change: muda o evento no disco antes de o app abrir de novo.
+    @discardableResult
+    func crash(writing id: UUID, keeping done: Int, changing change: (inout ImportSession) -> Void = { _ in }, _ action: () async throws -> Void) async throws -> AppModel {
+        let support = support, aside = root.appendingPathComponent("Queda-\(UUID().uuidString)")
+        lab.onWriting {
+            // Só a primeira gravação.
+            if !FileManager.default.fileExists(atPath: aside.path) { try? FileManager.default.copyItem(at: support, to: aside) }
+        }
+        let old = sidecars(of: id)
+        try await action()
+        try await idle(id)
+        lab.onWriting(nil)
+        let new = sidecars(of: id)
+        for name in new.keys.filter({ new[$0] != old[$0] }).sorted().dropFirst(done) {
+            let url = folder(id).appendingPathComponent(name)
+            if let text = old[name] { try text.write(to: url, atomically: true, encoding: .utf8) } else { try FileManager.default.removeItem(at: url) }
+        }
+        model.flushPendingWrites()
+        try FileManager.default.moveItem(at: support, to: root.appendingPathComponent("Antes-\(UUID().uuidString)"))
+        try FileManager.default.moveItem(at: aside, to: support)
+        let store = SessionStore(root: model.sessionStore.root, safety: DataSafety(root: support))
+        if var event = store.load(id) {
+            change(&event)
+            try store.save(event)
+        }
+        return await open()
+    }
+
+    /// Os XMP da pasta do evento.
+    func sidecars(of id: UUID) -> [String: String] {
+        guard let folder = model.session(id)?.folderURL, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: names.filter { $0.hasSuffix(".xmp") }.compactMap { name in
+            (try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)).map { (name, $0) }
+        })
+    }
+
+    /// Os valores de um ajuste em todos os XMP do evento.
+    func values(_ key: String, of id: UUID) -> Set<String?> {
+        Set(sidecars(of: id).values.map { try? Sidecar.parse($0).settings.values[key] })
     }
 
     // MARK: - Fotos
