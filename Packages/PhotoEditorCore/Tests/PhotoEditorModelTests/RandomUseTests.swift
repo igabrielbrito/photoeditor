@@ -103,6 +103,9 @@ private final class RandomUse {
     private var dice: Dice
     private let actions: [Action]
     private let name: String
+    /// Como o evento marca as fotos: a regra de hoje, a dos eventos de antes
+    /// da 0.11 (2 e 3 estrelas, com palavras-chave) ou 1 estrela nas rejeitadas.
+    private let output: OutputSettings
     private var steps: [String] = []
     private(set) var problems: [String] = []
 
@@ -123,6 +126,11 @@ private final class RandomUse {
         stage = try Stage()
         dice = Dice(seed)
         name = "semente \(seed)"
+        output = [
+            OutputSettings(),
+            OutputSettings(writeKeywords: true, keptRating: 2, highlightRating: 3),
+            OutputSettings(rejectMarking: .oneStar, keptRating: 2, highlightRating: 3)
+        ][seed % 3]
         self.actions = actions.flatMap { Array(repeating: $0, count: $0.weight) }
     }
 
@@ -143,6 +151,7 @@ private final class RandomUse {
             let backstage = Set(event.photos.enumerated().filter { $0.offset % 7 == 3 }.map(\.element.id))
             event.editPhotos(backstage) { $0.analysis?.sceneLabels = ["tripod", "camera"].map { SceneLabel(identifier: $0, confidence: 0.9) } }
             event.learningScope = .profile
+            event.output = output
         }
         var other = model.addProfile(copying: model.profiles[0])
         other.name = "Outro"
@@ -242,7 +251,7 @@ private final class RandomUse {
             note("nota \(stars) em \(short(name))")
             try stage.editInLightroom(name, of: id, rating: stars)
             // Uma nota diferente vale como decisão sua.
-            if before != stars { rated[name] = stars < 0 ? .reject : .keep }
+            if before != stars { rated[name] = isRejected(rating: stars) ? .reject : .keep }
         case .comeBack:
             note("voltar do Lightroom")
             await readLightroom()
@@ -425,6 +434,12 @@ private final class RandomUse {
 
     // MARK: - Conferir
 
+    /// Essa nota diz que a foto foi rejeitada?
+    private func isRejected(rating: Int) -> Bool {
+        let marking = model.session(id).flatMap(model.profile(of:))?.output.rejectMarking
+        return rating < 0 || (marking == .oneStar && rating == 1)
+    }
+
     /// Espera o app terminar e lê o que você fez no Lightroom.
     private func settle() async throws {
         try await stage.idle(id)
@@ -463,7 +478,7 @@ private final class RandomUse {
                 continue
             }
             // Numa foto editada lá, o app só grava a nota se a decisão é sua.
-            if rated[photo.id] == nil, edited[photo.id] == nil || photo.override != nil, ((file.rating ?? 0) < 0) != (photo.verdict == .reject) {
+            if rated[photo.id] == nil, edited[photo.id] == nil || photo.override != nil, isRejected(rating: file.rating ?? 0) != (photo.verdict == .reject) {
                 problem("\(moment): \(name) está com nota \(file.rating ?? 0) no disco (esperada: \(photo.wantedMarks(output).rating ?? 0))")
             }
             if let mine = edited[photo.id] {
