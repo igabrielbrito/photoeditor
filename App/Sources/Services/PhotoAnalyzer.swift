@@ -7,13 +7,9 @@ import UniformTypeIdentifiers
 import Vision
 
 enum AnalyzerError: LocalizedError {
-    case unreadable(String)
+    case unreadable
 
-    var errorDescription: String? {
-        switch self {
-        case let .unreadable(name): return "Não foi possível ler \(name)"
-        }
-    }
+    var errorDescription: String? { "arquivo com defeito, ou de um tipo que o macOS não lê" }
 }
 
 /// Analisa uma foto inteiramente no Mac, sem internet: metadados, prévia,
@@ -46,12 +42,12 @@ struct PhotoAnalyzer: PhotoAnalyzing {
 
     func analyze(_ url: URL, id: String) throws -> PhotoAnalysis {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
-            throw AnalyzerError.unreadable(url.lastPathComponent)
+            throw AnalyzerError.unreadable
         }
         let metadata = Metadata(source: source)
         let longest = max(metadata.width ?? 0, metadata.height ?? 0)
         guard let preview = Self.preview(from: source, maxSize: Self.decodeSize(Self.analysisSize, longest: longest)) else {
-            throw AnalyzerError.unreadable(url.lastPathComponent)
+            throw AnalyzerError.unreadable
         }
 
         if let thumbnailsFolder {

@@ -9,7 +9,7 @@ import UserNotifications
 final class Mac: MacServices {
     private var awake: NSObjectProtocol?
 
-    func activate() { NSApp.activate() }
+    func showWindow() { MainWindow.show() }
     func beep() { NSSound.beep() }
     var reducesMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 

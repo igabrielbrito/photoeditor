@@ -89,10 +89,16 @@ public enum JobError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .noPhotos: return "Nenhuma foto nova encontrada"
-        case let .noSpace(missing): return "Faltam \(ByteCountFormatter.string(fromByteCount: missing, countStyle: .file)) de espaço no Mac para copiar estas fotos."
+        case let .noSpace(missing): return "Faltam \(Self.gigabytes(missing)) de espaço no Mac para copiar estas fotos."
         case let .copyStopped(reason, _, _): return reason
         case .hanging: return "O macOS parou de responder durante a análise."
         case .eventGone: return "O evento foi removido da lista."
         }
+    }
+
+    /// "3,2 GB", arredondando para cima (é o que falta liberar).
+    private static func gigabytes(_ bytes: Int64) -> String {
+        let tenths = Int((Double(max(bytes, 0)) / 1e8).rounded(.up))
+        return tenths % 10 == 0 ? "\(tenths / 10) GB" : "\(tenths / 10),\(tenths % 10) GB"
     }
 }

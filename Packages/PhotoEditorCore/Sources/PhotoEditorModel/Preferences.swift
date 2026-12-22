@@ -67,6 +67,11 @@ public final class Preferences {
         didSet { defaults.set(keepDownloaded, forKey: "keepDownloaded") }
     }
 
+    /// O ícone na barra de menus do macOS.
+    public var showMenuBarIcon: Bool {
+        didSet { defaults.set(showMenuBarIcon, forKey: "showMenuBarIcon") }
+    }
+
     /// - Parameter defaults: onde guardar (os testes usam um separado).
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -82,6 +87,7 @@ public final class Preferences {
         lastProfileID = defaults.string(forKey: "lastProfileID")
         quickAnalysis = defaults.bool(forKey: "lastQuickAnalysis")
         keepDownloaded = defaults.object(forKey: "keepDownloaded") as? Bool ?? true
+        showMenuBarIcon = defaults.object(forKey: "showMenuBarIcon") as? Bool ?? true
     }
 
     /// Imagens/PhotoEditor: fora do iCloud (a Mesa e os Documentos podem

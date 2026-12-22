@@ -436,6 +436,14 @@ public extension Format {
         return shortDay(date)
     }
 
+    /// "hoje", "ontem", "12 de dez. de 2026"
+    static func relativeDay(_ date: Date) -> String {
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return "hoje" }
+        if calendar.isDateInYesterday(date) { return "ontem" }
+        return shortDay(date)
+    }
+
     static func duration(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds > 0 else { return "" }
         if seconds < 60 { return "menos de 1 min" }
@@ -727,6 +735,18 @@ public extension JobProgress {
         case .done: return "Pronto"
         case .failed: return "Interrompido"
         }
+    }
+}
+
+public extension DecisionSummary {
+    /// "3 fotos não abriram: arquivo incompleto (2), sem resposta (1)"
+    var failureText: String? {
+        guard failed > 0 else { return nil }
+        let reasons = failures.sorted { ($1.value, $0.key) < ($0.value, $1.key) }
+        let list = reasons.count == 1
+            ? reasons[0].key
+            : reasons.map { "\($0.key) (\(Format.number($0.value)))" }.joined(separator: ", ")
+        return "\(Format.photos(failed)) não \(failed == 1 ? "abriu" : "abriram"): \(list)"
     }
 }
 

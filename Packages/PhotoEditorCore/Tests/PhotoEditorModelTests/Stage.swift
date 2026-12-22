@@ -19,7 +19,8 @@ final class FakeMac: MacServices {
     var quits = true
     var ejectError: Error?
 
-    func activate() {}
+    func showWindow() { windowsShown += 1 }
+    var windowsShown = 0
     func beep() { beeps += 1 }
     var reducesMotion = false
     func keepAwake(display: Bool, reason: String) { isAwake = true }

@@ -1,36 +1,91 @@
 import AppKit
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 
 /// Ajustes (⌘,): janela padrão do macOS com abas na barra de ferramentas.
 struct SettingsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
-    @EnvironmentObject private var preferences: Preferences
-    @State private var launchAtLogin = LaunchAtLogin.isEnabled
-    @State private var launchError: String?
-    @State private var tokenDraft = ""
-    @State private var tokenTest: (ok: Bool, message: String)?
-    @State private var testingToken = false
-
     var body: some View {
         TabView {
-            Tab("Geral", systemImage: "gearshape") { general }
-            Tab("Análise", systemImage: "sparkles") { analysis }
-            Tab("Pastas", systemImage: "folder") { folders }
-            Tab("Sobre", systemImage: "info.circle") { about }
+            Tab("Geral", systemImage: "gearshape") { GeneralSettings() }
+            Tab("Análise", systemImage: "sparkles") { AnalysisSettings() }
+            Tab("Pastas", systemImage: "folder") { FolderSettings() }
+            Tab("Dados", systemImage: "externaldrive") { DataSettings() }
+            Tab("Sobre", systemImage: "info.circle") { AboutSettings() }
         }
         .frame(width: 560)
     }
+}
 
-    private func saveToken() {
-        model.updater.saveToken(tokenDraft)
-        tokenDraft = ""
-        // Já confere se o token enxerga o repositório.
-        testingToken = true
-        Task {
-            tokenTest = await model.updater.testToken()
-            testingToken = false
+// MARK: - Geral
+
+private struct GeneralSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Preferences.self) private var preferences
+    @State private var launchAtLogin = LaunchAtLogin.isEnabled
+    @State private var launchError: String?
+
+    var body: some View {
+        @Bindable var preferences = preferences
+        Form {
+            Section("Cartões") {
+                Toggle("Mostrar o app quando um cartão for conectado", isOn: $preferences.showWindowOnCard)
+                Toggle(isOn: $preferences.ejectAfterImport) {
+                    Text("Ejetar o cartão depois de copiar")
+                    Text("Assim que a cópia estiver conferida: dá para tirar o cartão enquanto o app analisa.")
+                }
+            }
+            Section("Neste Mac") {
+                Toggle(isOn: $launchAtLogin) {
+                    Text("Abrir ao iniciar sessão")
+                    Text("O app fica esperando o cartão e usa pouquíssimos recursos.")
+                }
+                .onChange(of: launchAtLogin) { setLaunchAtLogin() }
+                if let launchError {
+                    Label(launchError, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(Color.warningText)
+                }
+                Toggle("Mostrar o ícone na barra de menus", isOn: $preferences.showMenuBarIcon)
+            }
+            Section {
+                Toggle(isOn: $preferences.checkForUpdates) {
+                    Text("Procurar atualizações automaticamente")
+                    Text("Uma vez por dia, com internet. É o único acesso do app à internet, e só baixa o próprio app.")
+                }
+                LabeledContent("Versão", value: AppInfo.versionDescription)
+                HStack(spacing: 10) {
+                    Button("Verificar Agora") {
+                        MainWindow.show()
+                        Task { await model.updater.check(userInitiated: true) }
+                    }
+                    .disabled(model.updater.isBusy)
+                    updateStatus
+                }
+            } header: {
+                Text("Atualizações")
+            } footer: {
+                Text("A versão nova é instalada no lugar da atual e o app abre de novo. Perfis, eventos e exemplos continuam como estão.")
+            }
+            Section("Lightroom") {
+                LabeledContent("Aplicativo") {
+                    if Lightroom.isInstalled {
+                        Text(Lightroom.name)
+                    } else {
+                        Label("Não encontrado", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(Color.warningText)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func setLaunchAtLogin() {
+        do {
+            try LaunchAtLogin.set(launchAtLogin)
+            launchError = nil
+        } catch {
+            launchError = error.localizedDescription
         }
     }
 
@@ -54,165 +109,70 @@ struct SettingsView: View {
             EmptyView()
         }
     }
+}
 
-    private var general: some View {
+// MARK: - Análise
+
+private struct AnalysisSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(Preferences.self) private var preferences
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        @Bindable var preferences = preferences
         Form {
-            Section("Cartões") {
-                Toggle("Mostrar o app quando um cartão for conectado", isOn: $preferences.showWindowOnCard)
-                Toggle("Ejetar o cartão depois de copiar", isOn: $preferences.ejectAfterImport)
-            }
-            Section {
-                Toggle(isOn: $launchAtLogin) {
-                    Text("Abrir ao iniciar sessão")
-                    Text("O app fica no menu, esperando o cartão, e usa pouquíssimos recursos.")
-                }
-                .onChange(of: launchAtLogin) {
-                    do {
-                        try LaunchAtLogin.set(launchAtLogin)
-                        launchError = nil
-                    } catch {
-                        launchError = error.localizedDescription
-                    }
-                }
-                if let launchError {
-                    Label(launchError, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.orange)
-                }
-            }
-            Section {
-                Toggle(isOn: $preferences.checkForUpdates) {
-                    Text("Procurar atualizações automaticamente")
-                    Text("Uma vez por dia, quando houver internet. É o único acesso do app à internet, e só baixa o próprio app.")
-                }
-                LabeledContent("Versão", value: AppInfo.versionDescription)
-                HStack(spacing: 10) {
-                    Button("Verificar Agora") {
-                        openWindow(id: "main")
-                        NSApp.activate()
-                        Task { await model.updater.check(userInitiated: true) }
-                    }
-                    .disabled(model.updater.isBusy)
-                    updateStatus
-                }
-            } header: {
-                Text("Atualizações")
-            } footer: {
-                Text("A versão nova é instalada no lugar da atual e o app abre de novo. Perfis, eventos e exemplos continuam como estão.")
-            }
-            if showsTokenSection {
-                Section {
-                    if model.updater.token != nil {
-                        LabeledContent("Token do GitHub") {
-                            HStack(spacing: 10) {
-                                Label("Salvo neste Mac", systemImage: "checkmark.circle.fill")
-                                    .foregroundStyle(.secondary)
-                                Button("Testar") {
-                                    testingToken = true
-                                    Task {
-                                        tokenTest = await model.updater.testToken()
-                                        testingToken = false
-                                    }
-                                }
-                                .disabled(testingToken)
-                                Button("Remover") {
-                                    model.updater.removeToken()
-                                    tokenTest = nil
-                                }
-                            }
-                        }
-                        if testingToken {
-                            ProgressView()
-                                .controlSize(.small)
-                        } else if let tokenTest {
-                            Label(tokenTest.message, systemImage: tokenTest.ok ? "checkmark.circle" : "exclamationmark.triangle")
-                                .foregroundStyle(tokenTest.ok ? Color.secondary : Color.orange)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    } else {
-                        SecureField("Token do GitHub", text: $tokenDraft, prompt: Text("github_pat_…"))
-                            .onSubmit(saveToken)
-                        HStack {
-                            Button("Criar Token no GitHub…") { NSWorkspace.shared.open(Updater.newTokenPage) }
-                            Spacer()
-                            Button("Salvar", action: saveToken)
-                                .disabled(tokenDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        }
-                    }
-                } footer: {
-                    Text("O repositório do app é público e as atualizações não precisam de token. Use um só se o GitHub recusar o download: crie um token \"fine-grained\" com acesso de leitura (\"Contents\" › \"Read-only\") ao repositório photoeditor. Ele fica guardado só neste Mac e serve apenas para baixar o app.")
-                }
-            }
-            Section("Lightroom") {
-                LabeledContent("Aplicativo") {
-                    if Lightroom.isInstalled {
-                        Label(Lightroom.name, systemImage: "checkmark.circle.fill")
-                            .foregroundStyle(.green)
-                    } else {
-                        Label("Não encontrado", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.orange)
-                    }
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private var analysis: some View {
-        Form {
-            Section {
-                Picker("Animação", selection: $preferences.analysisAnimation) {
-                    ForEach(AnalysisAnimation.allCases) { Text($0.label).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                LabeledContent("Agora") {
-                    Text(policyDescription)
-                        .foregroundStyle(.secondary)
-                }
-                Toggle(isOn: $preferences.keepDisplayAwake) {
-                    Text("Manter a tela acesa durante a análise")
-                    Text("Só na tomada. O Mac nunca dorme no meio de uma importação.")
-                }
-                .disabled(preferences.analysisAnimation == .off)
-                Button("Ver Prévia da Animação…") {
-                    openWindow(id: "analysis-preview")
-                }
-            } header: {
-                Text("Animação durante a análise")
-            } footer: {
-                Text("A completa usa o brilho extra (HDR) das telas XDR: na tomada, no máximo e a 120 Hz; na bateria, um pouco menos e a 60 Hz. Com Modo de Pouca Energia ou \"Reduzir movimento\", vira a simples. Nunca aparece durante a revisão das fotos.")
-            }
-
             Section {
                 Picker("Velocidade", selection: $preferences.analysisSpeed) {
                     ForEach(AnalysisSpeed.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                LabeledContent("Agora", value: "\(model.analysisPlan.label) · \(model.analysisPlan.concurrency) fotos ao mesmo tempo")
+                LabeledContent("Agora", value: "\(model.analysisPlan.label) · \(Format.photos(model.analysisPlan.concurrency)) ao mesmo tempo")
+                Toggle(isOn: $preferences.quickAnalysis) {
+                    Text("Começar os eventos com a análise rápida")
+                    Text("Pula a pose das pessoas, o contorno do corpo e a nota estética. Dá para mudar em cada evento, ao importar.")
+                }
             } header: {
                 Text("Análise das fotos")
             } footer: {
-                Text("Automática: máxima na tomada, equilibrada na bateria e econômica no Modo de Pouca Energia. A econômica usa poucos núcleos e prioridade baixa: demora mais, mas não esquenta nem liga a ventoinha.")
+                Text("Automática: máxima na tomada, equilibrada na bateria e econômica no Modo de Pouca Energia. A econômica demora mais, mas não esquenta o Mac.")
+            }
+
+            Section {
+                Picker("Animação", selection: $preferences.analysisAnimation) {
+                    ForEach(AnalysisAnimation.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                LabeledContent("Agora", value: glow)
+                Toggle(isOn: $preferences.keepDisplayAwake) {
+                    Text("Manter a tela acesa durante a análise")
+                    Text("Só na tomada. O Mac nunca dorme no meio de uma importação.")
+                }
+                .disabled(preferences.analysisAnimation == .off)
+                Button("Ver Prévia da Animação…") { openWindow(id: "analysis-preview") }
+            } header: {
+                Text("Brilho em volta da janela")
+            } footer: {
+                Text("A completa usa o brilho extra (HDR) das telas XDR: na tomada, no máximo e a 120 Hz; na bateria, um pouco menos e a 60 Hz. No Modo de Pouca Energia ou com “Reduzir movimento”, vira a simples. Na revisão, o verde e o vermelho de cada escolha aparecem sempre.")
             }
         }
         .formStyle(.grouped)
     }
 
-    /// O token só aparece se já existe um, ou se o GitHub recusou a atualização.
-    private var showsTokenSection: Bool {
-        let failure = model.updater.failure
-        return model.updater.token != nil || failure == .needsToken || failure == .badToken || failure == .tokenNoAccess
-    }
-
-    private var policyDescription: String {
+    private var glow: String {
         let policy = model.glowPolicy
         guard policy.enabled else { return "Desligada" }
-        var parts = [model.power.onAC ? "Na tomada" : "Na bateria", "\(policy.frameRate) Hz"]
-        parts.append(policy.hdr ? "com HDR" : "sem HDR")
+        var parts = [model.power.onAC ? "na tomada" : "na bateria", "\(policy.frameRate) Hz", policy.hdr ? "com HDR" : "sem HDR"]
         if model.power.lowPowerMode { parts.append("Modo de Pouca Energia") }
         return parts.joined(separator: " · ")
     }
+}
 
-    private var folders: some View {
+// MARK: - Pastas
+
+private struct FolderSettings: View {
+    @Environment(Preferences.self) private var preferences
+
+    var body: some View {
         Form {
             Section {
                 LabeledContent("Pastas de evento") {
@@ -227,7 +187,7 @@ struct SettingsView: View {
                         Button("Usar Imagens › PhotoEditor") { preferences.destinationRootPath = Preferences.defaultDestination }
                     } label: {
                         Label("Esta pasta está no iCloud Drive", systemImage: "icloud")
-                        Text("Com pouco espaço, o macOS deixa as fotos só na nuvem e o Lightroom fica esperando o download. Na importação, \"Manter as fotos neste Mac\" evita isso.")
+                        Text("Com pouco espaço, o macOS deixa as fotos só na nuvem e o Lightroom fica esperando o download. Na importação, “Manter as fotos neste Mac” evita isso.")
                     }
                 }
             } footer: {
@@ -255,14 +215,121 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
     }
+}
 
-    private var about: some View {
+// MARK: - Dados
+
+/// O que o app aprendeu com você: cópias automáticas, exportar e trazer de volta.
+private struct DataSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var info: StorageInfo?
+    @State private var restoring: Restoring?
+
+    /// Uma cópia escolhida, com os perfis que há nela.
+    private struct Restoring: Identifiable {
+        var url: URL
+        var title: String
+        var profiles: [String]
+        var id: String { url.path }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Última cópia") {
+                    if let info {
+                        Text(info.backups.first.map { Format.relativeDay($0.date) } ?? "Ainda nenhuma")
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                if let info, !info.backups.isEmpty {
+                    LabeledContent("Guardadas neste Mac", value: "\(info.backups.count == 1 ? "1 cópia" : "\(info.backups.count) cópias") · \(Format.size(info.backupBytes))")
+                }
+                Menu("Restaurar uma Cópia…") {
+                    ForEach(info?.backups ?? []) { backup in
+                        Button(name(of: backup)) { prepare(backup.url, title: name(of: backup)) }
+                    }
+                    Divider()
+                    Button("Escolher uma Pasta Exportada…", action: chooseExported)
+                }
+                .fixedSize()
+            } header: {
+                Text("Cópias de segurança")
+            } footer: {
+                Text("Uma por dia, dos perfis com presets, exemplos e revisões, e outra antes de cada mudança grande. As fotos não entram: elas ficam nas pastas dos eventos.")
+            }
+
+            Section {
+                LabeledContent {
+                    Button("Exportar Tudo…", action: export)
+                } label: {
+                    Text("Levar para outro Mac ou guardar fora")
+                    Text("Salva numa pasta tudo o que o app aprendeu com você.")
+                }
+            }
+
+            Section {
+                LabeledContent {
+                    Button("Salvar Diagnóstico…") { model.chooseWhereToSaveDiagnostics() }
+                } label: {
+                    Text("Se algo travar ou der errado")
+                    Text("Um arquivo com o registro do app e as versões, para mandar a quem cuida do app. Não leva fotos nem nomes, e nada é enviado sozinho.")
+                }
+                LabeledContent("Dados do app") {
+                    Button("Mostrar no Finder") { Finder.reveal(model.place.support) }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task { info = await model.storageInfo() }
+        .confirmationDialog(
+            restoring.map { "Restaurar \($0.title)?" } ?? "",
+            isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
+            presenting: restoring
+        ) { item in
+            Button("Restaurar") {
+                MainWindow.show()
+                model.restoreProfiles(from: item.url)
+            }
+        } message: { item in
+            Text(item.profiles.isEmpty
+                ? "Esta pasta não tem perfis do app."
+                : "Volta ao que \(item.profiles.count == 1 ? "era o perfil" : "eram os perfis") \(item.profiles.formatted(.list(type: .and).locale(Locale(identifier: "pt_BR")))). Os de agora vão para uma cópia antes.")
+        }
+    }
+
+    private func name(of backup: DataSafety.Backup) -> String {
+        "\(Format.day(backup.date))\(backup.isKept ? " (antes de uma mudança)" : "")"
+    }
+
+    private func prepare(_ url: URL, title: String) {
+        Task { restoring = Restoring(url: url, title: title, profiles: await model.profiles(in: url).map(\.name)) }
+    }
+
+    private func chooseExported() {
+        guard let url = Finder.chooseFolder(title: "Restaurar", message: "Escolha uma pasta criada com “Exportar Tudo…”.", prompt: "Continuar").first else { return }
+        prepare(url, title: "“\(url.lastPathComponent)”")
+    }
+
+    private func export() {
+        guard let folder = Finder.chooseFolder(title: "Exportar tudo", message: "Escolha onde guardar a pasta com os seus perfis.", prompt: "Exportar").first else { return }
+        MainWindow.show()
+        model.exportData(to: folder)
+    }
+}
+
+// MARK: - Sobre
+
+private struct AboutSettings: View {
+    var body: some View {
         Form {
             Section {
                 HStack(spacing: 16) {
                     Image(nsImage: NSApp.applicationIconImage)
                         .resizable()
                         .frame(width: 64, height: 64)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(AppInfo.displayName)
                             .font(.title2.weight(.semibold))
@@ -274,12 +341,8 @@ struct SettingsView: View {
             }
             Section {
                 LabeledContent("Canal", value: AppInfo.isDevelopmentBuild ? "Desenvolvimento" : "Produção")
-                LabeledContent("Dados do app") {
-                    Button("Mostrar no Finder") { Finder.reveal(AppInfo.supportDirectory) }
-                        .buttonStyle(.link)
-                }
             } footer: {
-                Label("Todo o processamento acontece neste Mac. Nenhuma foto sai do computador.", systemImage: "lock")
+                Label("Tudo acontece neste Mac. Nenhuma foto sai do computador.", systemImage: "lock")
             }
         }
         .formStyle(.grouped)

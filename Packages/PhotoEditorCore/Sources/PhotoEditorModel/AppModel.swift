@@ -175,8 +175,6 @@ public final class AppModel {
     public var live: [UUID: LiveAnalysis] = [:]
     public var learning: LearningState?
     public var training: TrainingState?
-    /// Aumenta a cada cartão conectado (a interface observa para trazer a janela).
-    public internal(set) var cardInsertions = 0
     /// O que as suas revisões ensinaram, por perfil.
     public var reviewResults: [UUID: CullingCalibration.Result] = [:]
     /// Situação do aprendizado da seleção, por perfil.

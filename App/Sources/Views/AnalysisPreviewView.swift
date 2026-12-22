@@ -1,11 +1,11 @@
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 
 /// Janela de prévia: uma importação simulada, com a tela de análise e o
 /// brilho exatamente como aparecem numa importação de verdade.
 struct AnalysisPreviewView: View {
     @Environment(AppModel.self) private var model
-    @EnvironmentObject private var preferences: Preferences
     @State private var simulator = AnalysisSimulator()
 
     private var glowState: GlowState {
@@ -27,7 +27,7 @@ struct AnalysisPreviewView: View {
             eventName: "Culto Domingo Noite",
             progress: simulator.progress,
             live: simulator.live,
-            onCancel: { simulator.start() },
+            onPause: { simulator.start() },
             onReview: { simulator.start() },
             onOpenLightroom: nil
         )

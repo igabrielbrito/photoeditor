@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Observation
 import PhotoEditorCore
+import PhotoEditorModel
 
 /// Simula uma importação (cópia → análise → seleção → gravação) com dados
 /// de exemplo. Usado na prévia da animação (Ajustes) e no modo demonstração.
@@ -109,7 +110,7 @@ final class AnalysisSimulator {
             }
         case .done:
             if loops, tick % 60 == 0 { restart() }
-        case .failed, .cancelled:
+        case .failed:
             break
         }
         publish()

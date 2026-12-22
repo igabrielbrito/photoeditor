@@ -17,8 +17,8 @@ public struct LightroomState: Equatable, Sendable {
 /// Nos testes, é tudo de mentira.
 @MainActor
 public protocol MacServices: AnyObject {
-    /// Traz o app para a frente.
-    func activate()
+    /// Traz a janela do app para a frente (e abre, se estiver fechada).
+    func showWindow()
     func beep()
     /// "Reduzir movimento", nos Ajustes do macOS.
     var reducesMotion: Bool { get }

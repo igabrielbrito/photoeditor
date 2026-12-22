@@ -106,7 +106,8 @@ public struct EventSummary: Equatable, Sendable {
     private mutating func count(_ photo: SessionPhoto, _ step: Int) {
         photos += step
         let isKept = photo.verdict == .keep
-        if isKept { kept += step } else { rejected += step }
+        // Só conta como mantida ou rejeitada a foto que o app já viu.
+        if photo.analysis != nil { if isKept { kept += step } else { rejected += step } }
         if photo.isWaitingForAnalysis { waiting += step }
         if photo.analysis == nil, photo.error != nil { failed += step }
         if let decision = photo.decision {

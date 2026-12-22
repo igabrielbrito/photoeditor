@@ -63,3 +63,23 @@ struct MonochromeTag: View {
             .accessibilityLabel("Edição em preto e branco")
     }
 }
+
+/// Mostra uma pasta e deixa escolher outra. (`path` pode ser um texto como
+/// "Escolher…" quando ainda não há pasta.)
+struct FolderButton: View {
+    let path: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label {
+                Text(path.hasPrefix("/") ? Finder.displayPath(URL(fileURLWithPath: path)) : path)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            } icon: {
+                Image(systemName: "folder")
+            }
+        }
+        .help(path)
+    }
+}

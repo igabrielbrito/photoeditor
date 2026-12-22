@@ -51,9 +51,15 @@ public struct LiveAnalysis: Equatable, Sendable {
     public var rate: Double = 0
     public var lastAnalyzedAt: Date?
     public var summary: DecisionSummary?
+    /// Quantas fotos esta análise tem.
+    public var total = 0
 
     public static let recentLimit = 40
-    public static let minimumLineInterval: TimeInterval = 0.55
+    /// Cada linha fica na tela o bastante para dar para ler: as fotos passam
+    /// mais rápido que isso.
+    public static let lineInterval: TimeInterval = 1.6
+    /// Um problema numa foto pode entrar um pouco antes.
+    public static let warningInterval: TimeInterval = 0.9
 
     public init() {}
 
@@ -67,6 +73,7 @@ public struct LiveAnalysis: Equatable, Sendable {
         case let .analysisStarted(total, examples, method, presetName):
             exampleCount = examples
             self.method = method
+            self.total = total
             if examples > 0 {
                 show(ActivityLine(symbol: "sparkles", text: "Comparando \(Format.photos(total)) com \(Format.photos(examples)) que você já editou"), now: now, force: true)
             } else if let presetName {
@@ -93,7 +100,7 @@ public struct LiveAnalysis: Equatable, Sendable {
             lastAnalyzedAt = now
             let notable = activity.likelyBlurry || activity.overexposed || activity.monochrome || activity.suggestion
             if notable { pulses += 1 }
-            show(line(for: activity), now: now, force: notable)
+            show(line(for: activity), now: now, after: notable ? Self.warningInterval : Self.lineInterval)
 
         case let .refining(total):
             pulses += 1
@@ -103,20 +110,20 @@ public struct LiveAnalysis: Equatable, Sendable {
             self.summary = summary
             pulses += 1
             var parts: [String] = []
-            if summary.sequences > 0 { parts.append("\(summary.sequences) sequências") }
-            if summary.rejected > 0 { parts.append("\(summary.rejected) para rejeitar") }
-            if summary.monochrome > 0 { parts.append("\(summary.monochrome) em P&B") }
-            if summary.suggestions > 0 { parts.append("\(summary.suggestions) com sugestão") }
+            if summary.sequences > 0 { parts.append(summary.sequences == 1 ? "1 sequência" : "\(Format.number(summary.sequences)) sequências") }
+            if summary.rejected > 0 { parts.append("\(Format.number(summary.rejected)) para rejeitar") }
+            if summary.monochrome > 0 { parts.append("\(Format.number(summary.monochrome)) em P&B") }
+            if summary.suggestions > 0 { parts.append("\(Format.number(summary.suggestions)) com outra versão") }
             let text = parts.isEmpty ? "Escolhendo a melhor de cada sequência" : "Encontrou " + parts.joined(separator: " · ")
             show(ActivityLine(symbol: "square.stack.3d.up", text: text, tone: .positive), now: now, force: true)
 
         case .writing:
-            show(ActivityLine(symbol: "square.and.pencil", text: "Gravando preset, ajustes e marcações para o Lightroom"), now: now, force: true)
+            show(ActivityLine(symbol: "square.and.pencil", text: "Gravando os ajustes e as estrelas para o Lightroom"), now: now, force: true)
         }
     }
 
-    private mutating func show(_ newLine: ActivityLine, now: Date, force: Bool = false) {
-        guard force || now.timeIntervalSince(lineUpdatedAt) >= Self.minimumLineInterval else { return }
+    private mutating func show(_ newLine: ActivityLine, now: Date, after interval: TimeInterval = Self.lineInterval, force: Bool = false) {
+        guard force || now.timeIntervalSince(lineUpdatedAt) >= interval else { return }
         line = newLine
         lineUpdatedAt = now
     }
@@ -150,8 +157,22 @@ public struct LiveAnalysis: Equatable, Sendable {
         if parts.isEmpty, activity.faces > 0 {
             parts.append(activity.faces == 1 ? "1 rosto" : "\(activity.faces) rostos")
         }
-        let detail = parts.isEmpty ? "analisada" : parts.prefix(3).joined(separator: " · ")
+        let detail = parts.isEmpty ? "analisada" : parts.prefix(2).joined(separator: " · ")
         return ActivityLine(symbol: "sparkle", text: "\(activity.id) → \(detail)")
+    }
+
+    /// O número grande da tela e o que ele conta. Nas etapas curtas do fim
+    /// (rajadas, seleção, gravação) ele fica no total de fotos analisadas: quem
+    /// mostra o avanço é a barra.
+    public func counter(_ progress: JobProgress) -> (number: Int, caption: String)? {
+        switch progress.phase {
+        case .scanning, .done, .failed: return nil
+        case .copying: return (progress.completed, "de \(Format.photos(progress.total)) \(progress.total == 1 ? "copiada" : "copiadas")")
+        case .analyzing: return (progress.completed, "de \(Format.photos(progress.total)) \(progress.total == 1 ? "analisada" : "analisadas")")
+        case .refining, .deciding, .writing:
+            let number = max(total, analyzed, progress.phase == .writing ? progress.total : 0)
+            return (number, number == 1 ? "foto analisada" : "fotos analisadas")
+        }
     }
 
     /// Presets mais usados até agora, com a fração de cada um.
@@ -166,6 +187,6 @@ public struct LiveAnalysis: Equatable, Sendable {
 
     public static func == (lhs: LiveAnalysis, rhs: LiveAnalysis) -> Bool {
         lhs.line == rhs.line && lhs.analyzed == rhs.analyzed && lhs.recent == rhs.recent && lhs.pulses == rhs.pulses
-            && lhs.summary == rhs.summary && lhs.copySpeed == rhs.copySpeed
+            && lhs.summary == rhs.summary && lhs.copySpeed == rhs.copySpeed && lhs.total == rhs.total
     }
 }

@@ -69,12 +69,9 @@ public extension AppModel {
         for volume in inserted { readCard(volume) }
         guard !inserted.isEmpty else { return }
         log.write("cartão conectado")
-        guard announce else { return }
-        cardInsertions += 1
-        if preferences.showWindowOnCard {
-            selection = .home
-            mac.activate()
-        }
+        guard announce, preferences.showWindowOnCard else { return }
+        selection = .home
+        mac.showWindow()
     }
 
     /// Lê o que há no cartão e o que ainda falta importar.

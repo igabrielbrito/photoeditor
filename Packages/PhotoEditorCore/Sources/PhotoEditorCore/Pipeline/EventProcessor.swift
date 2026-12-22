@@ -154,8 +154,11 @@ public enum EventProcessor {
         var result = DecisionSummary(kept: 0, rejected: 0, reasons: [:], sequences: 0, presetUsage: [:], denoiseSuggested: 0)
         var sequences = Set<Int>()
         for photo in session.photos {
+            guard photo.analysis != nil else {
+                if let error = photo.error { result.failures[error, default: 0] += 1 }
+                continue
+            }
             if photo.verdict == .keep { result.kept += 1 } else { result.rejected += 1 }
-            if photo.analysis == nil, let error = photo.error { result.failures[error, default: 0] += 1 }
             guard let decision = photo.decision else { continue }
             for reason in decision.allReasons { result.reasons[reason, default: 0] += 1 }
             if let sequence = decision.sequenceID { sequences.insert(sequence) }
