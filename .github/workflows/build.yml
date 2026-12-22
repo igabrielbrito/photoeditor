@@ -24,12 +24,18 @@ on:
         options: [Dev, Release]
         default: Dev
       quick:
-        description: Só compilar (um macOS, sem testes nem capturas)
+        description: Só compilar (sem testes nem capturas)
         type: boolean
         default: false
+      sdk:
+        description: Com "Só compilar", em qual macOS
+        type: choice
+        options: ["26", "27"]
+        default: "26"
 
 concurrency:
-  group: build-${{ github.ref }}
+  # "Só compilar" não derruba um build que vai ser publicado.
+  group: build-${{ github.ref }}${{ inputs.quick && format('-{0}', inputs.sdk) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -51,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sdk: ${{ fromJSON(inputs.quick && '["26"]' || '["26", "27"]') }}
+        sdk: ${{ fromJSON(inputs.quick && format('["{0}"]', inputs.sdk) || '["26", "27"]') }}
     runs-on: ${{ matrix.sdk == '27' && 'xcode-27' || 'macos-26' }}
     timeout-minutes: 40
     env:
@@ -89,6 +95,15 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "Canal: $CONFIG · versão $VERSION · build $BUILD"
+
+      - name: Novidades desta versão
+        # O texto da release sai do CHANGELOG.md, e o app mostra ao oferecer a atualização.
+        if: "!inputs.quick"
+        run: |
+          scripts/novidades.sh "${{ steps.meta.outputs.version }}" > novidades.md || {
+            echo "::error::Falta contar no CHANGELOG.md o que mudou na versão ${{ steps.meta.outputs.version }}"
+            exit 1
+          }
 
       - name: Gerar projeto
         run: xcodegen generate
@@ -129,56 +144,18 @@ jobs:
           echo "$INFO" | grep -q 'AppIcon' || { echo "::error::Ícone AppIcon não encontrado no Assets.car"; exit 1; }
 
       - name: Capturas de tela (modo demonstração)
-        if: "!startsWith(github.ref, 'refs/tags/') && !inputs.quick"
+        # Os comandos de teste só existem no canal Dev.
+        if: steps.meta.outputs.config == 'Dev' && !inputs.quick
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
-          EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")
-          mkdir -p shots
-          shoot() {
-            local name=$1; shift
-            local png="$PWD/shots/$name.png"
-            # Abre pelo LaunchServices (como um clique no Finder).
-            open -n "$APP" --args --demo "$@" --snapshot "$png"
-            local ready=""
-            for _ in $(seq 1 60); do
-              if [[ -f "$png.ready" ]]; then ready=1; break; fi
-              sleep 0.5
-            done
-            local pid
-            pid=$(pgrep -nf "$APP/Contents/MacOS/$EXE" || true)
-            if [[ -n "$ready" ]]; then
-              # Foto da tela de verdade (com o vidro), tirada pelo shell.
-              screencapture -x -o "shots/$name.screen.png" || echo "::warning::screencapture falhou em $name"
-              touch "$png.done"
-            else
-              echo "::warning::A captura $name não ficou pronta"
-              [[ -n "$pid" ]] && sample "$pid" 3 -file "shots/$name.sample.txt" >/dev/null 2>&1 || true
-              # Se o app fechou sozinho, guarda o relatório de falha do macOS.
-              sleep 3
-              crash=$(ls -t "$HOME"/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1 || true)
-              [[ -n "$crash" ]] && cp "$crash" "shots/$name.crash.ips" || true
-            fi
-            for _ in $(seq 1 30); do
-              pgrep -f "$APP/Contents/MacOS/$EXE" >/dev/null || break
-              sleep 0.5
-            done
-            pkill -f "$APP/Contents/MacOS/$EXE" || true
-            sleep 1
-          }
-          for screen in home session selection edit lightroom progress import import-options profiles precision scenes preview update training training-hud review; do
-            shoot "$screen" --screen "$screen"
-          done
-          shoot "home-dark" --screen home --appearance dark
-          shoot "session-dark" --screen session --appearance dark
-          # Ícone como o Finder mostra
-          swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$PWD/$APP" "$PWD/shots/icon.png" || true
-          ls -la shots
+          # As telas todas saem no macOS 27; no 26, só as principais.
+          scripts/capturas.sh "$APP" shots ${{ matrix.sdk == '26' && 'poucas' || '' }}
 
       - name: Testar a atualização pelo app
         # Instala o zip deste build por cima de uma cópia em /Applications,
         # pelo mesmo caminho do botão "Instalar e Reabrir", e confere que o app
         # foi trocado e abriu de novo. Não impede a publicação se falhar.
-        if: "!startsWith(github.ref, 'refs/tags/') && !inputs.quick"
+        if: steps.meta.outputs.config == 'Dev' && !inputs.quick
         continue-on-error: true
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
@@ -244,7 +221,7 @@ jobs:
 
       - name: Publicar capturas de prévia (execução manual)
         # Para conferir mudanças visuais (ex.: ícone) antes de publicar um build.
-        if: github.event_name == 'workflow_dispatch' && !inputs.quick
+        if: github.event_name == 'workflow_dispatch' && steps.meta.outputs.config == 'Dev' && !inputs.quick
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -257,7 +234,7 @@ jobs:
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$SHOTS-previa"
 
       - uses: actions/upload-artifact@v4
-        if: "!startsWith(github.ref, 'refs/tags/') && !inputs.quick"
+        if: steps.meta.outputs.config == 'Dev' && !inputs.quick
         with:
           name: capturas-build${{ steps.meta.outputs.build }}-${{ env.SUFFIX }}
           path: shots
@@ -284,9 +261,15 @@ jobs:
             fi
           done
           gh release upload dev "$ZIP" --clobber
+          cat >> novidades.md <<NOTAS
+
+          ---
+
+          Última versão de desenvolvimento (branch develop, commit ${GITHUB_SHA::7}). Use o arquivo **-sdk27** (compilado com o SDK do macOS 27); o **-sdk26** é a alternativa caso o build do macOS 27 ainda não tenha saído. Instala ao lado da versão de produção, com dados separados.
+          NOTAS
           gh release edit dev \
             --title "PhotoEditor Dev ${{ steps.meta.outputs.version }} (build ${{ steps.meta.outputs.build }})" \
-            --notes "Última versão de desenvolvimento (branch develop, commit ${GITHUB_SHA::7}). Use o arquivo **-sdk27** (compilado com o SDK do macOS 27); o **-sdk26** é a alternativa caso o build do macOS 27 ainda não tenha saído. Instala ao lado da versão de produção, com dados separados."
+            --notes-file novidades.md
 
       - name: Publicar release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -296,5 +279,5 @@ jobs:
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
-            --title "PhotoEditor ${{ steps.meta.outputs.version }}" --generate-notes || true
+            --title "PhotoEditor ${{ steps.meta.outputs.version }}" --notes-file novidades.md || true
           gh release upload "$TAG" "$ZIP" --clobber

@@ -38,6 +38,8 @@ enum AppInfo {
 
     // MARK: - Modo demonstração (capturas de tela e testes de interface)
 
+    // Os comandos de teste só existem no canal Dev (`DEMO` em project.yml).
+    #if DEMO
     /// `--demo`: dados de exemplo numa pasta separada, sem tocar nos dados reais.
     static let isDemo = ProcessInfo.processInfo.arguments.contains("--demo")
 
@@ -47,6 +49,10 @@ enum AppInfo {
         guard let index = arguments.firstIndex(of: name), index + 1 < arguments.count else { return nil }
         return arguments[index + 1]
     }
+    #else
+    static let isDemo = false
+    static func argument(_ name: String) -> String? { nil }
+    #endif
 
     // MARK: - Pastas
 

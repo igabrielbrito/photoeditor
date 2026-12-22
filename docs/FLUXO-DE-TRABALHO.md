@@ -20,6 +20,20 @@ Enquanto o app é só para uso próprio, dá para commitar direto na `develop`.
 
 O número de build é o número da execução do CI.
 
+## O que o CI faz
+
+1. Roda os testes. Se algum falhar, nada é compilado nem publicado.
+2. Tira as novidades do `CHANGELOG.md` (`scripts/novidades.sh <versão>`): os
+   blocos `### Título (versão)` de "Não lançado", ou a seção `## [versão]`. Elas
+   vão para a página da release, e o app mostra ao oferecer a atualização. Uma
+   versão sem novidades escritas não é publicada.
+3. Compila com os dois SDKs, tira as capturas (`scripts/capturas.sh`) e testa a
+   atualização pelo próprio app.
+4. Publica.
+
+Para só conferir se compila: em Actions › Build macOS › Run workflow, marque
+"Só compilar".
+
 ## Lançar uma versão
 
 1. Na `develop`, atualize `MARKETING_VERSION` e o `CHANGELOG.md`.
@@ -42,7 +56,6 @@ O número de build é o número da execução do CI.
   adicionar o certificado e o passo `notarytool`.
 - Trocar o identificador (`io.github.igabrielbrito…`) por um domínio próprio
   antes do primeiro lançamento público, porque ele não deve mudar depois.
-- Atualizações: o app já se atualiza pelo GitHub Releases (`Updater`), mas
-  com o repositório público e o app notarizado o token deixa de ser
-  necessário; para muitos usuários, avaliar o [Sparkle](https://sparkle-project.org)
-  (assinatura das versões, notas, canais).
+- Atualizações: o app já se atualiza pelo GitHub Releases (`Updater`) e confere
+  o arquivo com o código que o GitHub publica. Para muitos usuários, avaliar o
+  [Sparkle](https://sparkle-project.org) (assinatura das versões, canais).

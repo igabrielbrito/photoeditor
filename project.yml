@@ -38,6 +38,13 @@ targets:
     settings:
       base:
         ENABLE_PREVIEWS: YES
+      # `DEMO`: comandos de teste (`--demo`, `--snapshot`, `--install-update`),
+      # fora da versão final.
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG DEMO
+        Dev:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEMO
 
 schemes:
   PhotoEditor:

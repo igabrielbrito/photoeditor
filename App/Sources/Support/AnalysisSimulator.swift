@@ -26,7 +26,7 @@ final class AnalysisSimulator {
     }
 
     func start() {
-        if thumbnails.isEmpty { thumbnails = DemoData.sampleThumbnails(count: 24) }
+        if thumbnails.isEmpty { thumbnails = SampleImages.thumbnails(count: 24) }
         restart()
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 12, repeats: true) { [weak self] _ in

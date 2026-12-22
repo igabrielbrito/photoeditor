@@ -69,12 +69,14 @@ struct PhotoEditorApp: App {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        #if DEMO
         if AppInfo.isDemo {
             Snapshot.applyAppearanceIfRequested()
             NSApp.activate()
         }
-        Launch.run(.live)
         Snapshot.scheduleIfRequested()
+        #endif
+        Launch.run(.live)
         Task {
             // Garante a janela principal ao abrir o app, mesmo que ela
             // estivesse fechada da última vez.

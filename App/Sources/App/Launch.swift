@@ -45,17 +45,21 @@ enum Launch {
         let events = MacEvents(model)
         self.events = events
         events.readPower()
-        guard !AppInfo.isDemo else {
+        #if DEMO
+        if AppInfo.isDemo {
             model.start(prepareDemo: DemoData.install)
             return
         }
+        #endif
         model.start()
         events.start()
 
         let updater = Updater.shared
         updater.prepareForQuit = { model.flushPendingWrites() }
         Updater.removeLeftovers()
+        #if DEMO
         updater.installFromArgumentIfRequested()
+        #endif
         Task {
             try? await Task.sleep(for: .seconds(1.5))
             AppLocation.checkAtLaunch()

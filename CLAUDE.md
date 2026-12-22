@@ -9,7 +9,9 @@ App macOS (SwiftUI) que importa fotos do cartão, pré-seleciona e pré-edita gr
 - Tudo roda localmente, sem internet. Nada de upload de fotos.
 - Nunca alterar ou apagar arquivos do cartão. Nunca sobrescrever XMP editado pelo Lightroom (ver `SidecarWriter`).
 - Lógica testável vai em `Packages/PhotoEditorCore` (sem AppKit/SwiftUI/Vision; precisa compilar no Linux)
-  com testes em `Tests/`. Integração com o macOS e telas ficam em `App/`.
+  com testes em `Tests/`: o alvo `PhotoEditorCore` tem as contas; `PhotoEditorModel` tem o app sem janelas
+  (`AppModel`, teclas, textos, avisos, desfazer). Integração com o macOS e telas ficam em `App/`.
+- Textos com números, datas e nomes de regras saem de `Format`, `SelectionRule` e `PhotoCommand` (um nome para cada coisa).
 - Tipos salvos em disco (`Profile` e afins) decodificam com valores padrão (`decodeIfPresent`) para manter compatibilidade.
 
 ## Design (macOS 27, Liquid Glass)
@@ -25,7 +27,8 @@ App macOS (SwiftUI) que importa fotos do cartão, pré-seleciona e pré-edita gr
 
 ## Branches e versões
 - `develop` recebe o trabalho; `main` é produção; releases por tag `vX.Y.Z` (ver `docs/FLUXO-DE-TRABALHO.md`).
-- Ao mudar algo visível, atualizar `CHANGELOG.md` (seção "Não lançado").
+- Ao mudar algo visível, atualizar `CHANGELOG.md` (seção "Não lançado"), em blocos `### Título (versão)`:
+  o CI tira dali as novidades que o app mostra e não publica uma versão sem elas.
 - Commits em português, no imperativo, curtos.
 - Sempre que um build novo for publicado (pré-release `dev` ou release), mandar ao Gabriel os links
   diretos de download dos arquivos `-sdk27` e `-sdk26` daquele build (conferir na release que o build
@@ -33,4 +36,5 @@ App macOS (SwiftUI) que importa fotos do cartão, pré-seleciona e pré-edita gr
 
 ## Build e testes
 - Núcleo: `swift test --package-path Packages/PhotoEditorCore` (CI Linux: `.github/workflows/ci.yml`).
-- App: `xcodegen generate` + Xcode, ou CI macOS (`.github/workflows/build.yml`).
+- App: `xcodegen generate` + Xcode, ou CI macOS (`.github/workflows/build.yml`). Só para ver se compila:
+  execução manual com "Só compilar" (`quick`).

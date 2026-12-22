@@ -5,6 +5,47 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Lightroom (0.11.0)
+- **Mantida = 1 estrela, destaque = 2 estrelas.** Rejeitada fica sem estrela, com a marca de rejeitada do Lightroom. Vale para os eventos novos; os que você já tem continuam com as estrelas de antes.
+- **O app reconhece direito o que você editou no Lightroom.** Mudar só a nota não conta como edição: a foto continua sendo atualizada. Mudar qualquer ajuste, até um que o app não conhece, conta: a foto é sua e ele não mexe.
+- **De uma foto para outra só passa o que está liberado**, como luz, cor, curva, nitidez e vinheta. Um recurso novo do Lightroom não passa mais sozinho (foi assim que surgiram a dupla exposição e a lente errada).
+- **Regravar não apaga mais nada do arquivo.** Título, copyright, cidade, GPS e giro ficam como estão.
+- **As palavras-chave do app não vão mais nas fotos.** Os motivos aparecem só no app. Quem filtra por elas no Lightroom liga de volta em Perfil › Lightroom.
+
+### Cartão e importação (0.11.0)
+- **Importar numa tela só**, com o nome, o perfil e a pasta já sugeridos. O resto fica em "Opções deste evento".
+- **O cartão sai logo depois da cópia conferida**, sem esperar a análise. O app nunca grava no cartão, nem quando você escolhe uma pasta dele, e depois mostra só as fotos que faltam importar.
+- **Um arquivo com defeito não para mais a importação.** O app copia o resto e mostra o que ficou de fora. Se não couber no Mac, ele avisa antes de começar.
+- **Dois eventos com o mesmo nome e a mesma data não se misturam mais**: o app pergunta se é para juntar ou criar outra pasta. Duas fotos com o mesmo número ganham nomes diferentes.
+- **"Cancelar" virou "Pausar".** A análise é salva a cada 50 fotos e continua de onde parou, mesmo se o app fechar no meio.
+- **Dá para revisar um cartão enquanto o outro é analisado.** As fotos novas entram na revisão quando ficam prontas.
+
+### Evento (0.11.0)
+- **As fotos primeiro.** Os avisos cabem numa linha, e só um botão fica em destaque por vez: "Revisar" e, quando não falta nenhuma, "Abrir no Lightroom".
+- **Painel ao lado das fotos** com três partes: Foto (decisão, motivo e edição), Seleção e Edição. Você muda os ajustes do evento e vê as fotos mudarem.
+- **Várias fotos de uma vez**: escolha com ⇧, ⌘ ou ⌘A e mantenha ou rejeite todas.
+- **Um único "Refazer o Evento…"**, e o app avisa quando ele é preciso. Se houver fotos que você editou no Lightroom, ele pergunta antes; se você refizer essas também, ⌘Z devolve a sua edição.
+- **Menu Evento** na barra de menus e **Atalhos do Teclado** (⌘?) no menu Ajuda.
+
+### Revisão (0.11.0)
+- **Mouse e trackpad sem decisão acidental.** O gesto começa com o ponteiro parado na foto e vale quando é rápido e reto. Ir até um botão ou à tira de miniaturas, voltar ao centro e entrar na janela não decidem mais nada. Segurar uma tecla decide uma foto só.
+- **Segure F para ver o rosto de perto**, em tamanho real, para conferir foco e olhos.
+- **"Marcar Todas como Revisadas" só tira as fotos da fila** e não ensina mais o app com a resposta dele mesmo.
+- **Ao fechar a revisão, o app pergunta** se aplica o seu critério às fotos que faltam e diz quantas mudam.
+
+### Nada se perde (0.11.0)
+- **⌘Z no app inteiro**: decisões, ajustes, "Remover da Lista", perfis apagados. A tecla U volta mesmo para a decisão do app.
+- **Eventos grandes muito mais leves.** Um evento de 3 mil fotos ocupa cerca de um quarto do espaço em disco, e só os que você abre ficam na memória.
+- **O que o app aprendeu não some mais.** Se um arquivo estragar, ele é separado, o que está bom é recuperado e o app avisa. Há cópias automáticas dos seus dados.
+- **Ajustes › Dados**, nova: voltar a uma cópia, exportar tudo e **Salvar Diagnóstico**, um registro sem fotos nem nomes, para descobrir a causa quando algo travar.
+- Na primeira abertura, os eventos passam para o formato novo. O app guarda antes uma cópia dos seus dados.
+
+### Perfil, Ajustes e atualização (0.11.0)
+- **Perfil em quatro partes**: Estilo, Seleção, Edição e Lightroom, com o que é técnico em "Avançado".
+- **Tela da análise** com uma linha por vez, o número certo em cada etapa e, no fim, quantas fotos falharam e por quê.
+- **A atualização mostra o que mudou** e confere se o arquivo baixado é o que foi publicado.
+- O ícone da barra de menus pode ser desligado em Ajustes. O campo de token saiu.
+
 ### Gestos da revisão um pouco menos sensíveis (0.10.2)
 - Na 0.10.1 um movimento mínimo já decidia. Agora o ponteiro, o trackpad e o arrastar pedem um movimento um pouco maior (ainda curto, sem atravessar a tela), e a pausa para começar o próximo gesto ficou um pouco mais longa.
 

@@ -17,10 +17,11 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 
 | Caminho | O que é |
 |---|---|
-| `Packages/PhotoEditorCore` | Núcleo sem interface. Tudo que pode ser testado sem Mac fica aqui. |
-| `App/Sources/App` | Ponto de entrada, estado central (`AppModel`) e preferências. |
-| `App/Sources/Services` | Análise das fotos, pipeline de importação, aprendizado, integração com o sistema. |
-| `App/Sources/Views` | Telas SwiftUI. |
+| `Packages/PhotoEditorCore` · alvo `PhotoEditorCore` | As contas: seleção, edição, XMP, importação, aprendizado, arquivos. Sem interface. |
+| `Packages/PhotoEditorCore` · alvo `PhotoEditorModel` | O app sem janelas: `AppModel` (estado e ações), teclas, textos, avisos, desfazer. Também compila e é testado no Linux. |
+| `App/Sources/App` | Ponto de entrada, menus e o que acontece ao abrir. |
+| `App/Sources/Services` | O que só o macOS faz: análise das fotos (Vision), Finder, Lightroom, cartões, iCloud, atualização. Entra no `AppModel` por `MacServices` e `MacTools`. |
+| `App/Sources/Views` | Telas SwiftUI. Mostram o `AppModel` e chamam as ações dele; não decidem nada. |
 | `App/Config` | `.xcconfig` de cada canal (versão, identificador, nome). |
 | `project.yml` | Definição do projeto Xcode (XcodeGen). |
 
@@ -33,8 +34,19 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - **Prévia embutida no RAW** para analisar: rápido, sem revelar cada arquivo.
 - **Regras relativas ao evento.** "Desfocada" é comparada com as outras fotos
   do mesmo evento, não com um número fixo.
-- **Nunca sobrescrever edições.** O app guarda o hash de cada XMP que grava; se
-  o arquivo mudou (o Lightroom gravou edições), ele não toca mais naquela foto.
+- **Nunca sobrescrever edições.** O app guarda os ajustes que gravou em cada foto
+  e compara com o que está no arquivo. Mudou só a nota: a foto continua
+  automática. Mudou qualquer ajuste, conhecido ou não: a foto é do usuário, e o
+  app não toca mais nela (a não ser que ele peça, com cópia para o ⌘Z).
+- **Regravar troca só o que é do app.** O resto do XMP (título, copyright, GPS,
+  recursos novos do Lightroom) fica como estava.
+- **De uma foto para outra só passa o que está na lista de liberados**
+  (`DevelopCatalog`). O que o Lightroom inventar amanhã não passa sozinho.
+- **Nada se perde.** Evento em dois arquivos (a análise, grande, e as escolhas,
+  pequeno), cópias automáticas dos dados (`DataSafety`) e arquivo estragado
+  separado, com aviso, em vez de lido como vazio.
+- **Tudo dá para desfazer.** Cada ação guarda no `UndoHistory` como voltar.
+  Só o que não volta pede confirmação.
 - **Aprendizado por semelhança (vizinhos mais próximos).** Funciona com poucas
   centenas de exemplos, não precisa de treino demorado e melhora a cada evento.
   O preset de cada exemplo é reconhecido pela "assinatura" (curvas, HSL,
@@ -65,13 +77,16 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - Compilado com o SDK do macOS 27; funciona a partir do macOS 26. Liquid Glass na navegação e nos controles; o conteúdo fica sem vidro.
 - Ícone em `App/Resources/AppIcon.icon` (formato do Icon Composer): fundo + camada SVG do diafragma.
   Gerado por script; pode ser aberto e ajustado no Icon Composer (Xcode → Open Developer Tool).
-- `--demo` carrega dados de exemplo numa pasta separada; `--screen home|session|progress|import|profiles|preview`
-  escolhe a tela; `--snapshot arquivo.png` salva a janela e fecha (usado pelo CI).
+- `--demo` carrega dados de exemplo numa pasta separada; `--screen <tela>` escolhe a tela (lista em
+  `DemoData.open`); `--window 1512x945`, o tamanho; `--snapshot arquivo.png` salva a janela e fecha.
+  Só existem no canal Dev, e quem usa é o CI (`scripts/capturas.sh`).
 
 ## Onde ficam os dados
 
 - Perfis, presets e exemplos: `~/Library/Application Support/<id do app>/Profiles`
-- Sessões (eventos): `~/Library/Application Support/<id do app>/Sessions`
+- Eventos: `~/Library/Application Support/<id do app>/Sessions`
+- Cópias automáticas: `~/Library/Application Support/<id do app>/Backups`
+- Registro do app (sem fotos nem nomes): `~/Library/Application Support/<id do app>/Logs`
 - Miniaturas: `~/Library/Caches/<id do app>/Thumbnails`
 
 `<id do app>` é `io.github.igabrielbrito.photoeditor` (produção) ou `…photoeditor.dev`.

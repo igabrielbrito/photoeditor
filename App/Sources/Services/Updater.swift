@@ -220,6 +220,7 @@ final class Updater {
         exit(0)
     }
 
+    #if DEMO
     /// `--install-update <zip>`: instala um arquivo local, como se tivesse
     /// sido baixado. O CI usa para conferir que a troca e a reabertura funcionam.
     func installFromArgumentIfRequested() {
@@ -243,6 +244,7 @@ final class Updater {
         state = .available(AppRelease(version: "0.11.1", build: 60, assetName: url.lastPathComponent, downloadURL: url, notes: notes))
         isPresented = true
     }
+    #endif
 
     func openDownloadsPage() {
         NSWorkspace.shared.open(downloadsPage)

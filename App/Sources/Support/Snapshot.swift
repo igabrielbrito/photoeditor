@@ -1,3 +1,4 @@
+#if DEMO
 import AppKit
 import Foundation
 
@@ -5,6 +6,7 @@ import Foundation
 /// janela ao tamanho da tela, salva uma renderização própria dela (e das
 /// folhas abertas), avisa o CI (`<arquivo>.ready`) para tirar a foto da tela
 /// com o vidro de verdade e, quando o CI responde (`<arquivo>.done`), fecha.
+/// `--window 1512x945` usa esse tamanho de janela em vez do tamanho da tela.
 @MainActor
 enum Snapshot {
     static func scheduleIfRequested() {
@@ -43,7 +45,7 @@ enum Snapshot {
         }
         main.makeKeyAndOrderFront(nil)
         if let screen = main.screen ?? NSScreen.main {
-            main.setFrame(screen.visibleFrame, display: true)
+            main.setFrame(requestedFrame(in: screen) ?? screen.visibleFrame, display: true)
         }
         RunLoop.main.run(until: Date().addingTimeInterval(1.5))
 
@@ -51,6 +53,14 @@ enum Snapshot {
         if let sheet = main.attachedSheet {
             render(sheet, to: url.deletingPathExtension().appendingPathExtension("sheet.png"))
         }
+    }
+
+    /// No alto da tela, à esquerda (numa tela menor que a janela, é a parte que aparece).
+    private static func requestedFrame(in screen: NSScreen) -> NSRect? {
+        let numbers = (AppInfo.argument("--window") ?? "").split(separator: "x").compactMap { Double($0) }
+        guard numbers.count == 2 else { return nil }
+        let area = screen.visibleFrame
+        return NSRect(x: area.minX, y: area.maxY - numbers[1], width: numbers[0], height: numbers[1])
     }
 
     private static func waitForCI(_ url: URL) {
@@ -74,3 +84,4 @@ enum Snapshot {
         }
     }
 }
+#endif
