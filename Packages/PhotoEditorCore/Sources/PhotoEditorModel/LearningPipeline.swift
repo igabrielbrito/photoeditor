@@ -70,10 +70,12 @@ public struct LearningPipeline: Sendable {
         var (candidates, result) = await Disk.run { Self.read(request) }
 
         // Analisa o que falta: fotos de fora do app, as de versões antigas (sem
-        // assunto, cor e cena) e as que tiveram a luz medida na prévia JPEG.
+        // assunto, cor e cena), as que tiveram a luz medida na prévia JPEG e as
+        // que têm a impressão digital de outra conta do macOS.
+        let revision = analyzer.printRevision
         let missing = candidates.map(\.relative).filter { relative in
             guard let known = request.knownAnalyses[relative] else { return true }
-            return known.featurePrint == nil || known.tone == nil || (known.meteringVersion ?? 0) < 2
+            return known.tone == nil || (known.meteringVersion ?? 0) < 2 || !known.hasPrint(revision: revision)
         }
         let fresh = await analyze(missing, in: request.folder)
 
@@ -95,6 +97,7 @@ public struct LearningPipeline: Sendable {
                 source: request.source,
                 usedDenoise: candidate.usedDenoise
             )
+            example.originalPath = candidate.file.url.path
             example.editedAt = candidate.editedAt
             example.sessionID = request.event
             example.scope = request.scope

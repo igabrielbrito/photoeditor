@@ -40,13 +40,21 @@ final class EventTemplateAndFramingTests: XCTestCase {
 
     func testSameSceneCopiesYourEditAdjustingLight() {
         let template = edited("t", print: [0.2, 0.2], exposure: "+0.50", temperature: 4600, key: 0.4)
-        // Mesma cena, rosto mais escuro e câmera mais quente.
+        // Mesma cena, rosto mais escuro e o branco automático em outro valor.
         let plan = planner([template]).plan(for: photo("p", print: [0.25, 0.2], asShot: 3800, key: 0.3), batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil))
         XCTAssertTrue(plan.notes?.contains(.eventTemplate) ?? false)
         XCTAssertEqual(plan.settings.double("Clarity2012"), 22)
-        XCTAssertGreaterThan(plan.settings.double("Exposure2012") ?? 0, 0.5)
+        // O rosto só faz o ajuste fino.
+        XCTAssertEqual(plan.settings.double("Exposure2012") ?? 0, 0.8, accuracy: 0.001)
+        // A mesma câmera: a mesma temperatura, exata.
+        XCTAssertEqual(plan.settings.double("Temperature"), 4600)
+        XCTAssertEqual(plan.settings.double("Tint"), 10)
+        // Outra câmera mede em outra escala: o mesmo desvio em relação a ela.
+        var other = photo("q", print: [0.25, 0.2], asShot: 3800, key: 0.4)
+        other.cameraModel = "Canon EOS R50"
         let shift = Stats.mired(4600) - Stats.mired(4000)
-        XCTAssertEqual(plan.settings.double("Temperature") ?? 0, Stats.kelvin(fromMired: Stats.mired(3800) + shift), accuracy: 60)
+        let moved = planner([template]).plan(for: other, batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil))
+        XCTAssertEqual(moved.settings.double("Temperature") ?? 0, Stats.kelvin(fromMired: Stats.mired(3800) + shift), accuracy: 60)
     }
 
     /// A redução de ruído do Lightroom guarda os pixels já processados da foto

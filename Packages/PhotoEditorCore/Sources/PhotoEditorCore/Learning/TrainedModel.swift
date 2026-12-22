@@ -48,7 +48,7 @@ public struct EditPrediction: Equatable, Sendable {
         var scores = a.presetScores
         for (key, value) in b.presetScores { scores[key] = (scores[key] ?? 0) / 2 + value / 2 }
         for key in a.presetScores.keys where b.presetScores[key] == nil { scores[key] = (scores[key] ?? 0) / 2 }
-        let preset = scores.max(by: { $0.value < $1.value })?.key ?? a.presetID ?? b.presetID
+        let preset = scores.highest?.key ?? a.presetID ?? b.presetID
 
         var values = a.values
         for (key, value) in b.values { values[key] = a.values[key].map { ($0 + value) / 2 } ?? value }
@@ -147,7 +147,7 @@ public struct TrainedModel: Codable, Equatable, Sendable {
         let bestID: String
         if let forcedPresetID, presets.contains(where: { $0.id == forcedPresetID }) {
             bestID = forcedPresetID
-        } else if let best = candidates.max(by: { $0.value < $1.value }) {
+        } else if let best = candidates.highest {
             bestID = best.key
         } else {
             return nil
@@ -329,7 +329,7 @@ public struct TrainedModel: Codable, Equatable, Sendable {
                 return (key, entry.sumSquares / n - mean * mean)
             }
             .filter { $0.1 > 1e-8 }
-            .sorted { $0.1 > $1.1 }
+            .sorted { ($1.1, $0.0) < ($0.1, $1.0) }
             .prefix(limit)
             .map(\.0)
         if !keys.contains("Exposure2012") { keys.insert("Exposure2012", at: 0) }

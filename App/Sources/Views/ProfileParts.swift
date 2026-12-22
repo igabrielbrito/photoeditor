@@ -204,7 +204,7 @@ private struct ProfilePrecisionSection: View {
         } header: {
             Text("Precisão")
         } footer: {
-            Text("O app separa parte das suas fotos, edita sem olhar a resposta e compara com o que você fez.")
+            Text("O app edita as suas fotos sem olhar a resposta e compara o resultado final com o que você fez.")
         }
     }
 
@@ -231,7 +231,7 @@ private struct ProfilePrecisionSection: View {
             if let tint = best.tintError { LabeledContent("Erro médio no matiz", value: Format.decimal(tint, digits: 1)) }
             if let denoise = best.denoiseAccuracy { LabeledContent("Denoise certo", value: Format.percent(denoise)) }
             if let monochrome = best.monochromeAccuracy { LabeledContent("P&B certo", value: Format.percent(monochrome)) }
-            Text("Medida com \(Format.photos(report.evaluatedCount))\(report.groupedByEvent ? " de \(Format.number(report.eventCount)) eventos" : ""), em \(Format.shortDay(report.createdAt)).")
+            Text(report.measurementNote)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             if report.exampleCount > 0, (report.currentExampleCount ?? 0) < report.exampleCount {
@@ -526,8 +526,8 @@ struct ProfileEditingPart: View {
                 }
                 .disabled(!profile.editing.harmonizeWhiteBalance)
                 Toggle(isOn: $profile.editing.consistentScenes) {
-                    Text("Mesmo preset e temperatura na mesma cena")
-                    Text("Fotos seguidas da mesma cena ficam com o preset da maioria.")
+                    Text("Mesma cena, mesma edição")
+                    Text("Fotos seguidas da mesma cena ficam com o preset da maioria, a mesma temperatura e a exposição que a câmera e a luz pedem.")
                 }
                 Toggle(isOn: $profile.editing.doubleCheck) {
                     Text("Conferir com os dois métodos")

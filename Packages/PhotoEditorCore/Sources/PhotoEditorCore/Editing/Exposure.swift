@@ -26,9 +26,11 @@ public enum PlanNote: String, Codable, CaseIterable, Sendable {
     case historyOverrodeRule
     /// Ajuste aprendido para a câmera, a lente e a luz desta foto.
     case learnedCorrection
-    /// Temperatura alinhada com as outras fotos da cena.
+    /// A mesma temperatura das outras fotos da cena.
     case consistentWhiteBalance
-    /// Igual às suas edições deste evento na mesma cena (só exposição e balanço ajustados).
+    /// Exposição alinhada com as outras fotos da cena (câmera e luz iguais).
+    case consistentExposure
+    /// Igual à sua edição da mesma cena neste evento (só a exposição ajustada).
     case eventTemplate
     /// Endireitada (0.7; o app não endireita mais, fica só para ler eventos antigos).
     case leveled

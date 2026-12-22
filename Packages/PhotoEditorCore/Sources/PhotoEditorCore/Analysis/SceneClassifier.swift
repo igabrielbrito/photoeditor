@@ -119,6 +119,34 @@ public enum SceneClassifier {
         Term(prefix: "nightclub", weight: 0.5, key: "stage")
     ]
 
+    /// O que cada equipamento prova. Nomes diferentes para a mesma coisa
+    /// (câmera, filmadora, fotografia; computador, monitor, teclado) são uma prova só.
+    static let evidence: [String: String] = [
+        "camera": "camera", "tripod": "tripod", "projector": "projector",
+        "computer": "computer", "screen": "computer", "keyboard": "computer",
+        "soundDesk": "sound", "headphones": "sound"
+    ]
+
+    /// Uma prova só no máximo sugere: abaixo do que faz o app aplicar o P&B sozinho.
+    static let singleEvidenceCap = 0.5
+
+    /// Chance de ser bastidores pelos equipamentos: provas diferentes se
+    /// somam; a mesma, vista duas vezes, não. Palavras vagas (mesa, cabos,
+    /// eletrônicos) só contam quando não há nada melhor.
+    static func backstageScore(_ matches: [(key: String, strength: Double)]) -> Double {
+        var proofs: [String: Double] = [:]
+        var vague = 0.0
+        for match in matches {
+            if let proof = evidence[match.key] {
+                proofs[proof] = max(proofs[proof] ?? 0, match.strength)
+            } else {
+                vague = max(vague, match.strength)
+            }
+        }
+        guard proofs.count >= 2 else { return min(proofs.values.first ?? vague, singleEvidenceCap) }
+        return noisyOr(proofs.sorted { $0.key < $1.key }.map(\.value))
+    }
+
     /// Combina indícios independentes ("ou" com ruído): 1 − Π(1 − pᵢ).
     static func noisyOr(_ values: [Double]) -> Double {
         1 - values.reduce(1.0) { $0 * (1 - Stats.clamp($1, 0, 1)) }
@@ -142,7 +170,7 @@ public enum SceneClassifier {
 
         // Bastidores: equipamento reconhecido.
         let equipmentMatches = matches(labels, equipmentTerms).filter { $0.strength >= 0.08 }
-        var backstage = noisyOr(equipmentMatches.map(\.strength))
+        var backstage = backstageScore(equipmentMatches)
         var equipment: [String] = []
         for match in equipmentMatches.sorted(by: { $0.strength > $1.strength }) where !equipment.contains(match.key) {
             equipment.append(match.key)

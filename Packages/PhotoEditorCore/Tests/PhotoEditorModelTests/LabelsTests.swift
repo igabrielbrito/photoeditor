@@ -1,4 +1,4 @@
-import PhotoEditorCore
+@testable import PhotoEditorCore
 import PhotoEditorModel
 import XCTest
 
@@ -45,5 +45,17 @@ final class LabelsTests: XCTestCase {
         XCTAssertEqual(text(79, 50, 29), "Revise mais 1 foto para o app começar a aprender o seu critério. Até lá valem as regras.")
         XCTAssertEqual(text(200, 195, 5), "Para aprender, faltam mais 10 fotos rejeitadas nas suas revisões. Até lá valem as regras.")
         XCTAssertEqual(text(200, 1, 199), "Para aprender, faltam mais 14 fotos mantidas nas suas revisões. Até lá valem as regras.")
+    }
+
+    func testMeasurementSaysHowMuchToTrustIt() {
+        func report(grouped: Bool, events: Int, measurement: Int?) -> String {
+            var report = LearningReport(createdAt: Date(timeIntervalSince1970: 1_790_000_000), exampleCount: 1300, evaluatedCount: 1200, folds: 5, groupedByEvent: grouped, eventCount: events, unrecognizedPresetCount: 0, baseline: LearningMetrics(), results: [], bestMethod: .neighbors, perPreset: [], weights: NeighborWeights(), modelTrained: false)
+            report.measurement = measurement
+            return report.measurementNote.replacingOccurrences(of: Format.shortDay(report.createdAt), with: "HOJE")
+        }
+        XCTAssertEqual(report(grouped: true, events: 6, measurement: 2), "Medida com 1.200 fotos de 6 eventos, em HOJE. Cada evento foi editado sem o app ter visto as suas edições dele.")
+        XCTAssertEqual(report(grouped: false, events: 1, measurement: 2), "Medida com 1.200 fotos em HOJE. São de um evento só: num evento novo, o acerto deve ser um pouco menor.")
+        XCTAssertEqual(report(grouped: false, events: 4, measurement: 2), "Medida com 1.200 fotos em HOJE. Cada evento ainda tem poucas fotos: num evento novo, o acerto deve ser um pouco menor.")
+        XCTAssertEqual(report(grouped: true, events: 6, measurement: nil), "Medida com 1.200 fotos em HOJE, por uma versão antiga do app. Ele mede de novo sozinho.")
     }
 }

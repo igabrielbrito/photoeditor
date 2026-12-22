@@ -26,8 +26,8 @@ public enum HeavyWork {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 guard gate.wait(continuation) else { return }
-                let timer = DispatchWorkItem { gate.open(.timedOut) }
-                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeout, execute: timer)
+                let timer = Timeout { gate.open(.timedOut) }
+                timer.start(after: timeout)
                 let thread = Thread {
                     defer { timer.cancel() }
                     // Pausado antes de começar: nem abre a foto.
@@ -47,6 +47,19 @@ public enum HeavyWork {
         } onCancel: {
             gate.open(.cancelled)
         }
+    }
+
+    /// Um limite de tempo que dá para cancelar de qualquer thread.
+    private struct Timeout: @unchecked Sendable {
+        private let item: DispatchWorkItem
+
+        init(_ action: @escaping @Sendable () -> Void) { item = DispatchWorkItem(block: action) }
+
+        func start(after seconds: TimeInterval) {
+            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + seconds, execute: item)
+        }
+
+        func cancel() { item.cancel() }
     }
 
     /// Entrega o primeiro resultado que chegar, uma vez só.

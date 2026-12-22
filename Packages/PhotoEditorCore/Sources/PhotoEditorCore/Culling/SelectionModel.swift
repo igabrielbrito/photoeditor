@@ -95,8 +95,7 @@ public enum SelectionFeatures {
                 gapBefore[index] = gap
                 gapAfter[previous] = gap
             }
-            if let fa = photos[previous].featurePrint, let fb = photos[index].featurePrint, fa.count == fb.count, !fa.isEmpty {
-                let distance = Stats.euclideanDistance(fa, fb)
+            if let distance = photos[previous].printDistance(to: photos[index]) {
                 neighborDistance[index] = min(neighborDistance[index], distance)
                 neighborDistance[previous] = min(neighborDistance[previous], distance)
             }

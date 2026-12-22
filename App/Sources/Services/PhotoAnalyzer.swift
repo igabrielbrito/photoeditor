@@ -71,7 +71,7 @@ struct PhotoAnalyzer: PhotoAnalyzing {
         var featurePrint: [Float]?
         let handler = VNImageRequestHandler(cgImage: preview, orientation: .up, options: [:])
         let landmarksRequest = VNDetectFaceLandmarksRequest()
-        let printRequest = VNGenerateImageFeaturePrintRequest()
+        let printRequest = Self.printRequest()
         let sceneRequests = SceneRequests(quick: quick)
         do {
             try handler.perform([landmarksRequest, printRequest])
@@ -180,7 +180,31 @@ struct PhotoAnalyzer: PhotoAnalyzing {
         analysis.orientation = metadata.orientation
         // 2 = luz medida no RAW (versões antigas mediam na prévia JPEG).
         analysis.meteringVersion = rawGray != nil ? 2 : nil
+        analysis.printRevision = featurePrint == nil ? nil : printRequest.revision
         return analysis
+    }
+
+    // MARK: - Impressão digital
+
+    /// A conta fixa do app. Se este macOS não a fizer mais, a mais nova que ele faz.
+    static let supportedPrintRevision: Int = {
+        let supported = VNGenerateImageFeaturePrintRequest.supportedRevisions
+        return supported.contains(FeaturePrint.revision) ? FeaturePrint.revision : (supported.last ?? FeaturePrint.revision)
+    }()
+
+    var printRevision: Int { Self.supportedPrintRevision }
+
+    private static func printRequest() -> VNGenerateImageFeaturePrintRequest {
+        let request = VNGenerateImageFeaturePrintRequest()
+        request.revision = supportedPrintRevision
+        return request
+    }
+
+    func featurePrint(of image: URL) -> [Float]? {
+        guard let picture = Self.preview(of: image, maxSize: Self.analysisSize) else { return nil }
+        let request = Self.printRequest()
+        guard (try? VNImageRequestHandler(cgImage: picture, orientation: .up, options: [:]).perform([request])) != nil else { return nil }
+        return request.results?.first.flatMap(Self.floats)
     }
 
     /// Tamanho pedido ao ImageIO: a fração exata (1/2, 1/4, 1/8) da prévia

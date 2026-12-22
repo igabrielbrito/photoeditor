@@ -98,6 +98,18 @@ public enum DevelopComparison {
         return .none
     }
 
+    /// Só os ajustes que fazem algo na foto: fora do valor neutro e com o
+    /// ajuste de que dependem ligado.
+    static func active(_ settings: DevelopSettings) -> [String: String] {
+        let all = fingerprint(settings)
+        return all.filter { key, value in
+            if key == formatKey { return false }
+            if key.hasPrefix("@") { return elementChanged(String(key.dropFirst()), written: nil, current: value, values: all) }
+            if DevelopCatalog.neverAnEdit.contains(key) || isIdle(key, written: all, current: all) { return false }
+            return valueChanged(key, written: nil, current: value)
+        }
+    }
+
     // MARK: - Regras
 
     /// O ajuste depende de outro que está desligado (nos dois lados)?

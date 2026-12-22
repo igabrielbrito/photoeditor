@@ -284,6 +284,10 @@ public final class AppModel {
     @ObservationIgnored private var alertClosedAt = Date.distantPast
     @ObservationIgnored var started = false
     @ObservationIgnored var startWork: Task<Void, Never>?
+    /// O que o app põe em dia sozinho, depois de abrir.
+    @ObservationIgnored var catchUpWork: Task<Void, Never>?
+    /// Eventos em que a impressão digital das fotos está sendo refeita.
+    @ObservationIgnored var refreshingPrints: Set<UUID> = []
 
     public init(place: AppPlace, mac: any MacServices, tools: MacTools, preferences: Preferences) {
         self.place = place

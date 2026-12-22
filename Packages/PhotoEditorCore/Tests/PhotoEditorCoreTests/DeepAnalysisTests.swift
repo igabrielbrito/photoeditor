@@ -397,7 +397,8 @@ final class MonochromeTests: XCTestCase {
     func testDetectsMonochrome() throws {
         XCTAssertTrue(Monochrome.isMonochrome(mono()))
         XCTAssertFalse(Monochrome.isMonochrome(try color()))
-        XCTAssertTrue(Monochrome.isMonochrome(LightroomPreset(id: "x", name: "Preto e Branco Suave", settings: .empty)))
+        // Vale o que o preset faz: o nome, sozinho, não deixa nada em P&B.
+        XCTAssertFalse(Monochrome.isMonochrome(LightroomPreset(id: "x", name: "Preto e Branco Suave", settings: DevelopSettings(values: ["Contrast2012": "+10"]))))
         XCTAssertTrue(Monochrome.isMonochrome(DevelopSettings(values: ["Saturation": "-100"])))
         XCTAssertFalse(Monochrome.isMonochrome(DevelopSettings(values: ["ConvertToGrayscale": "False"])))
     }

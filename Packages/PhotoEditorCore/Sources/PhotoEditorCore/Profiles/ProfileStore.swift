@@ -4,9 +4,12 @@ import Foundation
 public struct ExamplesInfo: Codable, Equatable, Sendable {
     public var count: Int
     public var cameras: [CameraCount]
+    /// Quantos exemplos vieram de cada conta de impressão digital (nil = resumo antigo).
+    public var prints: [Int: Int]?
 
     public init(_ examples: [ExampleRecord]) {
         count = examples.count
+        prints = Dictionary(examples.compactMap { $0.featurePrint.isEmpty ? nil : ($0.knownPrintRevision, 1) }, uniquingKeysWith: +)
         cameras = CameraCount.merged([examples.map { CameraCount(identity: $0.camera, count: 1) }])
     }
 }
@@ -260,7 +263,7 @@ public final class ProfileStore: @unchecked Sendable {
 
     /// Quantos exemplos o perfil tem e de quais câmeras (sem abrir todos).
     public func examplesInfo(for id: UUID) -> ExamplesInfo {
-        if let info = read(ExamplesInfo.self, Self.examplesInfoFile, for: id) { return info }
+        if let info = read(ExamplesInfo.self, Self.examplesInfoFile, for: id), info.prints != nil { return info }
         let info = ExamplesInfo(loadExamples(for: id))
         if info.count > 0, let data = try? DataCoding.encoder().encode(info) { try? write(data, Self.examplesInfoFile, for: id) }
         return info
@@ -289,6 +292,18 @@ public final class ProfileStore: @unchecked Sendable {
         }
         try saveExamples(examples, for: id)
         return examples.count
+    }
+
+    /// Troca a impressão digital de alguns exemplos (id → a nova).
+    public func updatePrints(_ prints: [String: [Float]], revision: Int, for id: UUID) throws {
+        lock.lock(); defer { lock.unlock() }
+        var examples = loadExamples(for: id)
+        for index in examples.indices {
+            guard let print = prints[examples[index].id] else { continue }
+            examples[index].featurePrint = print
+            examples[index].printRevision = revision
+        }
+        try saveExamples(examples, for: id)
     }
 
     /// Muda para quem valem as correções de um evento. Devolve quantas mudaram.

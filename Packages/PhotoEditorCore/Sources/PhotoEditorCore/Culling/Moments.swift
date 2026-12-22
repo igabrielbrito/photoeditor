@@ -65,8 +65,7 @@ public enum SequenceGrouper {
 
     /// Diferença entre as imagens (nil = não dá para comparar).
     private static func distance(_ a: PhotoAnalysis, _ b: PhotoAnalysis) -> Double? {
-        guard let fa = a.featurePrint, let fb = b.featurePrint, fa.count == fb.count, !fa.isEmpty, a.printRevision == b.printRevision else { return nil }
-        return Stats.euclideanDistance(fa, fb)
+        a.printDistance(to: b)
     }
 }
 

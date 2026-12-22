@@ -291,7 +291,7 @@ public enum CullingEngine {
 
         // Destaques: as melhores fotos mantidas.
         if output.highlightRating > 0 {
-            let kept = decisions.filter { $0.value.verdict == .keep }.sorted { $0.value.score > $1.value.score }
+            let kept = decisions.filter { $0.value.verdict == .keep }.sorted { ($1.value.score, $0.key) < ($0.value.score, $1.key) }
             let count = Int((Double(kept.count) * output.highlightFraction).rounded())
             for (id, _) in kept.prefix(count) { decisions[id]?.isHighlight = true }
         }

@@ -65,6 +65,8 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
     public var intensity: StyleIntensity?
     public var pixelWidth: Int?
     public var pixelHeight: Int?
+    /// Onde estava o original (para refazer a impressão digital, se um dia precisar).
+    public var originalPath: String?
 
     public init(id: String, fileName: String, featurePrint: [Float], iso: Double?, meanLuma: Double, asShotTemperature: Double?, asShotTint: Double?, cameraModel: String?, presetID: String?, settings: DevelopSettings, addedAt: Date = Date(), source: String? = nil, usedDenoise: Bool? = nil, subject: SubjectStats? = nil, color: ColorStats? = nil, sceneLabels: [SceneLabel]? = nil, faces: [FaceInfo]? = nil, peopleCount: Int? = nil, handsRaised: Int? = nil) {
         self.id = id
@@ -134,7 +136,7 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         case id, fileName, featurePrint, printRevision, iso, meanLuma, asShotTemperature, asShotTint, cameraModel, presetID, settings, addedAt
         case source, usedDenoise, subject, color, sceneLabels, faces, peopleCount, handsRaised, lensModel, aperture, focalLength
         case shutterSeconds, tone, sharpness, highlightClip, shadowClip, appSettings, appPresetID, capturedAt, editedAt
-        case cameraSerial, cameraOwner, sessionID, scope, meteringVersion, orientation, horizonAngle, intensity, pixelWidth, pixelHeight
+        case cameraSerial, cameraOwner, sessionID, scope, meteringVersion, orientation, horizonAngle, intensity, pixelWidth, pixelHeight, originalPath
     }
 
     public init(from decoder: Decoder) throws {
@@ -185,6 +187,7 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         intensity = c.optional(.intensity)
         pixelWidth = c.optional(.pixelWidth)
         pixelHeight = c.optional(.pixelHeight)
+        originalPath = c.optional(.originalPath)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -231,7 +234,14 @@ public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
         try c.encodeIfPresent(intensity, forKey: .intensity)
         try c.encodeIfPresent(pixelWidth, forKey: .pixelWidth)
         try c.encodeIfPresent(pixelHeight, forKey: .pixelHeight)
+        try c.encodeIfPresent(originalPath, forKey: .originalPath)
     }
+
+    /// A conta que gerou a impressão digital (0 = não se sabe).
+    var knownPrintRevision: Int { FeaturePrint.revision(stored: printRevision, count: featurePrint.count) ?? 0 }
+
+    /// A impressão digital foi feita com esta conta?
+    public func hasPrint(revision: Int) -> Bool { !featurePrint.isEmpty && knownPrintRevision == revision }
 
     /// Você deixou esta foto em preto e branco.
     public var isMonochrome: Bool { Monochrome.isMonochrome(settings) }

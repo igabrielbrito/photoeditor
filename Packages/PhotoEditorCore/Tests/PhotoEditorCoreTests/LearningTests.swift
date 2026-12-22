@@ -285,3 +285,102 @@ final class LiveAndTimingTests: XCTestCase {
         XCTAssertEqual(total.photosPerSecond!, 500.0 / 150, accuracy: 0.001)
     }
 }
+
+/// A precisão que o app mostra é a do que chega ao Lightroom, em eventos que
+/// ele não viu.
+final class FinalResultTests: XCTestCase {
+    private let preset = LightroomPreset(id: "cor", name: "Cor", settings: DevelopSettings(values: ["Exposure2012": "+0.10", "HueAdjustmentOrange": "-6", "SaturationAdjustmentBlue": "-20", "ParametricShadows": "+5"]))
+    private let start = Date(timeIntervalSince1970: 1_700_000_000)
+
+    /// Cenas de 6 fotos, cada uma com a sua luz. O branco automático varia de
+    /// foto em foto; você deixou a mesma temperatura na cena inteira.
+    private func event(_ name: String, day: Int, scenes: Int, preset: LightroomPreset? = nil, seed: UInt64) -> [ExampleRecord] {
+        let preset = preset ?? self.preset
+        var generator = SplitMix64(seed: seed)
+        return (0..<scenes * 6).map { index in
+            let scene = index / 6
+            let light = 3600 + Double(scene % 5) * 250
+            var photo = Fixtures.photo(String(format: "IMG_%04ld.CR2", index + 1), date: start.addingTimeInterval(Double(day) * 86400 + Double(scene) * 600 + Double(index % 6) * 4), print: [Float(scene % 5), Float(scene % 3) * 0.7, Float(generator.nextGaussian() * 0.03)], asShot: Stats.kelvin(fromMired: Stats.mired(light) + generator.nextGaussian() * 9))
+            photo.asShotTint = 4
+            photo.shutterSeconds = 1.0 / 200
+            photo.aperture = 2.8
+            photo.meteringVersion = 2
+            photo.subject = SubjectStats(source: .faces, coverage: 0.1, meanLuma: 0.4, p95Luma: 0.6, faceLuma: Double.random(in: 0.25...0.6, using: &generator), backgroundLuma: 0.25)
+            var settings = preset.settings
+            settings.setNumber("Exposure2012", 0.3)
+            settings["WhiteBalance"] = "Custom"
+            settings.setNumber("Temperature", (Stats.kelvin(fromMired: Stats.mired(light) - 15) / 50).rounded() * 50)
+            settings.setNumber("Tint", 8)
+            return ExampleRecord(id: "\(name)-\(index)", analysis: photo, featurePrint: photo.featurePrint!, presetID: preset.id, settings: settings, source: name)
+        }
+    }
+
+    private func run(_ examples: [ExampleRecord], presets: [LightroomPreset]? = nil, change: (inout EditingSettings) -> Void = { _ in }) throws -> LearningReport {
+        var settings = EditingSettings()
+        settings.defaultPresetID = preset.id
+        change(&settings)
+        return try XCTUnwrap(LearningTrainer.run(examples: examples, presets: presets ?? [preset], settings: settings, calibrate: false, now: start.addingTimeInterval(86400 * 40), context: PlanningContext(recency: .off))).report
+    }
+
+    func testMeasuresWhatReachesLightroom() throws {
+        let examples = event("A", day: 0, scenes: 6, seed: 1) + event("B", day: 7, scenes: 6, seed: 2) + event("C", day: 14, scenes: 6, seed: 3)
+        let whole = try run(examples)
+        let alone = try run(examples) { $0.consistentScenes = false }
+        XCTAssertEqual(whole.measurement, LearningReport.currentMeasurement)
+        XCTAssertFalse(whole.isOutdated)
+        // A mesma temperatura na cena inteira: o erro de foto em foto some.
+        let neighbors = try XCTUnwrap(whole.metrics(for: .neighbors)?.temperatureMiredError), single = try XCTUnwrap(alone.metrics(for: .neighbors)?.temperatureMiredError)
+        XCTAssertLessThan(neighbors, single * 0.75)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(whole.best).score, try XCTUnwrap(alone.best).score)
+    }
+
+    /// O evento medido não ensina nada para a própria medida.
+    func testTheMeasuredEventIsNeverInTheTraining() throws {
+        var other = preset
+        other.id = "outro"
+        other.name = "Outro"
+        other.settings["HueAdjustmentOrange"] = "+25"
+        other.settings["SaturationAdjustmentBlue"] = "+18"
+        // As mesmas cenas, um preset em cada evento: sem ver o evento, não há como acertar.
+        let report = try run(event("A", day: 0, scenes: 5, seed: 1) + event("B", day: 7, scenes: 5, preset: other, seed: 1), presets: [preset, other])
+        XCTAssertTrue(report.groupedByEvent)
+        XCTAssertEqual(report.folds, 2)
+        XCTAssertEqual(report.results.map { $0.metrics.presetAccuracy }, Array(repeating: 0, count: report.results.count))
+    }
+
+    func testOneEventIsSplitByScene() {
+        let examples = event("A", day: 0, scenes: 12, seed: 4)
+        let photos = examples.map(\.analysis)
+        let scenes = LearningTrainer.scenes(of: examples, photos: photos).flatMap(\.scenes)
+        XCTAssertEqual(scenes.map(\.count), Array(repeating: 6, count: 12))
+        let folds = LearningTrainer.makeFolds(examples, scenes: scenes)
+        XCTAssertFalse(folds.grouped)
+        XCTAssertEqual(Set(folds.assignment).count, 5)
+        for scene in scenes { XCTAssertEqual(Set(scene.map { folds.assignment[$0] }).count, 1) }
+        // Uma cena só: não há como separar por cena, separa por foto.
+        XCTAssertEqual(Set(LearningTrainer.makeFolds(examples, scenes: [Array(examples.indices)]).assignment).count, 5)
+    }
+
+    func testTheSampleKeepsWholeScenes() {
+        let examples = event("A", day: 0, scenes: 20, seed: 5) + event("B", day: 7, scenes: 20, seed: 6)
+        let sample = LearningTrainer.pick(examples, limit: 60)
+        XCTAssertEqual(sample.count, 60)
+        let scenes = LearningTrainer.scenes(of: sample, photos: sample.map(\.analysis)).flatMap(\.scenes)
+        XCTAssertEqual(scenes.count, 10)
+        XCTAssertTrue(scenes.allSatisfy { $0.count == 6 })
+        XCTAssertEqual(LearningTrainer.pick(examples, limit: 60).map(\.id), sample.map(\.id))
+    }
+
+    /// Depois de uma mudança no macOS, só se comparam impressões da mesma conta.
+    func testMixedPrintsAreNotCompared() throws {
+        var examples = event("A", day: 0, scenes: 5, seed: 1) + event("B", day: 7, scenes: 5, seed: 2) + event("C", day: 14, scenes: 5, seed: 3)
+        for index in examples.indices { examples[index].printRevision = index < 30 ? 3 : 2 }
+        XCTAssertEqual(LearningTrainer.comparable(examples).count, 60)
+        // Vale a conta que este Mac faz agora, mesmo com menos fotos.
+        XCTAssertEqual(LearningTrainer.comparable(examples, revision: 3).count, 30)
+        XCTAssertEqual(LearningTrainer.comparable(examples, revision: 4).count, 60)
+        let report = try run(examples)
+        XCTAssertEqual(report.exampleCount, 90)
+        XCTAssertEqual(report.evaluatedCount, 60)
+    }
+}

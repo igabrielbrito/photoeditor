@@ -42,6 +42,8 @@ public extension AppModel {
 
     /// Espera o app terminar de abrir (usado nos testes).
     func waitForStart() async { await startWork?.value }
+    /// Espera o que ele põe em dia depois de abrir (usado nos testes).
+    func waitForCatchUp() async { await catchUpWork?.value }
 }
 
 extension AppModel {
@@ -68,6 +70,7 @@ extension AppModel {
         isReady = true
         preparing = nil
         if case let .session(id)? = selection { opened(id) }
+        catchUpWork = Task { [weak self] in await self?.catchUp() }
     }
 
     // MARK: - Dados das versões antigas

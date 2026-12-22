@@ -207,8 +207,9 @@ public extension PlanNote {
         case .lowConfidence: return "Pouca certeza na escolha do preset"
         case .historyOverrodeRule: return "Você deixa fotos assim coloridas: P&B só como sugestão"
         case .learnedCorrection: return "Ajuste aprendido para esta câmera, lente e luz"
-        case .consistentWhiteBalance: return "Temperatura alinhada com as outras fotos da cena"
-        case .eventTemplate: return "Igual à sua edição desta cena no evento (exposição e balanço ajustados)"
+        case .consistentWhiteBalance: return "A mesma temperatura das outras fotos da cena"
+        case .consistentExposure: return "Exposição alinhada com as outras fotos da cena"
+        case .eventTemplate: return "Igual à sua edição desta cena, com a exposição ajustada"
         case .leveled: return "Endireitada por uma versão anterior do app"
         case .framed: return "Recorte igual ao das suas fotos parecidas"
         case .softened: return "Mais natural que o perfil (intensidade do evento)"
@@ -227,6 +228,7 @@ public extension PlanNote {
         case .historyOverrodeRule: return "clock.arrow.circlepath"
         case .learnedCorrection: return "camera.aperture"
         case .consistentWhiteBalance: return "thermometer.medium"
+        case .consistentExposure: return "sun.max"
         case .eventTemplate: return "doc.on.doc"
         case .leveled: return "level"
         case .framed: return "crop"
@@ -546,11 +548,20 @@ public extension LearningReport {
         return "Avaliado em \(Format.photos(evaluatedCount)). Melhor método: \(bestMethod.label.lowercased())\(detail)."
     }
 
+    /// Com o que a precisão foi medida, e quanto dá para confiar nela.
+    var measurementNote: String {
+        let photos = Format.photos(evaluatedCount), day = Format.shortDay(createdAt)
+        if isOutdated { return "Medida com \(photos) em \(day), por uma versão antiga do app. Ele mede de novo sozinho." }
+        if groupedByEvent { return "Medida com \(photos) de \(Format.number(eventCount)) eventos, em \(day). Cada evento foi editado sem o app ter visto as suas edições dele." }
+        let reason = eventCount <= 1 ? "São de um evento só" : "Cada evento ainda tem poucas fotos"
+        return "Medida com \(photos) em \(day). \(reason): num evento novo, o acerto deve ser um pouco menor."
+    }
+
     /// Relatório completo em texto (só números, sem fotos) para compartilhar.
     var text: String {
         var lines: [String] = []
         lines.append("Relatório de aprendizado do PhotoEditor — \(createdAt.formatted(.dateTime.day().month().year().hour().minute().locale(Format.portuguese)))")
-        lines.append("Exemplos: \(exampleCount) · avaliados: \(evaluatedCount) · partes: \(folds)\(groupedByEvent ? " (separadas por evento, \(eventCount) eventos)" : "")")
+        lines.append("Exemplos: \(exampleCount) · avaliados: \(evaluatedCount) · partes: \(folds)\(groupedByEvent ? " (separadas por evento, \(eventCount) eventos)" : "") · medida: \(isOutdated ? "uma etapa" : "resultado final")")
         if unrecognizedPresetCount > 0 { lines.append("Fotos sem preset reconhecido: \(unrecognizedPresetCount)") }
         lines.append("Melhor método: \(bestMethod.label)")
         lines.append("")

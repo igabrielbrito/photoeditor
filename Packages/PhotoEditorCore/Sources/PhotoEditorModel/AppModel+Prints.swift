@@ -1,0 +1,107 @@
+import Foundation
+import PhotoEditorCore
+
+/// A "impressão digital" que diz se duas fotos se parecem é uma conta do
+/// macOS. O app fica sempre na mesma. Se um dia o macOS deixar de fazê-la, as
+/// fotos que o app já conhece ganham a conta nova em segundo plano, a partir
+/// das miniaturas, sem analisar tudo de novo.
+extension AppModel {
+    /// O que ficou para depois de abrir: exemplos com a conta antiga e perfis
+    /// com a precisão medida por uma versão antiga do app.
+    func catchUp() async {
+        var retrain: [UUID] = []
+        for id in profiles.map(\.id) {
+            let changed = await refreshExamplePrints(of: id)
+            if changed || reports[id]?.isOutdated == true { retrain.append(id) }
+        }
+        for id in retrain where (exampleCounts[id] ?? 0) >= LearningTrainer.minimumExamples {
+            // Um de cada vez, e nunca no meio de uma importação.
+            while training != nil || learning != nil || !running.isEmpty {
+                guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            }
+            guard profile(id) != nil else { continue }
+            log.write("treinando de novo o que veio de uma versão antiga")
+            training = TrainingState(profileID: id, stage: "Preparando", fraction: 0)
+            await trainNow(profileID: id, announce: false, notify: false)
+        }
+    }
+
+    /// - Returns: true = algum exemplo mudou.
+    private func refreshExamplePrints(of id: UUID) async -> Bool {
+        let store = profileStore, analyzer = tools.analyzer(nil, false, true)
+        let revision = analyzer.printRevision
+        let old = await Disk.run { () -> [ExampleRecord] in
+            guard store.examplesInfo(for: id).prints?.keys.contains(where: { $0 != revision }) == true else { return [] }
+            return store.loadExamples(for: id).filter { !$0.hasPrint(revision: revision) }
+        }
+        guard !old.isEmpty else { return false }
+        let images = Dictionary(old.map { ($0.id, pictures(of: $0)) }, uniquingKeysWith: { first, _ in first })
+        let fresh = await Self.prints(of: images, with: analyzer)
+        log.write("impressão digital refeita em \(fresh.count) de \(old.count) exemplos")
+        guard !fresh.isEmpty else { return false }
+        let isSaved = await Disk.run { (try? store.updatePrints(fresh, revision: revision, for: id)) != nil }
+        await reloadKnowledge(of: id)
+        return isSaved
+    }
+
+    /// Onde procurar a imagem de um exemplo: a miniatura do evento ou o original.
+    private func pictures(of example: ExampleRecord) -> [URL] {
+        var urls: [URL] = []
+        if let event = example.sessionID {
+            let folder = session(event).map { $0.folderURL.path + "/" }
+            let path = example.originalPath.flatMap { path in folder.flatMap { path.hasPrefix($0) ? String(path.dropFirst($0.count)) : nil } }
+            urls.append(thumbnail(path ?? example.fileName, in: event))
+        }
+        if let path = example.originalPath { urls.append(URL(fileURLWithPath: path)) }
+        return urls
+    }
+
+    /// As fotos de um evento aberto.
+    func refreshPrints(ofEvent id: UUID) async {
+        let analyzer = tools.analyzer(nil, false, true), revision = analyzer.printRevision
+        guard let session = session(id), session.isLoaded, !isBusy(id), !refreshingPrints.contains(id) else { return }
+        let old = session.photos.filter { photo in
+            photo.analysis.map { $0.featurePrint?.isEmpty == false && !$0.hasPrint(revision: revision) } ?? false
+        }
+        guard !old.isEmpty else { return }
+        refreshingPrints.insert(id)
+        defer { refreshingPrints.remove(id) }
+        let images = Dictionary(uniqueKeysWithValues: old.map { ($0.id, [thumbnail($0.id, in: id), session.folderURL.appendingPathComponent($0.id)]) })
+        let fresh = await Self.prints(of: images, with: analyzer)
+        log.write("impressão digital refeita em \(fresh.count) de \(old.count) fotos do evento")
+        guard !fresh.isEmpty else { return }
+        update(id) { session in
+            session.editPhotos(Set(fresh.keys)) { photo in
+                photo.analysis?.featurePrint = fresh[photo.id]
+                photo.analysis?.printRevision = revision
+            }
+        }
+    }
+
+    /// Duas por vez, sem pressa. Quem não tem mais nenhuma imagem fica como está.
+    private nonisolated static func prints(of images: [String: [URL]], with analyzer: any PhotoAnalyzing) async -> [String: [Float]] {
+        await withTaskGroup(of: (String, [Float]?).self) { group in
+            var waiting = images.sorted { $0.key < $1.key }[...]
+            var result: [String: [Float]] = [:]
+            func startNext() {
+                guard let (id, urls) = waiting.popFirst() else { return }
+                group.addTask(priority: .utility) {
+                    let work = await HeavyWork.run(timeout: 60, quality: .utility) { () -> [Float]? in
+                        for url in urls where FileManager.default.fileExists(atPath: url.path) {
+                            if let print = analyzer.featurePrint(of: url) { return print }
+                        }
+                        return nil
+                    }
+                    guard case let .finished(print) = work else { return (id, nil) }
+                    return (id, print)
+                }
+            }
+            for _ in 0..<2 { startNext() }
+            while let (id, print) = await group.next() {
+                startNext()
+                result[id] = print
+            }
+            return result
+        }
+    }
+}

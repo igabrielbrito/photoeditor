@@ -3,6 +3,8 @@ import Foundation
 /// O que o aprendizado sabe sobre uma foto (vem da análise ou de um exemplo).
 public struct LearningInput: Sendable {
     public var featurePrint: [Float]
+    /// Conta que gerou a impressão digital (ver `FeaturePrint`).
+    public var printRevision: Int?
     public var iso: Double?
     public var meanLuma: Double
     public var asShotTemperature: Double?
@@ -61,6 +63,7 @@ public struct LearningInput: Sendable {
             faceCount: deep ? analysis.faces.count : nil,
             largestFace: deep ? (analysis.largestFace?.bounds.width ?? 0) : nil
         )
+        printRevision = FeaturePrint.revision(stored: analysis.printRevision, count: featurePrint.count)
     }
 
     public init?(_ analysis: PhotoAnalysis) {
@@ -81,6 +84,8 @@ public struct LearningInput: Sendable {
 /// câmera, todos padronizados.
 public struct FeatureEncoder: Codable, Equatable, Sendable {
     public var printDimension: Int
+    /// Conta das impressões digitais com que ele aprendeu.
+    var printRevision: Int?
     var printMean: [Double]
     /// k vetores de tamanho `printDimension`.
     var components: [[Double]]
@@ -193,6 +198,7 @@ public struct FeatureEncoder: Codable, Equatable, Sendable {
             scaleDeviations: [],
             metadataVersion: version
         )
+        encoder.printRevision = rows[0].printRevision
 
         // Médias dos dados (para preencher o que faltar)
         var sums = [Double](repeating: 0, count: count)
@@ -234,10 +240,11 @@ public struct FeatureEncoder: Codable, Equatable, Sendable {
         return features
     }
 
-    /// Vetor padronizado, ou nil se a "impressão digital" tiver outro tamanho
-    /// (por exemplo, gerada por outra versão do macOS).
+    /// Vetor padronizado, ou nil se a "impressão digital" veio de outra conta
+    /// (por exemplo, de outra versão do macOS).
     public func encode(_ input: LearningInput) -> [Double]? {
-        guard input.featurePrint.count == printDimension else { return nil }
+        guard input.featurePrint.count == printDimension,
+              FeaturePrint.revision(stored: input.printRevision, count: printDimension) == FeaturePrint.revision(stored: printRevision, count: printDimension) else { return nil }
         let raw = unscaledFeatures(input)
         return (0..<raw.count).map { (raw[$0] - scaleMeans[$0]) / scaleDeviations[$0] }
     }

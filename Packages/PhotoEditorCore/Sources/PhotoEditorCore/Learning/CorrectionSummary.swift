@@ -25,6 +25,10 @@ public struct CorrectionSummary: Equatable, Sendable {
 
     static let keys = ["Exposure2012", "Temperature", "Tint", "Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012", "Clarity2012", "Texture", "Dehaze", "Vibrance", "Saturation", "Sharpness"]
 
+    private static func importance(_ change: Change) -> Double {
+        Double(change.count) * abs(change.mean) / CorrectorTrainer.scale(change.key == "Temperature" ? "TemperatureKelvin" : change.key)
+    }
+
     /// - Parameter pairs: (o que o app gravou, o que você deixou).
     public static func compute(_ pairs: [(app: DevelopSettings, appPresetID: String?, final: DevelopSettings, finalPresetID: String?)]) -> CorrectionSummary {
         var presetChanged = 0, toMonochrome = 0, fromMonochrome = 0
@@ -50,10 +54,7 @@ public struct CorrectionSummary: Equatable, Sendable {
         let changes = keys.compactMap { key -> Change? in
             guard let count = counts[key], let sum = sums[key], count * 10 >= total else { return nil }
             return Change(key: key, mean: sum / Double(count), count: count)
-        }.sorted { lhs, rhs in
-            Double(lhs.count) * abs(lhs.mean) / CorrectorTrainer.scale(lhs.key == "Temperature" ? "TemperatureKelvin" : lhs.key)
-                > Double(rhs.count) * abs(rhs.mean) / CorrectorTrainer.scale(rhs.key == "Temperature" ? "TemperatureKelvin" : rhs.key)
-        }
+        }.sorted { importance($0) > importance($1) }
         return CorrectionSummary(photoCount: pairs.count, presetChanged: presetChanged, toMonochrome: toMonochrome, fromMonochrome: fromMonochrome, changes: changes)
     }
 }

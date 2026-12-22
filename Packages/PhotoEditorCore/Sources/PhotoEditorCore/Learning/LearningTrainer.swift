@@ -79,6 +79,13 @@ public struct LearningReport: Codable, Equatable, Sendable {
     public var currentExampleCount: Int?
     /// Quanto o treino levou, em segundos.
     public var duration: Double?
+    /// Como a precisão foi medida (ver `currentMeasurement`; nil = até a 0.10).
+    public var measurement: Int?
+
+    /// 2: o resultado final, com o evento editado inteiro. Até a 0.10 era só a
+    /// primeira etapa da conta, foto por foto.
+    public static let currentMeasurement = 2
+    public var isOutdated: Bool { (measurement ?? 1) < Self.currentMeasurement }
 
     /// Acerto em cada estilo do perfil.
     public var styles: [StyleResult]?
@@ -143,20 +150,24 @@ public enum LearningTrainer {
         calibrate: Bool = true,
         now: Date = Date(),
         context: PlanningContext = .neutral,
+        printRevision: Int = FeaturePrint.revision,
         progress: (String, Double) -> Void = { _, _ in }
     ) -> LearningOutcome? {
         let allExamples = PresetMatcher.rematch(allExamples, presets: presets)
-        let dimension = allExamples.first?.featurePrint.count ?? 0
-        let usable = allExamples.filter { !$0.featurePrint.isEmpty && $0.featurePrint.count == dimension }
+        let usable = comparable(allExamples, revision: printRevision)
         guard usable.count >= minimumExamples else { return nil }
 
         // Amostra para a avaliação (o modelo final usa tudo).
-        var generator = SplitMix64(seed: 7)
-        let sample: [ExampleRecord] = usable.count > maxEvaluationExamples
-            ? Array(usable.shuffled(using: &generator).prefix(maxEvaluationExamples))
-            : usable
+        let sample = pick(usable, limit: maxEvaluationExamples)
         let n = sample.count
-        let folds = makeFolds(sample)
+        // Cada foto com o número dela: o nome do arquivo pode repetir de um evento para outro.
+        let photos = sample.enumerated().map { index, example in
+            var photo = example.analysis
+            photo.id = String(index)
+            return photo
+        }
+        let layout = scenes(of: sample, photos: photos)
+        let folds = makeFolds(sample, scenes: layout.flatMap(\.scenes))
         let foldOf = folds.assignment
 
         progress("Comparando suas fotos", 0.05)
@@ -167,12 +178,12 @@ public enum LearningTrainer {
         evaluationSettings.learnFromExamples = true
         evaluationSettings.minimumExamples = 1
         evaluationSettings.suggestDenoise = true
-        // A avaliação mede só a previsão (sem sugestões nem regras de cena).
+        // As sugestões e o recorte não entram na conta.
         evaluationSettings.doubleCheck = false
+        evaluationSettings.cropping = .off
         let hasBothColorKinds = sample.contains(where: \.isMonochrome) && sample.contains(where: { !$0.isMonochrome })
         let deepShare = Double(sample.filter(\.hasDeepAnalysis).count) / Double(max(n, 1))
 
-        let photos = sample.map(\.analysis)
         var evaluationContext = context
         evaluationContext.now = now
         evaluationContext.eventID = nil
@@ -180,35 +191,67 @@ public enum LearningTrainer {
         let typicality = ExampleWeighting.typicality(sample)
         let styleOf: [UUID?] = sample.map { context.styleBook.isActive ? context.styleID(of: $0) : nil }
         let recentFlags = recentEvents(sample)
-        // Cenas calculadas uma vez (a calibração compara todas as fotos muitas vezes).
-        let scenes = photos.map { $0.sceneLabels != nil ? SceneClassifier.assess($0) : nil }
+        // Tipo de cena calculado uma vez (a calibração compara todas as fotos muitas vezes).
+        let kinds = photos.map { $0.sceneLabels != nil ? SceneClassifier.assess($0) : nil }
 
-        // Previsão por semelhança com distâncias pré-calculadas (sem olhar a resposta).
-        func neighborPlans(_ weights: NeighborWeights) -> [EditPlan?] {
+        // As fotos parecidas de cada uma, só entre as que ficaram fora da parte dela.
+        func nearest(_ weights: NeighborWeights) -> [[Neighbor]] {
             var plannerSettings = evaluationSettings
             plannerSettings.neighborWeights = weights
-            plannerSettings.method = .neighbors
             let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings, context: evaluationContext, typicality: typicality)
-            return (0..<n).map { i in
-                let nearby = neighbors(i, sample: sample, photos: photos, scenes: scenes, distances: distances, foldOf: foldOf, planner: planner)
-                return planner.planFromExamples(photos[i], method: .neighbors, neighbors: nearby)
-            }
+            return (0..<n).map { neighbors($0, sample: sample, photos: photos, scenes: kinds, distances: distances, foldOf: foldOf, planner: planner) }
         }
-        func evaluate(_ plans: [EditPlan?]) -> Evaluation {
+        // A primeira etapa da conta: cada foto sozinha, pela semelhança.
+        func firstStep(_ weights: NeighborWeights, _ nearby: [[Neighbor]]) -> [EditPlan?] {
+            var plannerSettings = evaluationSettings
+            plannerSettings.neighborWeights = weights
+            let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings, context: evaluationContext, typicality: typicality)
+            return (0..<n).map { planner.planFromExamples(photos[$0], method: .neighbors, neighbors: nearby[$0]) }
+        }
+        func calibrationScore(_ weights: NeighborWeights) -> Double {
             var evaluation = Evaluation(countMonochrome: hasBothColorKinds)
-            for (i, plan) in plans.enumerated() {
-                if let plan { evaluation.add(plan: plan, actual: sample[i], style: styleOf[i], recent: recentFlags.flags[i]) }
+            for (i, plan) in firstStep(weights, nearest(weights)).enumerated() {
+                if let plan { evaluation.add(plan: plan, actual: sample[i]) }
+            }
+            return evaluation.metrics.score
+        }
+
+        // O P&B das regras de cena, como o app escolheria sem ver a parte medida.
+        let monochromeOf = (0..<folds.count).map { fold in
+            Monochrome.preferredPreset(presets: presets, examples: (0..<n).filter { foldOf[$0] != fold }.map { sample[$0] }, configuredID: settings.sceneRules.monochromePresetID)?.id
+        }
+        // O resultado final, do jeito que chega ao Lightroom: cada evento é
+        // editado inteiro (cenas, P&B, temperatura e exposição alinhadas) só
+        // com o que o app aprendeu nas outras partes.
+        func finalResult(_ method: PredictionMethod, _ weights: NeighborWeights, _ nearby: [[Neighbor]], corrections: [[String: Double]] = [], models: [TrainedModel?] = []) -> Evaluation {
+            var evaluation = Evaluation(countMonochrome: hasBothColorKinds)
+            for fold in 0..<folds.count {
+                var plannerSettings = evaluationSettings
+                plannerSettings.neighborWeights = weights
+                plannerSettings.method = method
+                plannerSettings.sceneRules.monochromePresetID = monochromeOf[fold]
+                var planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings, model: models.isEmpty ? nil : models[fold], context: evaluationContext, typicality: typicality)
+                for event in layout {
+                    let scenes = event.scenes.map { $0.filter { foldOf[$0] == fold } }.filter { !$0.isEmpty }
+                    let members = scenes.flatMap { $0 }
+                    guard !members.isEmpty else { continue }
+                    planner.prepared = EditPlanner.Prepared(
+                        neighbors: Dictionary(uniqueKeysWithValues: members.map { (photos[$0].id, nearby[$0]) }),
+                        corrections: corrections.isEmpty ? [:] : Dictionary(uniqueKeysWithValues: members.map { (photos[$0].id, corrections[$0]) })
+                    )
+                    let plans = planner.planAll(members.map { photos[$0] }, groups: scenes.map { $0.map { photos[$0].id } })
+                    for i in members {
+                        if let plan = plans[photos[i].id] { evaluation.add(plan: plan, actual: sample[i], style: styleOf[i], recent: recentFlags.flags[i]) }
+                    }
+                }
             }
             return evaluation
-        }
-        func evaluateNeighbors(_ weights: NeighborWeights) -> Evaluation {
-            evaluate(neighborPlans(weights))
         }
 
         // 1. Calibração dos pesos da semelhança (descida coordenada).
         var weights = settings.neighborWeights
-        var bestNeighbors = evaluateNeighbors(weights)
         if calibrate && n >= 40 {
+            var bestScore = calibrationScore(weights)
             var grids: [(WritableKeyPath<NeighborWeights, Double>?, WritableKeyPath<NeighborWeights, Int>?, [Double])] = [
                 (nil, \NeighborWeights.neighbors, [3, 5, 7, 9, 13, 19]),
                 (\NeighborWeights.iso, nil, [0, 0.04, 0.08, 0.16, 0.32]),
@@ -235,13 +278,23 @@ public enum LearningTrainer {
                         if let doublePath { candidate[keyPath: doublePath] = value }
                         if let intPath { candidate[keyPath: intPath] = Int(value) }
                         guard candidate != weights else { continue }
-                        let result = evaluateNeighbors(candidate)
-                        if result.metrics.score < bestNeighbors.metrics.score - 1e-9 {
+                        let score = calibrationScore(candidate)
+                        if score < bestScore - 1e-9 {
                             weights = candidate
-                            bestNeighbors = result
+                            bestScore = score
                         }
                     }
                 }
+            }
+        }
+        var nearby = nearest(weights)
+        var bestNeighbors = finalResult(.neighbors, weights, nearby)
+        if weights != settings.neighborWeights {
+            // A calibração olha uma etapa só: fica se o resultado final também melhorar.
+            let previous = nearest(settings.neighborWeights)
+            let before = finalResult(.neighbors, settings.neighborWeights, previous)
+            if before.metrics.score <= bestNeighbors.metrics.score {
+                (weights, nearby, bestNeighbors) = (settings.neighborWeights, previous, before)
             }
         }
 
@@ -251,16 +304,10 @@ public enum LearningTrainer {
         var equipment: [EquipmentInsight] = []
         if n >= CorrectorTrainer.minimumExamples {
             progress("Aprendendo câmeras e lentes", 0.6)
-            var plans = neighborPlans(weights)
-            let training = CorrectorTrainer.train(examples: sample, predictions: plans.map { $0?.settings }, folds: foldOf, foldCount: folds.count, now: now)
+            let training = CorrectorTrainer.train(examples: sample, predictions: firstStep(weights, nearby).map { $0?.settings }, folds: foldOf, foldCount: folds.count, now: now)
             if let trained = training.corrector {
-                for i in plans.indices {
-                    guard var plan = plans[i] else { continue }
-                    EditPlanner.apply(training.crossValidated[i], to: &plan, photo: photos[i])
-                    plans[i] = plan
-                }
-                let corrected = evaluate(plans)
-                // Só fica com a correção se o resultado geral melhorar.
+                let corrected = finalResult(.neighbors, weights, nearby, corrections: training.crossValidated)
+                // Só fica com a correção se o resultado final melhorar.
                 if corrected.metrics.score < bestNeighbors.metrics.score {
                     bestNeighbors = corrected
                     corrector = trained
@@ -269,39 +316,24 @@ public enum LearningTrainer {
             }
         }
 
-        var results = [LearningReport.MethodResult(method: .neighbors, metrics: bestNeighbors.metrics)]
-        var evaluations: [PredictionMethod: Evaluation] = [.neighbors: bestNeighbors]
-
-        // 2. Modelo treinado, avaliado por evento/parte.
-        var plannerSettings = evaluationSettings
-        plannerSettings.neighborWeights = weights
-        var modelEvaluation = Evaluation(countMonochrome: hasBothColorKinds)
-        var combinedEvaluation = Evaluation(countMonochrome: hasBothColorKinds)
-        var anyModel = false
-        for fold in 0..<folds.count {
-            progress("Treinando o modelo", 0.6 + 0.3 * Double(fold) / Double(max(folds.count, 1)))
-            let trainExamples = (0..<n).filter { foldOf[$0] != fold }.map { sample[$0] }
-            let model = TrainedModel.train(examples: trainExamples, presets: presets, now: now, sampleWeight: { sampleWeight($0, context: evaluationContext, typicality: typicality) })
-            if model != nil { anyModel = true }
-            let planner = EditPlanner(presets: presets, examples: [], settings: plannerSettings, model: model, context: evaluationContext, typicality: typicality)
-            for i in 0..<n where foldOf[i] == fold {
-                let nearby = neighbors(i, sample: sample, photos: photos, scenes: scenes, distances: distances, foldOf: foldOf, planner: planner)
-                if let plan = planner.planFromExamples(photos[i], method: .model, neighbors: nearby) {
-                    modelEvaluation.add(plan: plan, actual: sample[i], style: styleOf[i], recent: recentFlags.flags[i])
-                }
-                if let plan = planner.planFromExamples(photos[i], method: .combined, neighbors: nearby) {
-                    combinedEvaluation.add(plan: plan, actual: sample[i], style: styleOf[i], recent: recentFlags.flags[i])
-                }
-            }
-        }
-        if anyModel {
-            results.append(.init(method: .model, metrics: modelEvaluation.metrics))
-            results.append(.init(method: .combined, metrics: combinedEvaluation.metrics))
-            evaluations[.model] = modelEvaluation
-            evaluations[.combined] = combinedEvaluation
+        // 2. Modelo treinado: um para cada parte, sem as fotos dela.
+        let models = (0..<folds.count).map { fold -> TrainedModel? in
+            progress("Treinando o modelo", 0.6 + 0.25 * Double(fold) / Double(max(folds.count, 1)))
+            let others = (0..<n).filter { foldOf[$0] != fold }.map { sample[$0] }
+            return TrainedModel.train(examples: others, presets: presets, now: now, sampleWeight: { sampleWeight($0, context: evaluationContext, typicality: typicality) })
         }
 
-        // 3. Comparação: só o preset padrão.
+        // 3. O resultado final de cada método.
+        progress(folds.grouped ? "Medindo em eventos que ficaram fora do treino" : "Medindo o resultado", 0.86)
+        var evaluations: [(method: PredictionMethod, evaluation: Evaluation)] = [(.neighbors, bestNeighbors)]
+        if models.contains(where: { $0 != nil }) {
+            evaluations.append((.model, finalResult(.model, weights, nearby, models: models)))
+            evaluations.append((.combined, finalResult(.combined, weights, nearby, models: models)))
+        }
+        let results = evaluations.map { LearningReport.MethodResult(method: $0.method, metrics: $0.evaluation.metrics) }
+        let (best, bestEvaluation) = evaluations.min { $0.evaluation.metrics.score < $1.evaluation.metrics.score } ?? (.neighbors, bestNeighbors)
+
+        // Para comparar: só o preset padrão, sem aprendizado.
         var baselineSettings = evaluationSettings
         baselineSettings.harmonizeExposure = false
         baselineSettings.harmonizeWhiteBalance = false
@@ -311,18 +343,15 @@ public enum LearningTrainer {
             baseline.add(plan: baselinePlanner.planFromPreset(photos[i], batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil)), actual: sample[i])
         }
 
-        let best = results.min(by: { $0.metrics.score < $1.metrics.score })?.method ?? .neighbors
-
         // 4. Modelo final com todos os exemplos.
         progress("Treinando o modelo final", 0.92)
         let finalTypicality = ExampleWeighting.typicality(usable)
         let finalModel = TrainedModel.train(examples: usable, presets: presets, now: now, sampleWeight: { sampleWeight($0, context: evaluationContext, typicality: finalTypicality) })
 
         let names = Dictionary(presets.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        let perPreset = (evaluations[best] ?? bestNeighbors).perPreset
+        let perPreset = bestEvaluation.perPreset
             .map { LearningReport.PresetResult(presetID: $0.key, name: names[$0.key] ?? "Preset", count: $0.value.count, correct: $0.value.correct) }
-            .sorted { $0.count > $1.count }
-        let bestEvaluation = evaluations[best] ?? bestNeighbors
+            .sorted { ($1.count, $0.name, $0.presetID) < ($0.count, $1.name, $1.presetID) }
         let presetsByID = Dictionary(presets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let confusions = bestEvaluation.confusions
             .compactMap { pair, count -> LearningReport.PresetConfusion? in
@@ -335,7 +364,7 @@ public enum LearningTrainer {
                     nearlyEqual: PresetSimilarity.nearlyEqual(presetsByID[parts[0]], presetsByID[parts[1]])
                 )
             }
-            .sorted { $0.count > $1.count }
+            .sorted { ($1.count, $0.actualName, $0.predictedName) < ($0.count, $1.actualName, $1.predictedName) }
         let styleResults: [LearningReport.StyleResult] = context.styleBook.isActive
             ? context.styleBook.styles.compactMap { style in
                 guard let tally = bestEvaluation.byStyle[style.id], tally.presetTotal + tally.exposureCount > 0 else { return nil }
@@ -345,7 +374,7 @@ public enum LearningTrainer {
 
         var report = LearningReport(
             createdAt: now,
-            exampleCount: usable.count,
+            exampleCount: allExamples.count,
             evaluatedCount: n,
             folds: folds.count,
             groupedByEvent: folds.grouped,
@@ -363,6 +392,7 @@ public enum LearningTrainer {
             equipment: equipment.isEmpty ? nil : equipment,
             currentExampleCount: usable.filter(\.hasCurrentAnalysis).count
         )
+        report.measurement = LearningReport.currentMeasurement
         report.styles = styleResults.isEmpty ? nil : styleResults
         report.confusions = confusions.isEmpty ? nil : Array(confusions.prefix(8))
         if recentFlags.eventCount > 0, let recent = bestEvaluation.recentTally, recent.exposureCount > 0 {
@@ -381,29 +411,74 @@ public enum LearningTrainer {
         var grouped: Bool
     }
 
-    /// Separa as fotos em partes. Se houver pelo menos 3 eventos, cada evento
-    /// fica inteiro numa parte (assim fotos da mesma sequência não "colam").
-    static func makeFolds(_ examples: [ExampleRecord], maximum: Int = 5) -> Folds {
-        let sources = Dictionary(grouping: examples.indices, by: { examples[$0].source ?? "" })
-        let validSources = sources.filter { !$0.key.isEmpty && $0.value.count >= 3 }
-        if validSources.count >= 3 {
-            let foldCount = min(maximum, validSources.count)
-            var assignment = [Int](repeating: 0, count: examples.count)
-            var sizes = [Int](repeating: 0, count: foldCount)
-            // Maiores eventos primeiro, sempre na parte menor (equilibra).
-            for (_, indices) in sources.sorted(by: { $0.value.count > $1.value.count }) {
-                let fold = sizes.enumerated().min(by: { $0.element < $1.element })!.offset
-                for index in indices { assignment[index] = fold }
-                sizes[fold] += indices.count
+    /// As fotos de exemplo que se comparam entre si e com as fotos novas: as
+    /// que têm a impressão digital que este Mac faz (em geral, todas). Se forem
+    /// poucas, o maior grupo com a mesma conta.
+    static func comparable(_ examples: [ExampleRecord], revision: Int = FeaturePrint.revision) -> [ExampleRecord] {
+        let current = examples.filter { $0.hasPrint(revision: revision) }
+        if current.count >= minimumExamples { return current }
+        let kinds = examples.map { $0.featurePrint.isEmpty ? "" : "\($0.knownPrintRevision)/\($0.featurePrint.count)" }
+        let counts = Dictionary(kinds.filter { !$0.isEmpty }.map { ($0, 1.0) }, uniquingKeysWith: +)
+        guard let largest = counts.highest?.key else { return [] }
+        return zip(examples, kinds).filter { $0.1 == largest }.map(\.0)
+    }
+
+    /// As cenas de cada evento (posições em `examples`), em ordem fixa.
+    static func scenes(of examples: [ExampleRecord], photos: [PhotoAnalysis]) -> [(source: String, scenes: [[Int]])] {
+        Dictionary(grouping: examples.indices, by: { examples[$0].source ?? "" })
+            .sorted { $0.key < $1.key }
+            .map { source, members in
+                let shots = members.map { index -> PhotoAnalysis in
+                    var photo = photos[index]
+                    photo.id = String(index)
+                    return photo
+                }
+                return (source, EditPlanner.sceneGroups(shots).map { $0.compactMap { Int($0) } })
             }
-            return Folds(assignment: assignment, count: foldCount, grouped: true)
+    }
+
+    /// Até `limit` fotos, sorteando cenas inteiras: assim a medida também vale
+    /// para o que o app alinha entre as fotos da mesma cena.
+    static func pick(_ examples: [ExampleRecord], limit: Int) -> [ExampleRecord] {
+        guard examples.count > limit else { return examples }
+        var generator = SplitMix64(seed: 7)
+        var chosen: [Int] = []
+        for scene in scenes(of: examples, photos: examples.map(\.analysis)).flatMap(\.scenes).shuffled(using: &generator) {
+            guard chosen.count < limit else { break }
+            chosen += scene.prefix(limit - chosen.count)
         }
-        var generator = SplitMix64(seed: 11)
-        let order = Array(examples.indices).shuffled(using: &generator)
-        let foldCount = min(maximum, max(2, examples.count / 4))
+        return chosen.sorted().map { examples[$0] }
+    }
+
+    /// Separa as fotos em partes. Com 3 eventos ou mais (ou 2 com bastante
+    /// foto), cada evento fica inteiro numa parte: o app é medido em eventos
+    /// que não viu. Com um evento só, cada cena fica inteira numa parte, para
+    /// uma foto não ser medida com a vizinha dela.
+    static func makeFolds(_ examples: [ExampleRecord], scenes: [[Int]]? = nil, maximum: Int = 5) -> Folds {
+        let sources = Dictionary(grouping: examples.indices, by: { examples[$0].source ?? "" })
+        let events = sources.filter { !$0.key.isEmpty && $0.value.count >= 3 }
+        let grouped = events.count >= 3 || (events.count == 2 && events.values.allSatisfy { $0.count >= minimumExamples })
+        let foldCount = min(maximum, grouped ? events.count : max(2, examples.count / 4))
+
+        var units: [[Int]]
+        if grouped {
+            // Maiores eventos primeiro, sempre na parte menor (equilibra).
+            units = sources.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map(\.value)
+        } else {
+            units = scenes ?? []
+            // Poucas cenas, ou uma que é quase tudo: separa foto por foto.
+            if units.count < foldCount * 2 || (units.map(\.count).max() ?? 0) * 2 > examples.count { units = examples.indices.map { [$0] } }
+            var generator = SplitMix64(seed: 11)
+            units.shuffle(using: &generator)
+        }
         var assignment = [Int](repeating: 0, count: examples.count)
-        for (position, index) in order.enumerated() { assignment[index] = position % foldCount }
-        return Folds(assignment: assignment, count: foldCount, grouped: false)
+        var sizes = [Int](repeating: 0, count: foldCount)
+        for unit in units {
+            let fold = sizes.enumerated().min { $0.element < $1.element }!.offset
+            for index in unit { assignment[index] = fold }
+            sizes[fold] += unit.count
+        }
+        return Folds(assignment: assignment, count: foldCount, grouped: grouped)
     }
 
     /// Distâncias entre as "impressões digitais" de todas as fotos (n × n).
@@ -443,7 +518,7 @@ public enum LearningTrainer {
         let events = bySource.filter { !$0.key.isEmpty }
         guard events.count >= 4 else { return ([Bool](repeating: false, count: examples.count), 0) }
         let ordered = events.map { source, indices in (source, indices.map { examples[$0].editDate }.max() ?? .distantPast) }
-            .sorted { $0.1 > $1.1 }
+            .sorted { ($1.1, $0.0) < ($0.1, $1.0) }
         let take = max(1, Int((Double(ordered.count) * 0.25).rounded()))
         let recent = Set(ordered.prefix(take).map(\.0))
         return (examples.map { recent.contains($0.source ?? "") }, take)
@@ -576,7 +651,8 @@ public enum LearningTrainer {
             if let error = result.tintError { score += error / 8 * 0.2 }
             if let accuracy = result.monochromeAccuracy { score += (1 - accuracy) * 0.6 }
             // Os outros ajustes também contam (textura, contraste, realces...): 10 pontos de erro ≈ 0,06.
-            for (_, error) in result.parameterErrors { score += error / 10 * 0.06 }
+            // Sempre na mesma ordem: somar noutra muda a última casa da nota.
+            for key in LearningTrainer.reportedParameters { score += (result.parameterErrors[key] ?? 0) / 10 * 0.06 }
             result.score = score
             return result
         }

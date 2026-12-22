@@ -27,6 +27,14 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **Na dúvida, manter.** Ao aprender com as suas revisões, perder uma foto boa agora pesa mais do que deixar passar uma ruim.
 - O app avisa quando as horas das câmeras não combinam.
 
+### Edição (0.11.0)
+- **A exposição não depende mais do tom de pele.** Ao levar a sua edição para outra foto da mesma cena, o app parte da câmera (ISO, velocidade e abertura) e do fundo. O rosto só faz um ajuste fino, de até 0,3 EV.
+- **Mesma câmera e mesma cena, a mesma temperatura**, exata, em Kelvin. Se você já editou uma foto da cena, vale a sua.
+- **P&B pelo que o preset faz**, e não pelo nome da pasta. A intensidade "Natural" não mexe mais num P&B, e "bastidores" pede provas diferentes: uma câmera e um tripé, por exemplo.
+- **Presets reconhecidos direito.** Um ajuste em zero não conta mais como prova e, num empate, a escolha é sempre a mesma.
+- **A precisão agora é a do resultado que chega ao Lightroom**, medida em eventos que o app não viu no treino. Os perfis são medidos de novo sozinhos, em segundo plano.
+- **O aprendizado fica protegido se a Apple mudar** a conta que diz se duas fotos se parecem.
+
 ### Evento (0.11.0)
 - **As fotos primeiro.** Os avisos cabem numa linha, e só um botão fica em destaque por vez: "Revisar" e, quando não falta nenhuma, "Abrir no Lightroom".
 - **Painel ao lado das fotos** com três partes: Foto (decisão, motivo e edição), Seleção e Edição. Você muda os ajustes do evento e vê as fotos mudarem.

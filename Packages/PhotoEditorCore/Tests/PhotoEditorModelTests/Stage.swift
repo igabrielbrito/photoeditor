@@ -55,8 +55,11 @@ final class FakeAnalyzer: PhotoAnalyzing, @unchecked Sendable {
     private var seen: [String] = []
     private var gate: (@Sendable (Int) -> Void)?
     private var brokenPhotos: Set<String> = []
+    private var revision = FeaturePrint.revision
 
     var analyzed: [String] { lock.withLock { seen } }
+    /// A conta de impressão digital que este Mac de mentira faz.
+    var printRevision: Int { get { lock.withLock { revision } } set { lock.withLock { revision = newValue } } }
     /// Chamado antes de cada foto, com quantas já foram.
     func onEach(_ action: (@Sendable (Int) -> Void)?) { lock.withLock { gate = action } }
     func fail(_ ids: Set<String>) { lock.withLock { brokenPhotos = ids } }
@@ -73,8 +76,19 @@ final class FakeAnalyzer: PhotoAnalyzing, @unchecked Sendable {
         }
         action?(count)
         guard !isBroken, FileManager.default.fileExists(atPath: url.path) else { throw Unreadable() }
-        return Self.analysis(id)
+        var analysis = Self.analysis(id)
+        analysis.featurePrint = Self.print(id, revision: printRevision)
+        analysis.printRevision = printRevision
+        return analysis
     }
+
+    /// Cada conta dá números diferentes para a mesma foto.
+    static func print(_ id: String, revision: Int) -> [Float] {
+        let number = Double(number(id))
+        return (0..<16).map { Float($0) * Float(number) * 0.004 + Float(revision - FeaturePrint.revision) }
+    }
+
+    func featurePrint(of image: URL) -> [Float]? { Self.print(image.deletingPathExtension().lastPathComponent, revision: printRevision) }
 
     static func analysis(_ id: String) -> PhotoAnalysis {
         let number = Double(number(id))
@@ -93,6 +107,7 @@ final class FakeAnalyzer: PhotoAnalyzing, @unchecked Sendable {
         )
         analysis.tone = ToneStats(p5: 0.05, p50: 0.3, p95: 0.8, localContrast: 0.1, haze: 0.1, brightLights: 0, coloredLights: 0)
         analysis.meteringVersion = 2
+        analysis.printRevision = FeaturePrint.revision
         return analysis
     }
 

@@ -37,8 +37,9 @@ public enum Stats {
     }
 
     public static func euclideanDistance(_ a: [Float], _ b: [Float]) -> Double {
-        let count = min(a.count, b.count)
-        guard count > 0 else { return .infinity }
+        // Tamanhos diferentes são contas diferentes: não se comparam.
+        let count = a.count
+        guard count > 0, count == b.count else { return .infinity }
         var sum: Float = 0
         a.withUnsafeBufferPointer { pa in
             b.withUnsafeBufferPointer { pb in

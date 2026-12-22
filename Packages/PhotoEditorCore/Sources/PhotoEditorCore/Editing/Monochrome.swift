@@ -5,17 +5,26 @@ public enum Monochrome {
     /// Palavras que costumam aparecer no nome de presets e perfis P&B.
     static let nameHints = ["p&b", "p & b", "pb ", " pb", "b&w", "b & w", "bw ", " bw", "preto e branco", "preto & branco", "black & white", "black and white", "monochrome", "monocrom", "mono ", " mono", "noir", "grayscale", "greyscale"]
 
-    /// A edição deixa a foto em preto e branco.
+    /// A edição deixa a foto em preto e branco: pela conversão, pela saturação
+    /// zerada (a geral ou a de todas as cores) ou pelo perfil.
     public static func isMonochrome(_ settings: DevelopSettings) -> Bool {
         if settings.values["ConvertToGrayscale"]?.lowercased() == "true" { return true }
         if let saturation = settings.double("Saturation"), saturation <= -100 { return true }
+        if DevelopCatalog.colors.allSatisfy({ (settings.double("SaturationAdjustment" + $0) ?? 0) <= -100 }) { return true }
         if let look = settings.element("Look"), lookIsMonochrome(look) { return true }
         if let profile = settings.values["CameraProfile"], nameLooksMonochrome(profile) { return true }
         return false
     }
 
     static func lookIsMonochrome(_ look: XMPNode) -> Bool {
-        names(in: look).contains(where: nameLooksMonochrome)
+        convertsToGrayscale(look) || names(in: look).contains(where: nameLooksMonochrome)
+    }
+
+    /// O perfil converte para P&B (`crs:ConvertToGrayscale` nos ajustes dele).
+    private static func convertsToGrayscale(_ node: XMPNode) -> Bool {
+        if node.attribute("crs:ConvertToGrayscale")?.lowercased() == "true" { return true }
+        if node.name == "crs:ConvertToGrayscale", node.text?.lowercased() == "true" { return true }
+        return node.children.contains(where: convertsToGrayscale)
     }
 
     /// Todos os `crs:Name` (atributo ou elemento) dentro de um nó.
@@ -38,9 +47,18 @@ public enum Monochrome {
 
     private static let knownNames = Remembered<String, Bool>(limit: 500)
 
-    /// O preset é de preto e branco (pelo ajuste ou pelo nome).
+    /// O preset é de preto e branco? Vale o que ele faz, nunca o nome da pasta.
+    /// O nome dele só decide quando a conversão está dentro de um perfil
+    /// criativo que o app não sabe ler.
     public static func isMonochrome(_ preset: LightroomPreset) -> Bool {
-        isMonochrome(preset.settings) || nameLooksMonochrome(preset.name) || (preset.group.map(nameLooksMonochrome) ?? false)
+        if isMonochrome(preset.settings) { return true }
+        guard let look = preset.settings.element("Look"), usesUnknownLook(look) else { return false }
+        return nameLooksMonochrome(preset.name)
+    }
+
+    /// Um perfil criativo com nome próprio (e não o "Adobe Color" de sempre).
+    private static func usesUnknownLook(_ look: XMPNode) -> Bool {
+        names(in: look).contains { !DevelopCatalog.defaultLooks.contains($0.lowercased()) && !$0.lowercased().hasPrefix("adobe ") }
     }
 
     /// Preset P&B a usar: o escolhido no perfil; senão o P&B que você mais usa

@@ -131,7 +131,10 @@ public extension AppModel {
 }
 
 extension AppModel {
-    func trainNow(profileID: UUID, announce: Bool) async {
+    /// - Parameters:
+    ///   - announce: mostra o resultado numa janela (você pediu).
+    ///   - notify: sem janela, avisa pela Central de Notificações.
+    func trainNow(profileID: UUID, announce: Bool, notify: Bool = true) async {
         defer { training = nil }
         await profileLoads[profileID]?.value
         let store = profileStore
@@ -146,9 +149,10 @@ extension AppModel {
         log.write("treino com \(examples.count) exemplos")
         let presets = presets[profileID] ?? [], settings = profile.editing, started = Date()
         let context = PlanningContext(styleBook: profile.styleBook, recency: profile.editing.recency, now: started)
+        let revision = tools.analyzer(nil, false, true).printRevision
         let outcome = await Task.detached(priority: .utility) { [weak self] in
             var lastUpdate = Date.distantPast
-            var outcome = LearningTrainer.run(examples: examples, presets: presets, settings: settings, context: context) { stage, fraction in
+            var outcome = LearningTrainer.run(examples: examples, presets: presets, settings: settings, context: context, printRevision: revision) { stage, fraction in
                 let now = Date()
                 guard now.timeIntervalSince(lastUpdate) > 0.15 || fraction >= 1 else { return }
                 lastUpdate = now
@@ -176,7 +180,7 @@ extension AppModel {
         log.write("treino pronto em \(Int(Date().timeIntervalSince(started))) s")
         if announce {
             alert = AppAlert(title: "Treino concluído", message: report.shortSummary)
-        } else {
+        } else if notify {
             mac.notify(title: "Perfil \(updated.name) atualizado", body: report.shortSummary)
         }
     }

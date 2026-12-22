@@ -97,7 +97,10 @@ extension AppModel {
         guard isReady, !place.isDemo else { return }
         Task { [weak self] in
             guard let self else { return }
-            if await self.loadPhotos(of: id) { self.refreshSession(id) }
+            if await self.loadPhotos(of: id) {
+                self.refreshSession(id)
+                await self.refreshPrints(ofEvent: id)
+            }
             self.releaseUnused()
         }
     }
@@ -116,6 +119,7 @@ extension AppModel {
         keep.formUnion(calculations.keys)
         keep.formUnion(reviewWork.keys)
         keep.formUnion(reviewTimers.keys)
+        keep.formUnion(refreshingPrints)
         let store = sessionStore
         for index in sessions.indices where sessions[index].isLoaded && !keep.contains(sessions[index].id) {
             let id = sessions[index].id
