@@ -57,7 +57,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Nada se perde (0.11.0)
 - **⌘Z no app inteiro**: decisões, ajustes, "Remover da Lista", perfis apagados. A tecla U volta mesmo para a decisão do app.
-- **Eventos grandes muito mais leves.** Um evento de 3 mil fotos ocupa cerca de um quarto do espaço em disco, e só os que você abre ficam na memória.
+- **Eventos grandes muito mais leves.** Num evento de 3 mil fotos, cada escolha sua grava menos de 0,1 MB, em vez dos mais de 30 MB do evento inteiro, e só os eventos que você abre ficam na memória.
 - **O que o app aprendeu não some mais.** Se um arquivo estragar, ele é separado, o que está bom é recuperado e o app avisa. Há cópias automáticas dos seus dados.
 - **Ajustes › Dados**, nova: voltar a uma cópia, exportar tudo e **Salvar Diagnóstico**, um registro sem fotos nem nomes, para descobrir a causa quando algo travar.
 - Na primeira abertura, os eventos passam para o formato novo. O app guarda antes uma cópia dos seus dados.
