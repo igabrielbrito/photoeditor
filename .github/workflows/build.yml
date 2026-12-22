@@ -171,6 +171,14 @@ jobs:
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
           scripts/importacao.sh "$APP" shots/importacao
 
+      - name: Medir a velocidade com 3.000 fotos
+        # Não tem limite de tempo por item (a máquina do CI é virtual): serve para
+        # comparar versões. Só falha se o app fechar ou travar de vez.
+        if: steps.meta.outputs.config == 'Dev' && !(inputs.quick && inputs.machine)
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          scripts/velocidade.sh "$APP" velocidade
+
       - uses: actions/upload-artifact@v4
         if: "!cancelled() && (steps.windows.outcome == 'success' || steps.windows.outcome == 'failure')"
         with:

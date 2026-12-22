@@ -339,6 +339,9 @@ struct SessionView: View {
     // MARK: - Capturas de tela
 
     private func prepareDemo(_ visible: [SessionPhoto]) {
+        #if DEMO
+        EventScreen.current = screen
+        #endif
         if Demo.opensEditing {
             Demo.opensEditing = false
             screen.show(.editing)

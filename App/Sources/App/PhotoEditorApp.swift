@@ -77,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Snapshot.scheduleIfRequested()
         WindowTest.startIfRequested()
         ImportTest.startIfRequested()
+        SpeedTest.startIfRequested()
         #endif
         Launch.run(.shared)
         Task {

@@ -7,7 +7,8 @@ import PhotoEditorModel
 /// analisadas e um perfil com presets. Usado para capturas de tela e para
 /// testar a interface sem cartão nem fotos de verdade. Só no canal Dev.
 ///
-/// `--screen <tela>` escolhe a tela inicial (as telas estão em `open`).
+/// `--screen <tela>` escolhe a tela inicial (as telas estão em `open`), e
+/// `--photos <n>`, o tamanho do evento principal.
 @MainActor
 enum DemoData {
     /// Mantém a simulação viva enquanto o app roda.
@@ -26,7 +27,7 @@ enum DemoData {
         let sunday = calendar.nextDate(after: Date().addingTimeInterval(-8 * 86400), matching: DateComponents(hour: 19, minute: 30, weekday: 1), matchingPolicy: .nextTime) ?? Date()
         let wednesday = calendar.nextDate(after: sunday.addingTimeInterval(-7 * 86400), matching: DateComponents(hour: 20, minute: 0, weekday: 4), matchingPolicy: .nextTime) ?? Date()
 
-        let main = makeSession(name: "Culto Domingo Noite", date: sunday, count: 64, seed: 1, profile: profile, presets: presets, in: model)
+        let main = makeSession(name: "Culto Domingo Noite", date: sunday, count: AppInfo.argument("--photos").flatMap(Int.init) ?? 64, seed: 1, profile: profile, presets: presets, in: model)
         let older = makeSession(name: "Culto Quarta Noite", date: wednesday, count: 36, seed: 7, profile: profile, presets: presets, in: model)
         var running = makeSession(name: "Conferência de Jovens", date: Date(), count: 48, seed: 13, profile: profile, presets: presets, in: model)
         running.status = .analyzing
@@ -185,7 +186,11 @@ enum DemoData {
             let hue = Double.random(in: 0...1, using: &rng)
             let sharp = index % 11 == 5 ? 18.0 : Double.random(in: 180...900, using: &generator)
             let bright = index % 17 == 9 ? 0.86 : Double.random(in: 0.18...0.45, using: &generator)
-            if let image = SampleImages.stage(hue: hue, brightness: bright, blur: sharp < 50, variant: index, generator: &generator) {
+            if index >= 64 {
+                // Num evento enorme, os desenhos se repetem.
+                let drawn = String(format: "IMG_%04ld.CR2.jpg", 4200 + index % 64)
+                try? FileManager.default.linkItem(at: thumbnails.appendingPathComponent(drawn), to: thumbnails.appendingPathComponent(fileName + ".jpg"))
+            } else if let image = SampleImages.stage(hue: hue, brightness: bright, blur: sharp < 50, variant: index, generator: &generator) {
                 PhotoAnalyzer.writeJPEG(image, to: thumbnails.appendingPathComponent(fileName + ".jpg"))
             }
             // Bastidores (câmera, tripé, mesa de som), caretas, sorrisos e mãos levantadas.

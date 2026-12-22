@@ -1,0 +1,155 @@
+#if DEMO
+import AppKit
+import PhotoEditorCore
+import PhotoEditorModel
+import SwiftUI
+
+/// `--speed-test <arquivo>`, com `--photos 3000`: usa um evento enorme como
+/// numa revisão de verdade e anota por quanto tempo o app ficou sem responder
+/// em cada coisa. O CI mostra os números (`scripts/velocidade.sh`).
+@MainActor
+enum SpeedTest {
+    static func startIfRequested() {
+        guard let path = AppInfo.argument("--speed-test") else { return }
+        _ = FileManager.default.createFile(atPath: path, contents: nil)
+        guard let file = FileHandle(forWritingAtPath: path) else { return }
+        Task {
+            await run { file.write(Data(($0 + "\n").utf8)) }
+            exit(0)
+        }
+    }
+
+    private static let pulse = Pulse()
+
+    private static func run(_ note: @escaping (String) -> Void) async {
+        let model = AppModel.shared
+        await wait(4000)
+        guard let id = model.sessions.max(by: { $0.summary.photos < $1.summary.photos })?.id,
+              let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && $0.frame.width > 300 }) else {
+            return note("nenhum evento")
+        }
+        note(Format.photos(model.session(id)?.summary.photos ?? 0))
+
+        /// Faz uma coisa e mede quanto a janela demorou a responder, até um tempo depois dela.
+        func measure(_ name: String, then rest: Int = 1200, _ action: () async -> Void) async {
+            _ = pulse.take()
+            await action()
+            await wait(rest)
+            let waits = pulse.take()
+            let slow = waits.filter { $0 > 50 }
+            var line = "\(name): \(Int((waits.max() ?? 0).rounded())) ms no pior momento"
+            if !slow.isEmpty {
+                let total = Int(slow.reduce(0, +))
+                line += ", \(slow.count) \(slow.count == 1 ? "vez" : "vezes") acima de 50 ms (\(total) ms ao todo)"
+            }
+            note(line)
+        }
+
+        await measure("parado") {}
+        await measure("abrir o evento", then: 2500) { model.selection = .session(id) }
+        var rolled = false
+        await measure("rolar as fotos") { rolled = await scroll(window) }
+        if !rolled { note("não achei as miniaturas para rolar") }
+        await measure("mostrar só as rejeitadas") { EventScreen.current?.filter.show = .rejected }
+        await measure("mostrar todas") { EventScreen.current?.filter.show = .all }
+        await measure("andar pelas miniaturas") { await press(["\u{F703}"], times: 30, every: 60, in: window) }
+        await measure("decidir nas miniaturas") { await press(["p", "x"], times: 20, every: 120, in: window) }
+        let ids = Set((model.session(id)?.photos ?? []).prefix(1000).map(\.id))
+        await measure("rejeitar 1.000 de uma vez") { model.setVerdict(.reject, for: ids, in: id) }
+        await measure("desfazer") { _ = await model.undoNow() }
+        await measure("mudar a seleção do evento", then: 3000) {
+            guard let session = model.session(id) else { return }
+            var settings = model.cullingSettings(for: session)
+            settings.duplicates = settings.duplicates == .reject ? .flag : .reject
+            model.applyCulling(settings, to: id)
+        }
+        await measure("abrir a revisão", then: 2500) {
+            UserDefaults.standard.set(true, forKey: "reviewShortcutsShown")
+            model.requestReview(id, scope: .all)
+            MainWindow.review?(id)
+        }
+        if let review = NSApp.windows.first(where: { $0.isReview && $0.isVisible }) {
+            review.makeKeyAndOrderFront(nil)
+            await measure("decidir na revisão") { await press(["\u{F703}", "\u{F702}"], times: 40, every: 120, in: review) }
+            await measure("fechar a revisão") { review.close() }
+        } else {
+            note("a revisão não abriu")
+        }
+        await measure("sair do evento") { model.selection = .home }
+        await measure("abrir de novo", then: 2500) { model.selection = .session(id) }
+        note("fim")
+    }
+
+    /// Rola as miniaturas até o meio do evento e volta, como no trackpad.
+    private static func scroll(_ window: NSWindow) async -> Bool {
+        var scrolls: [NSScrollView] = []
+        func visit(_ view: NSView) {
+            if let scroll = view as? NSScrollView { scrolls.append(scroll) }
+            view.subviews.forEach(visit)
+        }
+        window.contentView.map(visit)
+        guard let grid = scrolls.max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }) else { return false }
+        let start = grid.contentView.bounds.origin
+        for step in Array(0..<60) + (0..<60).reversed() {
+            grid.contentView.scroll(to: NSPoint(x: start.x, y: start.y + Double(step) * 90))
+            grid.reflectScrolledClipView(grid.contentView)
+            await wait(16)
+        }
+        return true
+    }
+
+    private static func press(_ keys: [String], times: Int, every milliseconds: Int, in window: NSWindow) async {
+        for index in 0..<times {
+            let key = keys[index % keys.count]
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0) else { continue }
+                NSApp.sendEvent(event)
+            }
+            await wait(milliseconds)
+        }
+    }
+
+    private static func wait(_ milliseconds: Int) async {
+        try? await Task.sleep(for: .milliseconds(milliseconds))
+    }
+}
+
+/// Chama a thread da janela o tempo todo e guarda quanto ela demora a atender.
+private final class Pulse: @unchecked Sendable {
+    private let lock = NSLock()
+    private var waits: [Double] = []
+
+    init() {
+        let thread = Thread { [weak self] in
+            while let self {
+                let sent = DispatchTime.now().uptimeNanoseconds
+                let answered = DispatchSemaphore(value: 0)
+                DispatchQueue.main.async {
+                    self.answered(after: Double(DispatchTime.now().uptimeNanoseconds - sent) / 1_000_000)
+                    answered.signal()
+                }
+                answered.wait()
+                usleep(2000)
+            }
+        }
+        thread.qualityOfService = .userInteractive
+        thread.start()
+    }
+
+    private func answered(after milliseconds: Double) {
+        lock.lock()
+        waits.append(milliseconds)
+        lock.unlock()
+    }
+
+    /// As esperas desde a última vez, em milésimos de segundo.
+    func take() -> [Double] {
+        lock.lock()
+        defer {
+            waits = []
+            lock.unlock()
+        }
+        return waits
+    }
+}
+#endif

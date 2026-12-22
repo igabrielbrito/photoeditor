@@ -33,6 +33,11 @@ final class EventScreen {
         self.sessionID = sessionID
     }
 
+    #if DEMO
+    /// A tela à vista, para o teste de velocidade.
+    static weak var current: EventScreen?
+    #endif
+
     /// Mostra uma parte do painel (e esconde, se ela já estava à vista).
     func toggle(_ part: EventPanel.Part) {
         let shown = UserDefaults.standard.object(forKey: Self.panelKey) as? Bool ?? true

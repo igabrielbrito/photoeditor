@@ -31,6 +31,8 @@ O número de build é o número da execução do CI.
    - mexe na janela em todas as telas (`scripts/janelas.sh`);
    - importa um cartão de mentira de verdade, do cartão ao XMP, com o app
      caindo no meio e continuando (`scripts/importacao.sh`);
+   - usa um evento de 3.000 fotos e anota quanto o app demora a responder
+     (`scripts/velocidade.sh`);
    - tira as capturas (`scripts/capturas.sh`);
    - atualiza a versão publicada para este build, pelo próprio app, e este
      build por ele mesmo (`scripts/atualizacao.sh`).
