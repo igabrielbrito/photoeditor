@@ -58,14 +58,26 @@ public enum EventNaming {
     }
 }
 
-/// Nomes curtos de câmera para resolver conflitos de nome de arquivo.
+/// Nomes curtos de câmera, para as telas e para os arquivos.
 public enum CameraNames {
-    /// "Canon EOS 5D Mark III" → "5DIII"; "Canon EOS 6D" → "6D"; "NIKON Z 6_2" → "Z6_2".
-    public static func shortName(_ model: String) -> String {
+    /// "Canon EOS 5D Mark III" → "5D Mark III"
+    public static func displayName(_ model: String) -> String {
+        let name = withoutBrand(model).trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? model : name
+    }
+
+    private static func withoutBrand(_ model: String) -> String {
         var name = " " + model + " "
         for brand in ["Canon", "CANON", "EOS", "NIKON CORPORATION", "NIKON", "Nikon", "SONY", "Sony", "FUJIFILM", "Fujifilm", "Panasonic", "OLYMPUS", "OM Digital Solutions", "Leica", "LEICA", "DIGITAL"] {
             name = name.replacingOccurrences(of: " \(brand) ", with: " ")
         }
+        return name
+    }
+
+    /// Para não repetir nome de arquivo: "Canon EOS 5D Mark III" → "5DIII";
+    /// "Canon EOS 6D" → "6D"; "NIKON Z 6_2" → "Z6_2".
+    public static func shortName(_ model: String) -> String {
+        var name = withoutBrand(model)
         for (long, short) in [("Mark IV", "IV"), ("Mark III", "III"), ("Mark II", "II"), ("Mark I", "I")] {
             name = name.replacingOccurrences(of: long, with: short)
         }

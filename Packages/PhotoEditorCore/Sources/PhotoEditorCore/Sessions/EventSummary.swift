@@ -4,10 +4,15 @@ import Foundation
 public struct CameraCount: Identifiable, Codable, Equatable, Sendable {
     public var identity: CameraIdentity
     public var count: Int
+    /// Da primeira à última foto, pelo relógio dela.
+    public var first: Date?
+    public var last: Date?
 
-    public init(identity: CameraIdentity, count: Int) {
+    public init(identity: CameraIdentity, count: Int, first: Date? = nil, last: Date? = nil) {
         self.identity = identity
         self.count = count
+        self.first = first
+        self.last = last
     }
 
     public var id: String { identity.primaryKey ?? "?" }
@@ -17,9 +22,37 @@ public struct CameraCount: Identifiable, Codable, Equatable, Sendable {
         var totals: [String: CameraCount] = [:]
         for item in lists.joined() {
             guard item.identity.isKnown else { continue }
-            totals[item.id, default: CameraCount(identity: item.identity, count: 0)].count += item.count
+            var total = totals[item.id] ?? CameraCount(identity: item.identity, count: 0)
+            total.count += item.count
+            total.first = [total.first, item.first].compactMap { $0 }.min()
+            total.last = [total.last, item.last].compactMap { $0 }.max()
+            totals[item.id] = total
         }
         return totals.values.sorted { ($1.count, $0.id) < ($0.count, $1.id) }
+    }
+}
+
+/// Uma câmera fotografou num horário que nem encosta no das outras: o relógio
+/// de uma delas pode estar errado.
+public struct ClockGap: Equatable, Sendable {
+    /// A que tem mais fotos.
+    public var main: CameraCount
+    public var other: CameraCount
+
+    /// Menos fotos que isto podem ser de um teste.
+    static let minimumPhotos = 10
+    /// Dois fotógrafos se revezando ficam mais perto que isto.
+    static let seconds = 2 * 3600.0
+
+    public static func find(in cameras: [CameraCount]) -> ClockGap? {
+        let known = cameras.filter { $0.count >= minimumPhotos && $0.first != nil && $0.last != nil }
+        guard let main = known.first else { return nil }
+        func gap(_ other: CameraCount) -> Double {
+            guard let a = main.first, let b = main.last, let c = other.first, let d = other.last else { return 0 }
+            return max(a, c).timeIntervalSince(min(b, d))
+        }
+        guard let other = known.dropFirst().max(by: { gap($0) < gap($1) }), gap(other) > seconds else { return nil }
+        return ClockGap(main: main, other: other)
     }
 }
 
@@ -49,6 +82,8 @@ public struct EventSummary: Equatable, Sendable {
     public var denoise = 0
     /// Mantidas com pré-edição.
     public var planned = 0
+    /// Têm algum problema, mas ficaram por ser a única foto do momento.
+    public var onlyOfMoment = 0
     public var cameras: [CameraCount] = []
     /// A foto que representa o evento.
     public var cover: String?
@@ -70,16 +105,21 @@ public struct EventSummary: Equatable, Sendable {
 
     public init(_ photos: [SessionPhoto]) {
         self.init()
-        var cameraCounts: [RawCamera: Int] = [:]
+        var cameraCounts: [RawCamera: (count: Int, first: Date?, last: Date?)] = [:]
         var best: (rank: Int, score: Double, id: String)?
         for photo in photos {
             count(photo, 1)
             guard let analysis = photo.analysis else { continue }
-            cameraCounts[RawCamera(model: analysis.cameraModel, serial: analysis.cameraSerial, owner: analysis.cameraOwner), default: 0] += 1
+            let camera = RawCamera(model: analysis.cameraModel, serial: analysis.cameraSerial, owner: analysis.cameraOwner)
+            var seen = cameraCounts[camera] ?? (0, nil, nil)
+            seen.count += 1
             if let date = analysis.captureDate {
+                seen.first = seen.first.map { min($0, date) } ?? date
+                seen.last = seen.last.map { max($0, date) } ?? date
                 firstCapture = firstCapture.map { min($0, date) } ?? date
                 lastCapture = lastCapture.map { max($0, date) } ?? date
             }
+            cameraCounts[camera] = seen
             // Capa: um destaque mantido, senão a mantida com a melhor nota.
             let rank = photo.verdict == .reject ? 0 : (photo.decision?.isHighlight == true ? 2 : 1)
             let score = photo.decision?.score ?? 0
@@ -91,7 +131,7 @@ public struct EventSummary: Equatable, Sendable {
         }
         cover = best?.id
         cameras = CameraCount.merged([cameraCounts.map {
-            CameraCount(identity: CameraIdentity(model: $0.key.model, serial: $0.key.serial, owner: $0.key.owner), count: $0.value)
+            CameraCount(identity: CameraIdentity(model: $0.key.model, serial: $0.key.serial, owner: $0.key.owner), count: $0.value.count, first: $0.value.first, last: $0.value.last)
         }])
     }
 
@@ -113,6 +153,7 @@ public struct EventSummary: Equatable, Sendable {
         if let decision = photo.decision {
             for reason in decision.rejectReasons { count(reason, step) }
             for reason in decision.flags { count(reason, step) }
+            if decision.isOnlyOfMoment { onlyOfMoment += step }
         }
         if let plan = photo.plan {
             if plan.needsReview == true { editToCheck += step }
@@ -137,7 +178,7 @@ public struct EventSummary: Equatable, Sendable {
 extension EventSummary: Codable {
     enum CodingKeys: String, CodingKey {
         case photos, analyzed, kept, rejected, reviewed, waiting, failed, outdated, reasons, withSuggestions, editToCheck
-        case monochrome, denoise, planned, cameras, cover, firstCapture, lastCapture
+        case monochrome, denoise, planned, onlyOfMoment, cameras, cover, firstCapture, lastCapture
     }
 
     public init(from decoder: Decoder) throws {
@@ -157,6 +198,7 @@ extension EventSummary: Codable {
         monochrome = c.value(.monochrome, or: 0)
         denoise = c.value(.denoise, or: 0)
         planned = c.value(.planned, or: 0)
+        onlyOfMoment = c.value(.onlyOfMoment, or: 0)
         cameras = c.value(.cameras, or: [])
         cover = c.optional(.cover)
         firstCapture = c.optional(.firstCapture)

@@ -20,6 +20,8 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     case missingFiles([MissingFile])
     /// Fotos que não abriram na análise.
     case failed(Int)
+    /// As horas das câmeras não combinam.
+    case clocks(ClockGap)
     /// Gravadas por uma versão antiga com a lente em que o preset foi feito.
     case presetLens(Int)
     case lightroomEdits(Int)
@@ -38,6 +40,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .onlyInCloud: return "onlyInCloud"
         case .missingFiles: return "missingFiles"
         case .failed: return "failed"
+        case .clocks: return "clocks"
         case .presetLens: return "presetLens"
         case .lightroomEdits: return "lightroomEdits"
         case .outdated: return "outdated"
@@ -61,6 +64,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .criterion, .lightroomEdits: return "sparkles"
         case .downloading, .onlyInCloud: return "icloud.and.arrow.down"
         case .failed: return "exclamationmark.triangle"
+        case .clocks: return "clock.badge.questionmark"
         case .presetLens: return "camera.aperture"
         case .outdated: return "sparkle.magnifyingglass"
         }
@@ -91,6 +95,8 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
             return files.count == 1 ? "1 foto do cartão não foi copiada." : "\(Format.photos(files.count)) do cartão não foram copiadas."
         case let .failed(count):
             return count == 1 ? "1 foto não abriu e ficou sem análise." : "\(Format.photos(count)) não abriram e ficaram sem análise."
+        case let .clocks(gap):
+            return "As horas das câmeras não combinam: \(Self.hours(gap.main, with: gap.other)), \(Self.hours(gap.other, with: gap.main))."
         case let .presetLens(count):
             return "\(Format.photos(count)) ainda \(count == 1 ? "usa" : "usam") a correção da lente do preset, e não a da lente da foto."
         case let .lightroomEdits(count):
@@ -103,7 +109,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     /// O botão do aviso (nil = só informa).
     public var action: String? {
         switch self {
-        case .openingLightroom, .downloading: return nil
+        case .openingLightroom, .downloading, .clocks: return nil
         case let .reopeningLightroom(waitsForYou): return waitsForYou ? "Cancelar" : nil
         case .stopped: return "Continuar"
         case .onCard: return "Copiar para o Mac…"
@@ -122,7 +128,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     public var dismissal: String? {
         switch self {
         case .criterion: return "Agora Não"
-        case .missingFiles: return "Entendi"
+        case .missingFiles, .clocks: return "Entendi"
         default: return nil
         }
     }
@@ -137,8 +143,17 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .lightroomEdits: return "Nas próximas fotos parecidas, o app chega mais perto do seu resultado."
         case .outdated: return "Analisa só essas fotos e refaz a seleção e a edição. O que você decidiu e editou continua."
         case .failed: return "As fotos continuam na pasta do evento."
+        case .clocks: return "Se o relógio de uma delas estiver errado, as fotos ficam fora de ordem no Lightroom. A seleção não muda: o app olha cada câmera à parte."
         default: return text
         }
+    }
+
+    /// "Canon R50 das 06:10 às 08:55" (com o dia, quando não é o mesmo)
+    private static func hours(_ camera: CameraCount, with other: CameraCount) -> String {
+        let name = camera.identity.model.map(CameraNames.displayName) ?? "câmera sem nome"
+        guard let first = camera.first, let last = camera.last else { return name }
+        let sameDay = other.first.map { Calendar.current.isDate($0, inSameDayAs: first) } ?? true
+        return "\(name) das \(Format.time(first)) às \(Format.time(last))" + (sameDay ? "" : " de \(Format.shortDay(first))")
     }
 
     /// "14 das 120 fotos que faltam mudariam: 10 rejeitadas e 4 mantidas"
@@ -174,11 +189,15 @@ public extension AppModel {
         if let files = session.missingFiles, !files.isEmpty { notices.append(.missingFiles(files)) }
         guard session.status == .ready else { return notices }
         if summary.failed > 0 { notices.append(.failed(summary.failed)) }
+        if session.acceptsClocks != true, let gap = ClockGap.find(in: summary.cameras) { notices.append(.clocks(gap)) }
         if let photos = presetLens[id], !photos.isEmpty { notices.append(.presetLens(photos.count)) }
         if let edits = lightroomEdits[id], edits > 0, learning == nil { notices.append(.lightroomEdits(edits)) }
         if summary.outdated > 0 { notices.append(.outdated(summary.outdated)) }
         return notices
     }
+
+    /// Você viu o aviso dos relógios: ele não volta neste evento.
+    func acceptClocks(_ id: UUID) { update(id) { $0.acceptsClocks = true } }
 
     /// Troca a correção da lente do preset pela da lente de cada foto (só nas
     /// que uma versão antiga do app gravou assim).

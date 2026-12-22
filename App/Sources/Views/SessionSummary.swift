@@ -36,7 +36,7 @@ struct SessionSummary: View {
             }
 
             let reasons = CullReason.allCases.filter { summary.count(of: $0) > 0 }
-            if !reasons.isEmpty {
+            if !reasons.isEmpty || summary.onlyOfMoment > 0 {
                 Section("O que o app encontrou") {
                     ForEach(reasons, id: \.self) { reason in
                         LabeledContent {
@@ -44,6 +44,14 @@ struct SessionSummary: View {
                         } label: {
                             Label(reason.pluralLabel, systemImage: reason.symbol)
                         }
+                    }
+                    if summary.onlyOfMoment > 0 {
+                        LabeledContent {
+                            Text(Format.number(summary.onlyOfMoment))
+                        } label: {
+                            Label("Únicas do momento", systemImage: "1.circle")
+                        }
+                        .help("Têm algum problema, mas ficaram porque não há outra foto daquele momento")
                     }
                 }
             }
@@ -69,6 +77,7 @@ struct SessionSummary: View {
                         } label: {
                             Text(camera.identity.model ?? "Câmera sem nome")
                             if let owner = camera.identity.owner { Text(owner) }
+                            if let first = camera.first, let last = camera.last { Text("Das \(Format.time(first)) às \(Format.time(last))") }
                         }
                     }
                 }

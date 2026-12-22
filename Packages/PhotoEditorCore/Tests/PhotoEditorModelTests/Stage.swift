@@ -48,7 +48,8 @@ final class FakeMac: MacServices {
     }
 }
 
-/// Analisa de mentira. O nome da foto decide as medidas: a cada 5 fotos, uma tremida.
+/// Analisa de mentira. O nome da foto decide as medidas: um momento por
+/// minuto, com 5 fotos da mesma cena, e a última de cada um tremida.
 final class FakeAnalyzer: PhotoAnalyzing, @unchecked Sendable {
     private let lock = NSLock()
     private var seen: [String] = []
@@ -79,7 +80,7 @@ final class FakeAnalyzer: PhotoAnalyzing, @unchecked Sendable {
         let number = Double(number(id))
         var analysis = PhotoAnalysis(
             id: id,
-            captureDate: Date(timeIntervalSinceReferenceDate: 820_000_000 + number * 60),
+            captureDate: Date(timeIntervalSinceReferenceDate: 820_000_000 + ((number - 1) / 5).rounded(.down) * 60 + (number - 1).truncatingRemainder(dividingBy: 5) * 4),
             cameraModel: "Canon EOS 5D Mark III",
             iso: 1600,
             asShotTemperature: 4800,

@@ -88,6 +88,7 @@ public enum EventProcessor {
         if settings.enabled, settings.useLearning, let learned {
             SelectionLearning.apply(learned, to: &decisions, photos: photos)
         }
+        if settings.enabled, settings.keepOnePerMoment { Moments.keepOne(in: &decisions, photos: photos) }
         return decisions
     }
 
@@ -140,8 +141,7 @@ public enum EventProcessor {
     static func burstPhotos(_ analyses: [PhotoAnalysis], settings: CullingSettings) -> [PhotoAnalysis] {
         guard measuresFocus(settings) else { return [] }
         let byID = Dictionary(analyses.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let groups = SequenceGrouper.group(analyses, maxGapSeconds: settings.sequenceMaxGapSeconds, maxDistance: settings.sequenceMaxDistance)
-        return groups.filter { $0.count > 1 }.flatMap { group in
+        return SequenceGrouper.sequences(analyses, settings: settings).filter { $0.count > 1 }.flatMap { group in
             group.compactMap { byID[$0] }.filter { photo in
                 photo.fullFocus == nil && photo.prominentFaces().contains { $0.leftEyeBounds != nil || $0.rightEyeBounds != nil }
             }

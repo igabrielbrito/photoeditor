@@ -44,11 +44,14 @@ public struct CullDecision: Equatable, Codable, Sendable {
     public var learnedFocusOffset: Double?
     /// Chance (0–1) de você manter a foto, pelo que o app aprendeu com as suas revisões.
     public var keepChance: Double?
-    /// O que as regras tinham decidido, quando o aprendido mudou a decisão.
+    /// O que as regras tinham decidido, quando outra coisa mudou a decisão (o
+    /// aprendido, ou a foto ser a única do momento).
     public var ruleVerdict: Verdict?
+    /// Tem algum problema, mas é a melhor (ou a única) foto daquele momento: fica.
+    public var isOnlyOfMoment: Bool = false
 
     /// A decisão veio do que o app aprendeu com as suas revisões (e não das regras).
-    public var changedByLearning: Bool { ruleVerdict != nil && ruleVerdict != verdict }
+    public var changedByLearning: Bool { !isOnlyOfMoment && ruleVerdict != nil && ruleVerdict != verdict }
 
     /// O que as regras decidiram (antes do aprendido).
     public var rulesVerdict: Verdict { ruleVerdict ?? verdict }
@@ -82,7 +85,7 @@ public struct CullDecision: Equatable, Codable, Sendable {
 extension CullDecision {
     enum CodingKeys: String, CodingKey {
         case verdict, rejectReasons, flags, score, sequenceID, isSequencePick, isHighlight, focus, focusThreshold
-        case learnedFocusOffset, keepChance, ruleVerdict
+        case learnedFocusOffset, keepChance, ruleVerdict, isOnlyOfMoment
     }
 
     public init(from decoder: Decoder) throws {
@@ -101,6 +104,7 @@ extension CullDecision {
         learnedFocusOffset = c.optional(.learnedFocusOffset)
         keepChance = c.optional(.keepChance)
         ruleVerdict = c.optional(.ruleVerdict)
+        isOnlyOfMoment = c.value(.isOnlyOfMoment, or: false)
     }
 }
 
@@ -191,7 +195,7 @@ public enum CullingEngine {
                 let belowFloor = photo.subjectSharpness < thresholds.absoluteBlurFloor
                 let stats = context.sharpnessStats[group] ?? context.sharpnessStats[""]
                 let belowGroup = stats.map { logS < $0.center - thresholds.blurDeviations * $0.spread } ?? false
-                blurry = belowFloor || belowGroup
+                let looksBlurry = belowFloor || belowGroup
 
                 if settings.focusTarget != .photo, let score = photo.focusScore(settings.focusTarget) {
                     focus = score
@@ -206,10 +210,14 @@ public enum CullingEngine {
                         threshold = adjusted
                     }
                     focusThreshold = threshold
-                    missed = !blurry && score < threshold
-                } else if settings.focusTarget != .photo, !blurry {
+                    // Com o rosto em foco, fundo liso ou desfocado não é defeito.
+                    let inFocus = score >= threshold
+                    blurry = looksBlurry && !inFocus
+                    missed = !looksBlurry && !inFocus
+                } else {
+                    blurry = looksBlurry
                     // Análise antiga, sem a medida de foco nos olhos.
-                    missed = context.missedFocus(photo, thresholds: thresholds)
+                    if settings.focusTarget != .photo, !blurry { missed = context.missedFocus(photo, thresholds: thresholds) }
                 }
             }
             if settings.blur != .ignore, blurry { problems.append(.blurry) }
@@ -219,8 +227,10 @@ public enum CullingEngine {
             let faces = photo.prominentFaces()
             var eyesClosed = false
             if settings.eyesClosed != .ignore {
-                let measured = faces.compactMap(\.eyeOpenness)
-                if !measured.isEmpty, measured.contains(where: { $0 < thresholds.closedEyeOpenness }) {
+                // De lado, o olho sai mal medido: na dúvida, não conta.
+                let measured = faces.filter { !$0.isProfile && $0.eyeOpenness != nil }
+                let closed = measured.filter { ($0.eyeOpenness ?? 1) < thresholds.closedEyeOpenness }
+                if GroupFaces.spoils(closed, among: measured) {
                     eyesClosed = true
                     problems.append(.eyesClosed)
                 }
@@ -230,7 +240,7 @@ public enum CullingEngine {
             let expressions = faces.map { ExpressionScorer.assess($0, typicalOpenness: context.typicalOpenness, thresholds: thresholds) }
             if settings.expression != .ignore, !eyesClosed, !blurry {
                 let judged = zip(faces, expressions).filter { $0.0.bounds.width >= 0.09 && context.faceIsSharpEnough($0.0) }
-                if judged.contains(where: { $0.1.isAwkward }) { problems.append(.badExpression) }
+                if GroupFaces.spoils(judged.filter { $0.1.isAwkward }.map(\.0), among: judged.map(\.0)) { problems.append(.badExpression) }
             }
 
             // Rosto principal cortado pela borda
@@ -259,28 +269,8 @@ public enum CullingEngine {
 
         // Sequências de fotos parecidas: mantém só as melhores (melhor expressão e foco).
         let byID = Dictionary(photos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let sequences = SequenceGrouper.group(photos, maxGapSeconds: settings.sequenceMaxGapSeconds, maxDistance: settings.sequenceMaxDistance)
-        for (sequenceIndex, members) in sequences.enumerated() where members.count > 1 {
-            // Rajada conferida em resolução máxima: o olho mais nítido pesa muito
-            // (todas têm o mesmo enquadramento, então dá para comparar direto).
-            let fullFocus = members.compactMap { byID[$0]?.fullFocus }
-            let compareFull = fullFocus.count == members.count
-            let ranked = members.sorted { lhs, rhs in
-                let a = decisions[lhs]!, b = decisions[rhs]!
-                // Fotos já rejeitadas por outro motivo ficam por último.
-                if (a.verdict == .keep) != (b.verdict == .keep) { return a.verdict == .keep }
-                var scoreA = a.score, scoreB = b.score
-                if compareFull, let focusA = byID[lhs]?.fullFocus, let focusB = byID[rhs]?.fullFocus {
-                    scoreA += 0.6 * focusA
-                    scoreB += 0.6 * focusB
-                }
-                if abs(scoreA - scoreB) > 0.015 { return scoreA > scoreB }
-                // Empate: a mais nítida onde importa (olho, senão rosto, senão a foto).
-                if let focusA = a.focus, let focusB = b.focus, abs(focusA - focusB) > 0.005 { return focusA > focusB }
-                let sharpA = byID[lhs]?.focusSharpness ?? byID[lhs]?.subjectSharpness ?? 0
-                let sharpB = byID[rhs]?.focusSharpness ?? byID[rhs]?.subjectSharpness ?? 0
-                return sharpA > sharpB
-            }
+        for (sequenceIndex, members) in SequenceGrouper.sequences(photos, settings: settings).enumerated() where members.count > 1 {
+            let ranked = bestFirst(members, decisions: decisions, photos: byID)
             let keep = max(1, settings.keepPerSequence)
             for (rank, id) in ranked.enumerated() {
                 guard var decision = decisions[id] else { continue }
@@ -315,6 +305,28 @@ public enum CullingEngine {
             }
         }
         return decisions
+    }
+
+    /// Da melhor para a pior. Fotos já rejeitadas ficam por último.
+    static func bestFirst(_ members: [String], decisions: [String: CullDecision], photos: [String: PhotoAnalysis]) -> [String] {
+        // Rajada conferida em resolução máxima: o olho mais nítido pesa muito
+        // (todas têm o mesmo enquadramento, então dá para comparar direto).
+        let compareFull = members.allSatisfy { photos[$0]?.fullFocus != nil }
+        // Notas arredondadas: com "quase iguais" a ordem dependeria de quem foi
+        // comparado primeiro.
+        func key(_ id: String) -> (Int, Int, Int, Double) {
+            let decision = decisions[id], photo = photos[id]
+            let score = (decision?.score ?? 0) + (compareFull ? 0.6 * (photo?.fullFocus ?? 0) : 0)
+            return (
+                decision?.verdict == .keep ? 1 : 0,
+                Int((score / 0.015).rounded()),
+                // Empate: a mais nítida onde importa (olho, senão rosto, senão a foto).
+                Int(((decision?.focus ?? 0) / 0.005).rounded()),
+                photo?.focusSharpness ?? photo?.subjectSharpness ?? 0
+            )
+        }
+        let keys = members.map(key)
+        return members.indices.sorted { keys[$0] == keys[$1] ? $0 < $1 : keys[$0] > keys[$1] }.map { members[$0] }
     }
 
     static func action(for reason: CullReason, in settings: CullingSettings) -> RuleAction {
@@ -484,46 +496,6 @@ struct EventContext {
         let restIsSharp = log(max(photo.sharpness, 0.0001)) >= center - 0.5 * spread
         let background = photo.subject?.backgroundSharpness ?? photo.sharpness
         return faceIsSoft && restIsSharp && background > faceSharpness * 2.5
-    }
-}
-
-/// Agrupa fotos tiradas em sequência que mostram praticamente a mesma cena.
-public enum SequenceGrouper {
-    /// Devolve grupos de IDs, na ordem em que foram fotografados.
-    public static func group(_ photos: [PhotoAnalysis], maxGapSeconds: Double, maxDistance: Double) -> [[String]] {
-        let ordered = photos.enumerated().sorted { lhs, rhs in
-            switch (lhs.element.captureDate, rhs.element.captureDate) {
-            case let (a?, b?): return a == b ? lhs.offset < rhs.offset : a < b
-            case (nil, nil): return lhs.offset < rhs.offset
-            case (nil, _): return false
-            case (_, nil): return true
-            }
-        }.map(\.element)
-
-        var groups: [[String]] = []
-        var current: [PhotoAnalysis] = []
-        for photo in ordered {
-            if let previous = current.last, belongTogether(previous, photo, maxGapSeconds: maxGapSeconds, maxDistance: maxDistance) {
-                current.append(photo)
-            } else {
-                if !current.isEmpty { groups.append(current.map(\.id)) }
-                current = [photo]
-            }
-        }
-        if !current.isEmpty { groups.append(current.map(\.id)) }
-        return groups
-    }
-
-    static func belongTogether(_ a: PhotoAnalysis, _ b: PhotoAnalysis, maxGapSeconds: Double, maxDistance: Double) -> Bool {
-        guard let dateA = a.captureDate, let dateB = b.captureDate else { return false }
-        let gap = abs(dateB.timeIntervalSince(dateA))
-        guard gap <= maxGapSeconds else { return false }
-        if a.cameraModel != nil, b.cameraModel != nil, a.cameraModel != b.cameraModel { return false }
-        if let fa = a.featurePrint, let fb = b.featurePrint {
-            return Stats.euclideanDistance(fa, fb) <= maxDistance
-        }
-        // Sem vetor de características, só junta rajadas bem rápidas.
-        return gap <= 0.7
     }
 }
 

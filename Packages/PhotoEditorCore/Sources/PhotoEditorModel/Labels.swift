@@ -769,10 +769,14 @@ public extension SelectionLearningState {
         if state?.training == true, state?.outcome == nil { return "Aprendendo com as suas revisões…" }
         switch state?.outcome {
         case let .trained(model)?:
-            let text = "Aprendeu com \(Format.photos(model.labels)) revisadas: acerta \(Format.percent(model.accuracy)) das suas escolhas (só com as regras, \(Format.percent(model.rulesAccuracy)))."
+            var text = "Aprendeu com \(Format.photos(model.labels)) revisadas: acerta \(Format.percent(model.accuracy)) das suas escolhas (só com as regras, \(Format.percent(model.rulesAccuracy)))."
+            if let lost = model.lostGood, let rulesLost = model.rulesLostGood, Format.percent(lost) != Format.percent(rulesLost) {
+                text += " Das fotos que você mantém, deixaria de fora \(Format.percent(lost)) (as regras, \(Format.percent(rulesLost)))."
+            }
             return changedHere == 0 ? text : text + " Neste evento, decidiu \(Format.photos(changedHere)) diferente das regras."
         case let .notBetter(labels, accuracy, rules)?:
-            return "Com \(Format.photos(labels)) revisadas, ainda não acerta mais que as regras (\(Format.percent(accuracy)) contra \(Format.percent(rules))). Por enquanto valem as regras."
+            let numbers = accuracy < rules ? " (\(Format.percent(accuracy)) contra \(Format.percent(rules)))" : ""
+            return "Com \(Format.photos(labels)) revisadas, ainda não escolhe melhor que as regras\(numbers). Por enquanto valem as regras."
         case let .notEnough(labels, kept, rejected)?:
             let missing = max(SelectionLearning.minimumLabels - labels, 0)
             if missing > 0 { return "Revise mais \(Format.photos(missing)) para o app começar a aprender o seu critério. Até lá valem as regras." }

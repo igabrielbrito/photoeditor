@@ -70,6 +70,8 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
     public var profileSnapshot: Profile?
     /// Arquivos do cartão que não deu para copiar.
     public var missingFiles: [MissingFile]?
+    /// Você já viu o aviso sobre o relógio das câmeras.
+    public var acceptsClocks: Bool?
     /// Última vez que você mexeu no evento (revisão, ajustes, Lightroom).
     public var lastActivityAt: Date?
     /// Para quem valem as suas revisões e correções daqui.
@@ -148,7 +150,7 @@ extension ImportSession: Codable {
         case id, eventName, folderPath, profileID, createdAt, eventDate, status, photos, summary, exportFolderPath, timings
         case cullingOverride, learnedAt, styleOverride, intensity, cropping, openedInLightroomAt, sidecarsUpdatedAt
         case keepDownloaded, quickAnalysis, allowMonochrome, cullingEnabled, editingEnabled, output, profileSnapshot
-        case missingFiles, lastActivityAt, learningScope, reviewsChanged
+        case missingFiles, acceptsClocks, lastActivityAt, learningScope, reviewsChanged
     }
 
     public init(from decoder: Decoder) throws {
@@ -186,6 +188,7 @@ extension ImportSession: Codable {
         output = c.optional(.output)
         profileSnapshot = c.optional(.profileSnapshot)
         missingFiles = c.optional(.missingFiles)
+        acceptsClocks = c.optional(.acceptsClocks)
         lastActivityAt = c.optional(.lastActivityAt)
         // Até a 0.10, tudo o que você revisava já ensinava o perfil.
         learningScope = c.value(.learningScope, or: .profile)
@@ -220,6 +223,7 @@ extension ImportSession: Codable {
         try c.encodeIfPresent(output, forKey: .output)
         try c.encodeIfPresent(profileSnapshot, forKey: .profileSnapshot)
         try c.encodeIfPresent(missingFiles, forKey: .missingFiles)
+        try c.encodeIfPresent(acceptsClocks, forKey: .acceptsClocks)
         try c.encodeIfPresent(lastActivityAt, forKey: .lastActivityAt)
         try c.encode(learningScope, forKey: .learningScope)
         try c.encodeIfPresent(reviewsChanged, forKey: .reviewsChanged)

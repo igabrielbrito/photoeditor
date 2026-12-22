@@ -86,7 +86,7 @@ private struct NoticeLine: View {
     private func perform() {
         let id = session.id
         switch notice {
-        case .openingLightroom, .downloading: break
+        case .openingLightroom, .downloading, .clocks: break
         case .reopeningLightroom: model.cancelLightroomReopen()
         case .stopped: model.resume(id)
         case .onCard: model.requestImport(folder: session.folderURL)
@@ -105,6 +105,7 @@ private struct NoticeLine: View {
         switch notice {
         case .criterion: model.dismissCriterion(session.id)
         case .missingFiles: model.dismissMissingFiles(session.id)
+        case .clocks: model.acceptClocks(session.id)
         default: break
         }
     }

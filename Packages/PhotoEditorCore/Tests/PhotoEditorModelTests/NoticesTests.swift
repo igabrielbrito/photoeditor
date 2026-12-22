@@ -53,6 +53,28 @@ final class NoticesTests: XCTestCase {
     }
 
     @MainActor
+    func testClocksThatDoNotMatch() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        try stage.shoot(20)
+        let model = await stage.open()
+        let id = try await stage.importEvent()
+        model.update(id) { event in
+            event.summary.cameras = [
+                CameraCount(identity: CameraIdentity(model: "Canon EOS 5D Mark III"), count: 90, first: Date(timeIntervalSinceReferenceDate: 820_000_000), last: Date(timeIntervalSinceReferenceDate: 820_007_200)),
+                CameraCount(identity: CameraIdentity(model: "Canon EOS R50"), count: 40, first: Date(timeIntervalSinceReferenceDate: 819_950_000), last: Date(timeIntervalSinceReferenceDate: 819_953_600))
+            ]
+        }
+        let notices = model.notices(for: model.session(id)!)
+        XCTAssertEqual(notices.map(\.id), ["clocks"])
+        XCTAssertTrue(notices[0].text.hasPrefix("As horas das câmeras não combinam: 5D Mark III das "), notices[0].text)
+        XCTAssertTrue(notices[0].text.contains(", R50 das "), notices[0].text)
+        XCTAssertNil(notices[0].action)
+        model.acceptClocks(id)
+        XCTAssertEqual(model.notices(for: model.session(id)!), [])
+    }
+
+    @MainActor
     func testAStoppedImportAsksToGoOn() async throws {
         let stage = try Stage()
         defer { stage.close() }

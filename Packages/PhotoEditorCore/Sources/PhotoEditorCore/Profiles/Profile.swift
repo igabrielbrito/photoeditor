@@ -174,6 +174,10 @@ public struct CullingSettings: Equatable, Codable, Sendable {
     public var sequenceMaxGapSeconds: Double
     /// Distância máxima entre vetores de características para considerar "a mesma cena".
     public var sequenceMaxDistance: Double
+    /// Duração máxima de uma sequência: uma cena longa vira várias.
+    public var sequenceMaxSpanSeconds: Double
+    /// Quando todas as fotos de um momento têm problema, a melhor fica.
+    public var keepOnePerMoment: Bool
     /// Caretas: olhos semicerrados, boca torta no meio de uma palavra.
     public var expression: RuleAction
     /// Foco no fundo em vez do rosto.
@@ -203,6 +207,8 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         keepPerSequence: Int = 1,
         sequenceMaxGapSeconds: Double = 2.0,
         sequenceMaxDistance: Double = 0.6,
+        sequenceMaxSpanSeconds: Double = 10,
+        keepOnePerMoment: Bool = true,
         expression: RuleAction = .reject,
         missedFocus: RuleAction = .reject,
         croppedFace: RuleAction = .flag,
@@ -221,6 +227,8 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         self.keepPerSequence = keepPerSequence
         self.sequenceMaxGapSeconds = sequenceMaxGapSeconds
         self.sequenceMaxDistance = sequenceMaxDistance
+        self.sequenceMaxSpanSeconds = sequenceMaxSpanSeconds
+        self.keepOnePerMoment = keepOnePerMoment
         self.expression = expression
         self.missedFocus = missedFocus
         self.croppedFace = croppedFace
@@ -233,6 +241,7 @@ public struct CullingSettings: Equatable, Codable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case enabled, rigor, blur, eyesClosed, badExposure, duplicates, keepPerSequence, sequenceMaxGapSeconds, sequenceMaxDistance
+        case sequenceMaxSpanSeconds, keepOnePerMoment
         case expression, missedFocus, croppedFace, focusLevel, focusTarget, focusPerCamera, learnedFocusOffsets, useLearning
     }
 
@@ -248,6 +257,8 @@ public struct CullingSettings: Equatable, Codable, Sendable {
         keepPerSequence = c.value(.keepPerSequence, or: d.keepPerSequence)
         sequenceMaxGapSeconds = c.value(.sequenceMaxGapSeconds, or: d.sequenceMaxGapSeconds)
         sequenceMaxDistance = c.value(.sequenceMaxDistance, or: d.sequenceMaxDistance)
+        sequenceMaxSpanSeconds = c.value(.sequenceMaxSpanSeconds, or: d.sequenceMaxSpanSeconds)
+        keepOnePerMoment = c.value(.keepOnePerMoment, or: d.keepOnePerMoment)
         expression = c.value(.expression, or: d.expression)
         missedFocus = c.value(.missedFocus, or: d.missedFocus)
         croppedFace = c.value(.croppedFace, or: d.croppedFace)

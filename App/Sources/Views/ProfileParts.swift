@@ -353,6 +353,10 @@ struct ProfileSelectionPart: View {
                     Label(rule.label, systemImage: rule.symbol)
                 }
             }
+            Toggle(isOn: $profile.culling.keepOnePerMoment) {
+                Text("Nunca deixar um momento sem foto")
+                Text("Se todas têm problema, a melhor fica, marcada como “Única do momento”.")
+            }
         } header: {
             Text("O que fazer com cada problema")
         } footer: {

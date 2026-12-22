@@ -101,6 +101,10 @@ struct SelectionPanel: View {
                 Picker("Rigor", selection: $settings.rigor) {
                     ForEach(Rigor.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
+                Toggle(isOn: $settings.keepOnePerMoment) {
+                    Text("Nunca deixar um momento sem foto")
+                    Text("Se todas têm problema, a melhor fica, marcada como “Única do momento”.")
+                }
             }
             .disabled(!settings.enabled)
 

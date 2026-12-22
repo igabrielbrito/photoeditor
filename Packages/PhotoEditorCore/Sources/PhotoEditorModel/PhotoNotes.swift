@@ -12,6 +12,7 @@ public extension SessionPhoto {
         if verdict == .reject { return decision.rejectReasons.first?.label }
         if decision.isHighlight { return "Destaque" }
         // Você manteve: a dúvida do app não importa mais.
+        if override == nil, decision.isOnlyOfMoment { return Self.onlyOfMoment }
         if override == nil, let flag = decision.flags.first { return flag.label }
         return nil
     }
@@ -24,10 +25,16 @@ public extension SessionPhoto {
             guard !decision.rejectReasons.isEmpty else { return override == nil ? nil : "Escolha sua" }
             return Self.list(decision.rejectReasons.map(\.label))
         }
+        if decision.isOnlyOfMoment {
+            guard !decision.flags.isEmpty else { return Self.onlyOfMoment }
+            return Self.list(decision.flags.map(\.label)) + ", mas é a única do momento"
+        }
         if !decision.flags.isEmpty { return Self.list(decision.flags.map(\.label)) }
         if decision.isHighlight { return "Entre as melhores do evento" }
         return decision.isSequencePick ? "Melhor da sequência" : nil
     }
+
+    private static var onlyOfMoment: String { "Única do momento" }
 
     /// De quem é a decisão: "Sua, travada".
     var decisionText: String {

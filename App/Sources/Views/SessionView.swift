@@ -266,6 +266,9 @@ struct SessionView: View {
         let filter = screen.filter
         return Menu {
             Toggle("Só as que faltam revisar (\(Format.number(summary.toReview)))", isOn: $screen.filter.onlyToReview)
+            if summary.onlyOfMoment > 0 || filter.onlyOfMoment {
+                Toggle("Só as únicas do momento (\(Format.number(summary.onlyOfMoment)))", isOn: $screen.filter.onlyOfMoment)
+            }
             Divider()
             Picker("Motivo", selection: $screen.filter.reason) {
                 Text("Qualquer motivo").tag(CullReason?.none)

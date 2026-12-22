@@ -20,6 +20,13 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **"Cancelar" virou "Pausar".** A análise é salva a cada 50 fotos e continua de onde parou, mesmo se o app fechar no meio.
 - **Dá para revisar um cartão enquanto o outro é analisado.** As fotos novas entram na revisão quando ficam prontas.
 
+### Seleção (0.11.0)
+- **Nenhum momento fica sem foto.** Se todas as fotos de um momento têm problema, a melhor fica, marcada como "Única do momento", com o problema à vista. Há um filtro só para elas, e dá para desligar em Seleção.
+- **Rajadas certas com mais de um fotógrafo.** Cada câmera é vista à parte: antes, duas câmeras ao mesmo tempo escondiam as fotos repetidas. Uma cena longa não vira mais uma sequência só, e fechar o app não muda mais as rajadas.
+- **Em foto de grupo, um olho fechado não pesa contra a foto inteira.** E foto com o rosto em foco e o fundo liso não conta mais como desfocada.
+- **Na dúvida, manter.** Ao aprender com as suas revisões, perder uma foto boa agora pesa mais do que deixar passar uma ruim.
+- O app avisa quando as horas das câmeras não combinam.
+
 ### Evento (0.11.0)
 - **As fotos primeiro.** Os avisos cabem numa linha, e só um botão fica em destaque por vez: "Revisar" e, quando não falta nenhuma, "Abrir no Lightroom".
 - **Painel ao lado das fotos** com três partes: Foto (decisão, motivo e edição), Seleção e Edição. Você muda os ajustes do evento e vê as fotos mudarem.

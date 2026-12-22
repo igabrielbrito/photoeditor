@@ -124,6 +124,23 @@ final class SelectionLearningTests: XCTestCase {
         XCTAssertLessThanOrEqual(accuracy, 1)
     }
 
+    /// Uma foto boa perdida custa mais que uma ruim que passou.
+    func testLosingAGoodPhotoCostsMore() {
+        var generator = SplitMix64(seed: 11)
+        // Fotos em que nem dá para ter certeza: metade você mantém, metade não.
+        let samples = (0..<400).map { index -> SelectionLearning.Sample in
+            let clear = index % 2 == 0
+            let keep = clear ? index % 4 == 0 : Bool.random(using: &generator)
+            let feature = clear ? (keep ? 1.0 : 0.0) : 0.5
+            return SelectionLearning.Sample(features: [feature, Double.random(in: 0...1, using: &generator)], keep: keep, rules: .reject, block: index / 20)
+        }
+        guard case let .trained(model) = SelectionLearning.train(samples, parameters: quick) else { return XCTFail("deveria aprender") }
+        XCTAssertEqual(model.verdict(chance: model.keepChance([0.5, 0.5]), rules: .reject), .keep, "na dúvida, manter")
+        XCTAssertEqual(model.verdict(chance: model.keepChance([0, 0.5]), rules: .reject), .reject)
+        XCTAssertLessThan(model.lostGood ?? 1, 0.1)
+        XCTAssertEqual(model.rulesLostGood, 1)
+    }
+
     func testUnsureChoicesFollowTheRules() {
         XCTAssertEqual(SelectionModel.combine(chance: 0.55, rules: .reject, threshold: 0.5, margin: 0.1), .reject)
         XCTAssertEqual(SelectionModel.combine(chance: 0.45, rules: .keep, threshold: 0.5, margin: 0.1), .keep)

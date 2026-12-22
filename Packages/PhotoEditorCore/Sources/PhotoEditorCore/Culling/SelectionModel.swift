@@ -9,7 +9,8 @@ import Foundation
 /// do evento.
 public enum SelectionFeatures {
     /// Muda quando as medidas mudam (um modelo antigo deixa de valer).
-    public static let version = 1
+    /// 2: sequências por câmera, rostos de grupo e foco do rosto (0.11).
+    public static let version = 2
 
     public static let names: [String] = [
         "nota", "posição no evento", "regras mantêm",
@@ -193,9 +194,13 @@ public struct SelectionModel: Codable, Equatable, Sendable {
     public var accuracy: Double
     /// Acerto das regras nas mesmas fotos.
     public var rulesAccuracy: Double
+    /// Das fotos que você manteve, quantas ele teria rejeitado (0–1), e quantas
+    /// as regras rejeitariam.
+    public var lostGood: Double?
+    public var rulesLostGood: Double?
     public var trainedAt: Date
 
-    public init(ensemble: TreeEnsemble, threshold: Double, margin: Double, featureVersion: Int = SelectionFeatures.version, labels: Int, kept: Int, rejected: Int, accuracy: Double, rulesAccuracy: Double, trainedAt: Date = Date()) {
+    public init(ensemble: TreeEnsemble, threshold: Double, margin: Double, featureVersion: Int = SelectionFeatures.version, labels: Int, kept: Int, rejected: Int, accuracy: Double, rulesAccuracy: Double, lostGood: Double? = nil, rulesLostGood: Double? = nil, trainedAt: Date = Date()) {
         self.ensemble = ensemble
         self.threshold = threshold
         self.margin = margin
@@ -205,6 +210,8 @@ public struct SelectionModel: Codable, Equatable, Sendable {
         self.rejected = rejected
         self.accuracy = accuracy
         self.rulesAccuracy = rulesAccuracy
+        self.lostGood = lostGood
+        self.rulesLostGood = rulesLostGood
         self.trainedAt = trainedAt
     }
 
@@ -248,9 +255,25 @@ public enum SelectionLearning {
     public enum Outcome: Equatable, Codable, Sendable {
         /// Poucas fotos revisadas (ou quase todas com a mesma escolha).
         case notEnough(labels: Int, kept: Int, rejected: Int)
-        /// O aprendido ainda não acerta mais que as regras.
+        /// O aprendido ainda não escolhe melhor que as regras.
         case notBetter(labels: Int, accuracy: Double, rulesAccuracy: Double)
         case trained(SelectionModel)
+    }
+
+    /// Perder uma foto boa custa como deixar passar três ruins: a ruim você
+    /// tira na revisão, a boa você talvez nem veja.
+    static let lostGoodWeight = 3
+
+    /// Erros de um jeito de escolher, comparados com o que você decidiu.
+    struct Mistakes: Equatable {
+        var lostGood = 0
+        var keptBad = 0
+        var total: Int { lostGood + keptBad }
+        var cost: Int { lostGood * lostGoodWeight + keptBad }
+
+        mutating func add(_ verdict: Verdict, keep: Bool) {
+            if verdict == .reject, keep { lostGood += 1 } else if verdict == .keep, !keep { keptBad += 1 }
+        }
     }
 
     public static let minimumLabels = 80
@@ -265,7 +288,7 @@ public enum SelectionLearning {
     }
 
     /// Treina e confere em fotos que ficaram fora do treino. Só devolve um
-    /// modelo quando ele acerta mais que as regras.
+    /// modelo quando ele erra menos que as regras.
     public static func train(_ samples: [Sample], parameters: TreeEnsemble.Parameters = defaultParameters, seed: UInt64 = 7, now: Date = Date()) -> Outcome {
         let kept = samples.filter(\.keep).count
         let rejected = samples.count - kept
@@ -289,28 +312,32 @@ public enum SelectionLearning {
             for index in testing { outOfFold[index] = Stats.clamp(model.predict(samples[index].features), 0, 1) }
         }
 
-        let rulesCorrect = samples.filter { ($0.rules == .keep) == $0.keep }.count
-        let rulesAccuracy = Double(rulesCorrect) / Double(samples.count)
+        var rules = Mistakes()
+        for sample in samples { rules.add(sample.rules, keep: sample.keep) }
+        func accuracy(_ mistakes: Mistakes) -> Double { 1 - Double(mistakes.total) / Double(samples.count) }
 
-        // Limite e margem que mais acertam. No empate: limite mais perto do
-        // meio e margem menor.
-        var best = (threshold: 0.5, margin: 0.0, correct: -1)
-        for step in 0...20 {
-            let threshold = 0.30 + Double(step) * 0.02
+        // Limite e margem que erram menos (perder uma foto boa pesa mais). No
+        // empate: limite mais perto do meio e margem menor.
+        var best: (threshold: Double, margin: Double, mistakes: Mistakes)?
+        for step in 0...25 {
+            let threshold = 0.20 + Double(step) * 0.02
             for margin in [0.0, 0.05, 0.1, 0.15, 0.2, 0.3] {
-                var correct = 0
+                var mistakes = Mistakes()
                 for (index, sample) in samples.enumerated() {
-                    let verdict = SelectionModel.combine(chance: outOfFold[index], rules: sample.rules, threshold: threshold, margin: margin)
-                    if (verdict == .keep) == sample.keep { correct += 1 }
+                    mistakes.add(SelectionModel.combine(chance: outOfFold[index], rules: sample.rules, threshold: threshold, margin: margin), keep: sample.keep)
                 }
-                let better = correct > best.correct
-                    || (correct == best.correct && (abs(threshold - 0.5), margin) < (abs(best.threshold - 0.5), best.margin))
-                if better { best = (threshold, margin, correct) }
+                if let current = best {
+                    let isBetter = mistakes.cost < current.mistakes.cost
+                        || (mistakes.cost == current.mistakes.cost && (abs(threshold - 0.5), margin) < (abs(current.threshold - 0.5), current.margin))
+                    guard isBetter else { continue }
+                }
+                best = (threshold, margin, mistakes)
             }
         }
-        let accuracy = Double(best.correct) / Double(samples.count)
-        guard accuracy >= rulesAccuracy + 0.01 else {
-            return .notBetter(labels: samples.count, accuracy: accuracy, rulesAccuracy: rulesAccuracy)
+        guard let best else { return .notEnough(labels: samples.count, kept: kept, rejected: rejected) }
+        // Só vale quando erra menos que as regras, por uma diferença que não é acaso.
+        guard Double(rules.cost - best.mistakes.cost) >= max(2, Double(samples.count) * 0.01) else {
+            return .notBetter(labels: samples.count, accuracy: accuracy(best.mistakes), rulesAccuracy: accuracy(rules))
         }
         let ensemble = TreeEnsemble.fit(rows: samples.map(\.features), targets: samples.map { $0.keep ? 1 : 0 }, parameters: parameters, seed: seed)
         return .trained(SelectionModel(
@@ -321,8 +348,10 @@ public enum SelectionLearning {
             labels: samples.count,
             kept: kept,
             rejected: rejected,
-            accuracy: accuracy,
-            rulesAccuracy: rulesAccuracy,
+            accuracy: accuracy(best.mistakes),
+            rulesAccuracy: accuracy(rules),
+            lostGood: Double(best.mistakes.lostGood) / Double(kept),
+            rulesLostGood: Double(rules.lostGood) / Double(kept),
             trainedAt: now
         ))
     }

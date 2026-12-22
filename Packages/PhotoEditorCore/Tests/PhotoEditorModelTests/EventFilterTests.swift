@@ -45,6 +45,21 @@ final class EventFilterTests: XCTestCase {
         XCTAssertEqual(session.summary.toReview, names(EventFilter(onlyToReview: true)).count)
     }
 
+    func testOnlyPhotoOfTheMoment() {
+        var decision = CullDecision(verdict: .keep, flags: [.blurry, .underexposed])
+        decision.isOnlyOfMoment = true
+        let only = photo("f", decision), reviewed = photo("g", decision, override: .keep)
+        let filter = EventFilter(onlyOfMoment: true)
+        XCTAssertEqual((photos + [only, reviewed]).filter(filter.matches).map(\.id), ["f", "g"])
+        XCTAssertEqual(EventSummary(photos + [only, reviewed]).onlyOfMoment, 2)
+        XCTAssertTrue(filter.isNarrowed)
+        XCTAssertNil(filter.scope)
+        XCTAssertEqual(filter.narrowing, "as únicas do momento")
+        XCTAssertEqual(only.note, "Única do momento")
+        XCTAssertEqual(only.reasonText, "Desfocada e escura, mas é a única do momento")
+        XCTAssertNil(reviewed.note, "você já decidiu")
+    }
+
     func testReviewOpensTheSamePhotos() {
         let all = photos
         for show in EventFilter.Show.allCases {
