@@ -759,7 +759,7 @@ final class DeepLearningTests: XCTestCase {
 
     func testNewReasonsHaveKeywords() {
         let decision = CullDecision(verdict: .reject, rejectReasons: [.badExpression], flags: [.croppedFace, .missedFocus])
-        let sidecar = SidecarComposer.compose(decision: decision, plan: nil, output: OutputSettings(), creatorTool: "Teste")
+        let sidecar = SidecarComposer.compose(decision: decision, plan: nil, output: OutputSettings(writeKeywords: true), creatorTool: "Teste")
         XCTAssertTrue(sidecar.keywords.contains("PhotoEditor: careta"))
         XCTAssertTrue(sidecar.keywords.contains("PhotoEditor: rosto cortado"))
         XCTAssertTrue(sidecar.keywords.contains("PhotoEditor: foco no fundo"))

@@ -220,9 +220,17 @@ public enum XMPParseError: Error, Equatable, CustomStringConvertible {
 public struct XMPParser {
     private let bytes: [UInt8]
     private var index = 0
+    /// Guarda os espaços do começo e do fim dos textos (para regravar um
+    /// arquivo sem mudar o que não é do app).
+    private var keepsWhitespace = false
 
     public static func parse(_ string: String) throws -> XMPNode {
+        try parse(string, keepingWhitespace: false)
+    }
+
+    static func parse(_ string: String, keepingWhitespace: Bool) throws -> XMPNode {
         var parser = XMPParser(bytes: Array(string.utf8))
+        parser.keepsWhitespace = keepingWhitespace
         return try parser.parseDocument()
     }
 
@@ -327,7 +335,7 @@ public struct XMPParser {
         }
         if node.children.isEmpty {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            node.text = trimmed.isEmpty ? nil : trimmed
+            node.text = trimmed.isEmpty ? nil : (keepsWhitespace ? text : trimmed)
         }
         return node
     }

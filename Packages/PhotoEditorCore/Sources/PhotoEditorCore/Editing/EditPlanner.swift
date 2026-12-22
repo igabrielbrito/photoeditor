@@ -351,10 +351,8 @@ public struct EditPlanner {
     /// Copia a sua edição da mesma cena e ajusta só a exposição (pela luz do
     /// rosto/assunto) e o balanço de branco (pela câmera).
     func planFromTemplate(_ photo: PhotoAnalysis, template: ExampleRecord) -> EditPlan {
-        // A edição da cena, sem o que é só daquela foto (máscaras de IA,
-        // desfoque de lente, retoques, recorte).
-        var result = template.settings.removingPresetMetadata().removingPhotoSpecific()
-        result.elements.removeAll { PresetMatcher.perPhotoElements.contains($0.localName) }
+        // A edição da cena: só o que pode ir de uma foto para outra.
+        var result = template.settings.portable()
 
         // Exposição: a mesma luz no rosto que você deixou na foto editada.
         let baseEV = template.settings.double("Exposure2012") ?? 0
@@ -790,13 +788,13 @@ public struct EditPlanner {
         }()
         // Sem preset: parte da edição da foto mais parecida, mas nunca com as
         // máscaras, o desfoque de lente ou os retoques dela (são daquela foto).
-        let base = preset?.settings ?? relevant[0].example.settings.removingPresetMetadata().removingPhotoSpecific()
+        let base = preset?.settings ?? relevant[0].example.settings.portable()
 
         // 2. Ajustes numéricos: média ponderada do que você fez nas fotos parecidas.
-        let skip: Set<String> = ["Version", "ProcessVersion", "Temperature", "Tint", "HasSettings"]
+        let skip: Set<String> = ["Version", "ProcessVersion", "CompatibleVersion", "Temperature", "Tint"]
         var keys = Set<String>()
         for neighbor in relevant {
-            for (key, value) in neighbor.example.settings.values where !skip.contains(key) && !DevelopSettings.isPhotoSpecific(key) && DevelopSettings.parseNumber(value) != nil {
+            for (key, value) in neighbor.example.settings.values where !skip.contains(key) && DevelopCatalog.isPortable(key) && DevelopSettings.parseNumber(value) != nil {
                 keys.insert(key)
             }
         }
@@ -902,10 +900,9 @@ public struct EditPlanner {
         )
     }
 
-    /// Ajustes que não são números (ou blocos inteiros, como um efeito novo do
-    /// Lightroom) que a maioria das fotos parecidas usa e o preset não tem:
-    /// vêm do exemplo de maior peso que os usa. Máscaras e recortes ficam de
-    /// fora (são da foto, não do estilo).
+    /// Ajustes que não são números (ou blocos inteiros, como as curvas) que a
+    /// maioria das fotos parecidas usa e o preset não tem: vêm do exemplo de
+    /// maior peso que os usa. Só entra o que pode ir de uma foto para outra.
     func newFeatures(_ relevant: [Neighbor], base: DevelopSettings) -> DevelopSettings {
         let total = relevant.reduce(0.0) { $0 + $1.weight }
         guard total > 0 else { return .empty }
@@ -917,7 +914,7 @@ public struct EditPlanner {
                 textKeys.insert(key)
             }
         }
-        for key in textKeys where !Self.photoSpecific(key) && !DevelopSettings.presetMetadataKeys.contains(key) {
+        for key in textKeys where Self.isStyle(key) {
             let share = relevant.filter { $0.example.settings.values[key] != nil }.reduce(0.0) { $0 + $1.weight } / total
             guard share >= 0.5, let value = ordered.first(where: { $0.example.settings.values[key] != nil })?.example.settings.values[key] else { continue }
             result.values[key] = value
@@ -928,7 +925,7 @@ public struct EditPlanner {
                 elementNames.insert(element.localName)
             }
         }
-        for name in elementNames where !Self.photoSpecific(name) && !DevelopSettings.presetMetadataKeys.contains(name) {
+        for name in elementNames where DevelopCatalog.isPortableElement(name) {
             let share = relevant.filter { $0.example.settings.element(name) != nil }.reduce(0.0) { $0 + $1.weight } / total
             guard share >= 0.5, let element = ordered.lazy.compactMap({ $0.example.settings.element(name) }).first else { continue }
             result.elements.append(element)
@@ -936,11 +933,9 @@ public struct EditPlanner {
         return result
     }
 
-    /// Ajustes que pertencem a uma foto específica (não se copiam para outra).
-    static func photoSpecific(_ key: String) -> Bool {
-        let lowered = key.lowercased()
-        return DevelopSettings.isPhotoSpecific(key)
-            || ["lensprofile", "hassettings", "version", "lensmanual", "autolateralca"].contains { lowered.contains($0) }
+    /// Faz parte do estilo (não é versão nem correção de lente)?
+    static func isStyle(_ key: String) -> Bool {
+        DevelopCatalog.isPortable(key) && !DevelopCatalog.isMetadata(key) && !key.hasPrefix("LensProfile") && key != "ProcessVersion"
     }
 
     /// O preset do perfil que mais se parece com o que você fez nas fotos

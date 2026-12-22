@@ -54,31 +54,26 @@ public struct DevelopSettings: Equatable, Hashable, Codable, Sendable {
         return result
     }
 
-    /// Remove chaves de metadados de preset, deixando só ajustes de imagem.
-    /// Sem o que pertence só a uma foto: máscaras (inclusive as de IA, que
-    /// guardam o contorno das pessoas daquela foto), desfoque de lente (usa o
-    /// mapa de profundidade dela), retoques, olhos vermelhos, recorte e
-    /// perspectiva. Copiados para outra foto, deixam contornos fantasmas.
-    public func removingPhotoSpecific() -> DevelopSettings {
-        var result = self
-        result.values = result.values.filter { !Self.isPhotoSpecific($0.key) }
-        result.elements.removeAll { Self.isPhotoSpecific($0.localName) }
+    /// Só o que pode ir da edição de uma foto para outra (ver `DevelopCatalog`).
+    /// Máscaras, retoques, recorte, desfoque de lente e o que o app não conhece
+    /// ficam na foto de origem: copiados, deixam contornos fantasmas.
+    public func portable() -> DevelopSettings {
+        DevelopSettings(
+            values: values.filter { DevelopCatalog.isPortable($0.key) },
+            elements: elements.filter { DevelopCatalog.isPortableElement($0.localName) }
+        )
+    }
+
+    /// Os ajustes prontos para o XMP de uma foto: sem pixels processados, sem
+    /// a lente presa ao preset e sem os resumos internos do Lightroom (são da
+    /// foto e da câmera em que o preset foi feito).
+    public func readyForSidecar() -> DevelopSettings {
+        var result = removingProcessedPixels().removingLensSpecifics()
+        result.values = result.values.filter { key, _ in
+            !key.hasSuffix("Digest") && !key.hasSuffix("DigestNoSat") && key != "RawFileName"
+        }
         return result
     }
-
-    /// O ajuste (ou bloco) pertence só à foto em que foi feito?
-    public static func isPhotoSpecific(_ key: String) -> Bool {
-        let lowered = key.lowercased()
-        return photoSpecificParts.contains { lowered.contains($0) }
-    }
-
-    static let photoSpecificParts = [
-        "mask", "correction", "retouch", "spot", "redeye", "lensblur", "depth",
-        "crop", "upright", "perspective", "history", "rawfilename", "alreadyapplied",
-        // Redução de ruído / Super Resolução do Lightroom: guardam os pixels já
-        // processados daquela foto. Em outra foto, ela aparece sobreposta.
-        "filterlist", "table_"
-    ]
 
     /// Sem os pixels processados pelo Lightroom (redução de ruído, Super
     /// Resolução). Nunca valem para outra foto.
@@ -120,12 +115,7 @@ public struct DevelopSettings: Equatable, Hashable, Codable, Sendable {
         return lowered.contains("filterlist") || lowered.hasPrefix("table_")
     }
 
-    /// Tem algum bloco que pertence só a outra foto (máscara, desfoque de lente...)?
-    public var hasPhotoSpecificBlocks: Bool {
-        elements.contains { Self.isPhotoSpecific($0.localName) }
-            || values.keys.contains { $0.lowercased().contains("lensblur") || $0.lowercased().contains("depth") || Self.isProcessedPixels($0) }
-    }
-
+    /// Remove chaves de metadados de preset, deixando só ajustes de imagem.
     public func removingPresetMetadata() -> DevelopSettings {
         var result = self
         for key in Self.presetMetadataKeys { result.values.removeValue(forKey: key) }

@@ -59,7 +59,6 @@ final class EventTemplateAndFramingTests: XCTestCase {
         XCTAssertNil(plan.settings.element("FilterList"))
         XCTAssertFalse(plan.settings.values.keys.contains { $0.hasPrefix("Table_") })
         // Plano antigo (já com os pixels de outra foto): o arquivo sai sem eles.
-        XCTAssertTrue(template.settings.hasPhotoSpecificBlocks)
         let old = EditPlan(presetID: nil, settings: template.settings, source: .preset)
         let sidecar = SidecarComposer.compose(decision: nil, plan: old, output: OutputSettings(), creatorTool: "t")
         XCTAssertNil(sidecar.settings.element("FilterList"))
@@ -79,7 +78,7 @@ final class EventTemplateAndFramingTests: XCTestCase {
         template.settings.values["LensBlurAmount"] = "50"
         template.settings.values["DepthMapInfo"] = "x"
         func check(_ plan: EditPlan, _ name: String) {
-            XCTAssertFalse(plan.settings.hasPhotoSpecificBlocks, name)
+            XCTAssertEqual(plan.settings.portable().elements, plan.settings.elements, name)
             XCTAssertNil(plan.settings.element("MaskGroupBasedCorrections"), name)
             XCTAssertNil(plan.settings.element("LensBlur"), name)
             XCTAssertNil(plan.settings.element("RetouchAreas"), name)

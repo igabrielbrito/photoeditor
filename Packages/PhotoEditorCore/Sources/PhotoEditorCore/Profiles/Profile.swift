@@ -508,18 +508,19 @@ public struct NeighborWeights: Equatable, Codable, Sendable {
 
 public struct OutputSettings: Equatable, Codable, Sendable {
     public enum RejectMarking: String, Codable, CaseIterable, Sendable {
-        /// Nota −1 (convenção Adobe para "rejeitada").
+        /// Nota −1 (a marca de "rejeitada" da Adobe; o Lightroom mostra sem estrelas).
         case rejectRating
         /// 1 estrela (as mantidas ficam com 2).
         case oneStar
         /// Rótulo vermelho.
         case redLabel
-        /// Só palavra-chave.
+        /// Nenhuma marca: só fica sem estrelas.
         case keywordOnly
     }
 
     public var rejectMarking: RejectMarking
-    /// Escreve palavras-chave com o motivo ("PhotoEditor: desfocada").
+    /// Escreve palavras-chave com o motivo ("PhotoEditor: desfocada"). Desligado
+    /// de fábrica: elas podem ir junto no JPEG entregue.
     public var writeKeywords: Bool
     /// Estrelas para as fotos mantidas (0 = nenhuma).
     public var keptRating: Int
@@ -527,12 +528,14 @@ public struct OutputSettings: Equatable, Codable, Sendable {
     public var highlightRating: Int
     /// Fração das melhores fotos marcadas como destaque.
     public var highlightFraction: Double
+    /// Regra de estrelas com que estes ajustes foram salvos (ver `updatedToCurrentRatings`).
+    public internal(set) var ratingsVersion: Int
 
     public init(
         rejectMarking: RejectMarking = .rejectRating,
-        writeKeywords: Bool = true,
-        keptRating: Int = 2,
-        highlightRating: Int = 3,
+        writeKeywords: Bool = false,
+        keptRating: Int = 1,
+        highlightRating: Int = 2,
         highlightFraction: Double = 0.1
     ) {
         self.rejectMarking = rejectMarking
@@ -540,29 +543,53 @@ public struct OutputSettings: Equatable, Codable, Sendable {
         self.keptRating = keptRating
         self.highlightRating = highlightRating
         self.highlightFraction = highlightFraction
+        ratingsVersion = Self.currentRatingsVersion
     }
 
-    /// Versão das notas: 2 = estrelas por padrão (1 rejeitada, 2 mantida,
-    /// 3 destaque); 3 = rejeitada volta a ser a marca de rejeitada do
-    /// Lightroom (com 1 estrela, as repetidas apareciam no meio das boas).
-    static let ratingsVersion = 3
+    /// Versão das notas:
+    /// 2 = estrelas por padrão (1 rejeitada, 2 mantida, 3 destaque);
+    /// 3 = rejeitada volta a ser a marca de rejeitada;
+    /// 4 = rejeitada sem estrelas, mantida com 1 e destaque com 2, sem palavras-chave.
+    static let currentRatingsVersion = 4
+
+    /// Estes ajustes ainda são de uma regra de estrelas antiga?
+    public var needsRatingsUpdate: Bool { ratingsVersion < Self.currentRatingsVersion }
+
+    /// Os mesmos ajustes na regra atual. Estrelas de fábrica (2 e 3) viram 1 e
+    /// 2; as que você escolheu ficam. As palavras-chave, que vinham ligadas,
+    /// desligam. Vale para o perfil; os eventos prontos continuam com as
+    /// estrelas que já têm (ver `ImportSession.output`).
+    public func updatedToCurrentRatings() -> OutputSettings {
+        guard needsRatingsUpdate else { return self }
+        var result = self
+        if keptRating == 2, highlightRating == 3 || highlightRating == 0 {
+            result.keptRating = 1
+            if highlightRating == 3 { result.highlightRating = 2 }
+        }
+        result.writeKeywords = false
+        result.ratingsVersion = Self.currentRatingsVersion
+        return result
+    }
 
     enum CodingKeys: String, CodingKey { case rejectMarking, writeKeywords, keptRating, highlightRating, highlightFraction, ratingsVersion }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let d = OutputSettings()
+        let version = (try? c.decodeIfPresent(Int.self, forKey: .ratingsVersion)) ?? 1
+        ratingsVersion = version
+        let isCurrent = version >= Self.currentRatingsVersion
         rejectMarking = (try? c.decodeIfPresent(RejectMarking.self, forKey: .rejectMarking)) ?? d.rejectMarking
-        writeKeywords = try c.decodeIfPresent(Bool.self, forKey: .writeKeywords) ?? d.writeKeywords
-        keptRating = try c.decodeIfPresent(Int.self, forKey: .keptRating) ?? d.keptRating
-        highlightRating = try c.decodeIfPresent(Int.self, forKey: .highlightRating) ?? d.highlightRating
-        highlightFraction = try c.decodeIfPresent(Double.self, forKey: .highlightFraction) ?? d.highlightFraction
+        // O que falta num arquivo antigo tem o valor de fábrica daquela época.
+        writeKeywords = (try? c.decodeIfPresent(Bool.self, forKey: .writeKeywords)) ?? (isCurrent ? d.writeKeywords : true)
+        keptRating = (try? c.decodeIfPresent(Int.self, forKey: .keptRating)) ?? (isCurrent ? d.keptRating : 2)
+        highlightRating = (try? c.decodeIfPresent(Int.self, forKey: .highlightRating)) ?? (isCurrent ? d.highlightRating : 3)
+        highlightFraction = (try? c.decodeIfPresent(Double.self, forKey: .highlightFraction)) ?? d.highlightFraction
         // Perfis de antes das estrelas, ainda com as notas antigas de fábrica
         // (rejeitada −1, sem estrelas): passam a usar as estrelas.
-        let version = (try? c.decodeIfPresent(Int.self, forKey: .ratingsVersion)) ?? 1
         if version < 2, rejectMarking == .rejectRating, keptRating == 0, highlightRating == 0 {
-            keptRating = d.keptRating
-            highlightRating = d.highlightRating
+            keptRating = 2
+            highlightRating = 3
         }
         // A 0.8.0 pôs "1 estrela" nas rejeitadas por padrão: volta para a marca de rejeitada.
         if version == 2, rejectMarking == .oneStar { rejectMarking = .rejectRating }
@@ -575,6 +602,7 @@ public struct OutputSettings: Equatable, Codable, Sendable {
         try c.encode(keptRating, forKey: .keptRating)
         try c.encode(highlightRating, forKey: .highlightRating)
         try c.encode(highlightFraction, forKey: .highlightFraction)
-        try c.encode(Self.ratingsVersion, forKey: .ratingsVersion)
+        // As versões 1 e 2 já foram convertidas para a 3 ao abrir.
+        try c.encode(max(ratingsVersion, 3), forKey: .ratingsVersion)
     }
 }

@@ -179,7 +179,7 @@ final class PlannerMethodTests: XCTestCase {
         let lowISO = p.plan(for: SyntheticEvent.photo(warm: true, luma: 0.3, iso: 800), batch: BatchStats(medianLinearLuma: 0.1, medianAsShotMired: nil))
         XCTAssertEqual(highISO.denoiseSuggested, true)
         XCTAssertEqual(lowISO.denoiseSuggested, false)
-        let sidecar = SidecarComposer.compose(decision: nil, plan: highISO, output: OutputSettings(), creatorTool: "PhotoEditor")
+        let sidecar = SidecarComposer.compose(decision: nil, plan: highISO, output: OutputSettings(writeKeywords: true), creatorTool: "PhotoEditor")
         XCTAssertTrue(sidecar.keywords.contains(SidecarComposer.denoiseKeyword))
     }
 }

@@ -47,34 +47,43 @@ public enum SidecarComposer {
         return keywords
     }
 
-    /// Com "1 estrela = rejeitada", uma foto mantida nunca fica com 1 estrela.
-    static func keptStars(_ stars: Int, output: OutputSettings) -> Int {
-        output.rejectMarking == .oneStar && stars == 1 ? 2 : stars
+    // MARK: - Estrelas
+
+    /// Estrelas de uma foto mantida (0 = nenhuma). Com "1 estrela =
+    /// rejeitada", as mantidas começam em 2 e os destaques em 3.
+    static func stars(highlight: Bool, output: OutputSettings) -> Int {
+        let floor = output.rejectMarking == .oneStar ? 2 : 1
+        let kept = output.keptRating > 0 ? max(floor, output.keptRating) : 0
+        guard highlight, output.highlightRating > 0 else { return min(5, kept) }
+        return min(5, max(output.highlightRating, output.rejectMarking == .oneStar ? max(kept, 2) + 1 : floor))
     }
 
-    /// Manter ou rejeitar, pela nota e pelo rótulo que você deu no Lightroom.
-    /// nil = a nota não diz nada (sem estrelas, por exemplo).
-    public static func verdict(rating: Int?, label: String?, output: OutputSettings) -> Verdict? {
-        if rating == -1 { return .reject }
-        if output.rejectMarking == .redLabel, label?.lowercased() == "red" { return .reject }
-        guard let rating, rating > 0 else { return nil }
-        if output.rejectMarking == .oneStar { return rating == 1 ? .reject : .keep }
-        return .keep
+    /// Nas marcações em que a rejeitada fica sem estrelas, tirar as estrelas
+    /// de uma foto mantida é rejeitar.
+    private static func zeroMeansRejected(_ output: OutputSettings) -> Bool {
+        (output.rejectMarking == .rejectRating || output.rejectMarking == .keywordOnly) && output.keptRating > 0
     }
 
-    /// O que mudou no Lightroom (nota ou rótulo) diz algo sobre manter ou rejeitar?
-    public static func verdictChange(from base: (rating: Int?, label: String?), to file: Sidecar, output: OutputSettings) -> Verdict? {
-        let ratingChanged = (base.rating ?? 0) != (file.rating ?? 0)
-        let labelChanged = (base.label ?? "").lowercased() != (file.label ?? "").lowercased()
-        guard ratingChanged || labelChanged else { return nil }
-        if labelChanged, output.rejectMarking == .redLabel {
-            if file.label?.lowercased() == "red" { return .reject }
-            if base.label?.lowercased() == "red" { return .keep }
+    /// O que você mudou no Lightroom (nota, bandeira ou rótulo) diz algo sobre
+    /// manter ou rejeitar? nil = não diz nada.
+    public static func verdictChange(from base: WrittenSidecar, to file: Sidecar, output: OutputSettings) -> Verdict? {
+        // A bandeira é a resposta mais direta.
+        let pick = file.pick ?? 0
+        if pick != (base.pick ?? 0), pick != 0 { return pick < 0 ? .reject : .keep }
+
+        let isRed = file.label?.lowercased() == "red", wasRed = base.label?.lowercased() == "red"
+        if output.rejectMarking == .redLabel, isRed != wasRed { return isRed ? .reject : .keep }
+
+        let was = base.rating ?? 0, now = file.rating ?? 0
+        guard was != now else { return nil }
+        if now < 0 { return .reject }
+        if now > 0 { return output.rejectMarking == .oneStar && now == 1 ? .reject : .keep }
+        // Zero estrelas agora.
+        if was > 0 {
+            if output.rejectMarking == .oneStar { return was == 1 ? .keep : nil }
+            return zeroMeansRejected(output) ? .reject : nil
         }
-        guard ratingChanged else { return nil }
-        if let verdict = verdict(rating: file.rating, label: nil, output: output) { return verdict }
-        // Você tirou a marca de rejeitada (a foto ficou sem nota): mantida.
-        if verdict(rating: base.rating, label: nil, output: output) == .reject { return .keep }
+        // De "rejeitada" (−1) para zero: o Lightroom mostra as duas do mesmo jeito.
         return nil
     }
 
@@ -85,7 +94,7 @@ public enum SidecarComposer {
         creatorTool: String,
         presetNames: [String: String] = [:]
     ) -> Sidecar {
-        var sidecar = Sidecar(settings: (plan?.settings ?? .empty).removingProcessedPixels().removingLensSpecifics(), creatorTool: creatorTool)
+        var sidecar = Sidecar(settings: (plan?.settings ?? .empty).readyForSidecar(), creatorTool: creatorTool)
         var keywords: [String] = []
 
         if let decision {
@@ -97,11 +106,11 @@ public enum SidecarComposer {
                 case .keywordOnly: break
                 }
                 keywords.append(rejectedKeyword)
-            } else if decision.isHighlight, output.highlightRating > 0 {
-                sidecar.rating = min(5, keptStars(output.highlightRating, output: output))
-                keywords.append(highlightKeyword)
-            } else if output.keptRating > 0 {
-                sidecar.rating = min(5, keptStars(output.keptRating, output: output))
+            } else {
+                let highlight = decision.isHighlight && output.highlightRating > 0
+                let stars = stars(highlight: highlight, output: output)
+                if stars > 0 { sidecar.rating = stars }
+                if highlight { keywords.append(highlightKeyword) }
             }
             keywords += decision.allReasons.map(keyword(for:))
         }

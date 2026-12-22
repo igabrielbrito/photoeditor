@@ -98,13 +98,19 @@ final class StylesAndRecencyTests: XCTestCase {
         XCTAssertLessThan(typicality["wild"] ?? 1, 0.5)
     }
 
-    func testNewLightroomFeatureIsCarriedOver() {
-        // Você passou a usar um ajuste que o preset não tem (um efeito novo).
-        let examples = (0..<3).map { example("g\($0)", preset: warm, daysAgo: 3, extra: ["GlowAmount": "+40", "GlowMode": "Trails"]) }
+    func testSettingsThePresetDoesNotHaveAreCarriedOver() {
+        // Você passou a usar ajustes que o preset não tem. Os que podem ir de
+        // uma foto para outra entram; um recurso que o app não conhece, não
+        // (foi assim que os contornos fantasmas apareceram).
+        let extra = ["Dehaze": "+18", "GrainAmount": "20", "CameraProfile": "Camera Neutral", "GlowAmount": "+40", "GlowMode": "Trails"]
+        let examples = (0..<3).map { example("g\($0)", preset: warm, daysAgo: 3, extra: extra) }
             + [example("plain", preset: warm, daysAgo: 400)]
         let plan = planner(examples, k: 4).plan(for: photo(), batch: BatchStats(medianLinearLuma: 0, medianAsShotMired: nil))
-        XCTAssertEqual(plan.settings.double("GlowAmount") ?? 0, 40, accuracy: 0.5)
-        XCTAssertEqual(plan.settings.values["GlowMode"], "Trails")
+        XCTAssertEqual(plan.settings.double("Dehaze") ?? 0, 18, accuracy: 0.5)
+        XCTAssertEqual(plan.settings.double("GrainAmount") ?? 0, 20, accuracy: 0.5)
+        XCTAssertEqual(plan.settings.values["CameraProfile"], "Camera Neutral")
+        XCTAssertNil(plan.settings.values["GlowAmount"])
+        XCTAssertNil(plan.settings.values["GlowMode"])
     }
 
     func testPresetSimilarity() {
