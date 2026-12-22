@@ -238,7 +238,7 @@ struct ReviewStage: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
-        .background(.black.opacity(0.55), in: Capsule())
+        .background(.black.opacity(0.7), in: Capsule())
         .padding(18)
         .allowsHitTesting(false)
     }
@@ -246,13 +246,16 @@ struct ReviewStage: View {
     /// O que está decidido, por quem e por quê.
     private func decision(_ photo: SessionPhoto) -> some View {
         let keep = photo.verdict == .keep, yours = photo.override != nil
+        let color: Color = keep ? .green : .red
         return VStack(alignment: .trailing, spacing: 6) {
             Label(keep ? (yours ? "Mantida por você" : "Mantida pelo app") : (yours ? "Rejeitada por você" : "Rejeitada pelo app"), systemImage: keep ? "checkmark" : "xmark")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background((keep ? Color.green : Color.red).opacity(yours ? 0.9 : 0.45), in: Capsule())
+                // Cheia: você decidiu. Só o contorno: decisão do app (como na tira).
+                .background(yours ? (keep ? Color.keepFill : .rejectFill) : .black.opacity(0.7), in: Capsule())
+                .overlay(Capsule().strokeBorder(color.opacity(yours ? 1 : 0.8), lineWidth: 1.5))
             // Os motivos do app, um por cartão (vermelho: rejeitou; laranja: só um aviso).
             ForEach(photo.decision?.rejectReasons ?? [], id: \.self) { reasonChip($0, tint: .red) }
             ForEach(photo.decision?.flags ?? [], id: \.self) { reasonChip($0, tint: .orange) }
@@ -262,7 +265,7 @@ struct ReviewStage: View {
                     .foregroundStyle(.white.opacity(0.75))
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
-                    .background(.black.opacity(0.55), in: Capsule())
+                    .background(.black.opacity(0.7), in: Capsule())
             }
         }
         .padding(18)
@@ -275,7 +278,7 @@ struct ReviewStage: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
-            .background(.black.opacity(0.55), in: Capsule())
+            .background(.black.opacity(0.7), in: Capsule())
             .overlay(Capsule().strokeBorder(tint.opacity(0.8), lineWidth: 1.5))
     }
 

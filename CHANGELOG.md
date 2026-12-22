@@ -67,6 +67,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **Tela da análise** com uma linha por vez, o número certo em cada etapa e, no fim, quantas fotos falharam e por quê.
 - **A atualização mostra o que mudou** e confere se o arquivo baixado é o que foi publicado.
 - O ícone da barra de menus pode ser desligado em Ajustes. O campo de token saiu.
+- **Mais fácil de ler.** Mantida e rejeitada têm ✓ e ✕ além da cor, os textos em cima das fotos e os avisos têm mais contraste, e o leitor de tela diz a decisão, o motivo e o que dá para fazer com cada foto.
 
 ### Gestos da revisão um pouco menos sensíveis (0.10.2)
 - Na 0.10.1 um movimento mínimo já decidia. Agora o ponteiro, o trackpad e o arrastar pedem um movimento um pouco maior (ainda curto, sem atravessar a tela), e a pausa para começar o próximo gesto ficou um pouco mais longa.

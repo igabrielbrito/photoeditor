@@ -222,7 +222,11 @@ struct AnalysisStage: View {
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .overlay(alignment: .topTrailing) {
                             if photo.flagged {
-                                Circle().fill(.orange).frame(width: 8, height: 8).padding(5)
+                                // Pode estar desfocada ou estourada (ainda sem decisão).
+                                Image(systemName: "exclamationmark.circle.fill")
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.black, .orange)
+                                    .padding(4)
                             }
                         }
                         .opacity(photo.flagged ? 0.55 : 1)

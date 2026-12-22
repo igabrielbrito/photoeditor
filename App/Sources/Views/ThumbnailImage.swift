@@ -46,6 +46,8 @@ struct ThumbnailImage: View {
                     .foregroundStyle(.tertiary)
             }
         }
+        // Quem usa a miniatura diz em palavras o que ela mostra.
+        .accessibilityHidden(true)
         .task(id: url) {
             guard let url else {
                 image = nil

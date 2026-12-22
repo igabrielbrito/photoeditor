@@ -29,6 +29,10 @@ extension Color {
             ? NSColor(srgbRed: 1, green: 0.62, blue: 0.24, alpha: 1)
             : NSColor(srgbRed: 0.66, green: 0.31, blue: 0, alpha: 1)
     })
+    /// Verde e vermelho para escrever branco em cima (5 de contraste; os do
+    /// sistema ficam em 2 e 3,4).
+    static let keepFill = Color(red: 0.106, green: 0.498, blue: 0.231)
+    static let rejectFill = Color(red: 0.784, green: 0.157, blue: 0.118)
 }
 
 /// Tamanho das miniaturas da grade (⌘+ / ⌘− / pinça no trackpad).

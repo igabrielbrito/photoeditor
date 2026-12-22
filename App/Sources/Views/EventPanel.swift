@@ -91,7 +91,9 @@ private struct PhotoPanel: View {
                         .aspectRatio(aspect, contentMode: .fit)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .frame(maxWidth: .infinity, maxHeight: 300)
+                        .accessibilityElement(children: .ignore)
                         .accessibilityLabel(photo.spokenDescription)
+                        .accessibilityAddTraits(.isImage)
                     HStack(alignment: .firstTextBaseline) {
                         Text(photo.baseName)
                             .font(.headline)

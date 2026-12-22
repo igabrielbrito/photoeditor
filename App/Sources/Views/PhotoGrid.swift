@@ -243,7 +243,7 @@ private struct PhotoCell: View, Equatable {
                 .opacity(content.isRejected ? 0.5 : 1)
                 .overlay(alignment: .topLeading) {
                     if content.isRejected {
-                        PhotoBadge(symbol: "xmark", foreground: .white, background: .red)
+                        PhotoBadge(symbol: "xmark", foreground: .white, background: .rejectFill)
                     } else if content.isHighlight {
                         PhotoBadge(symbol: "star.fill", foreground: .black.opacity(0.8), background: .yellow)
                     }

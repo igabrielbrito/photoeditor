@@ -230,6 +230,7 @@ private struct SessionRow: View {
         }
         .badge(badge)
         .help(help)
+        .accessibilityLabel("\(session.eventName.isEmpty ? "Sem nome" : session.eventName), \(help)")
     }
 
     private var isRunning: Bool { progress?.isRunning == true }

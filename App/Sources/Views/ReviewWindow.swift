@@ -553,7 +553,7 @@ struct VerdictMark: View {
             .font(.system(size: size * 0.5, weight: .heavy))
             .foregroundStyle(isReviewed ? Color.white : color)
             .frame(width: size, height: size)
-            .background(isReviewed ? color : Color.black.opacity(0.65), in: Circle())
+            .background(isReviewed ? (isRejected ? Color.rejectFill : .keepFill) : Color.black.opacity(0.65), in: Circle())
             .overlay(Circle().strokeBorder(color, lineWidth: 1.5))
             .accessibilityHidden(true)
     }

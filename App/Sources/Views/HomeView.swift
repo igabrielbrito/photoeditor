@@ -152,7 +152,7 @@ private struct SetupSection: View {
                 } else {
                     Image(systemName: setup.isDone(step) ? "checkmark.circle.fill" : "circle")
                         .font(.title2)
-                        .foregroundStyle(setup.isDone(step) ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                        .foregroundStyle(setup.isDone(step) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 }
             }
             .frame(width: 26)
