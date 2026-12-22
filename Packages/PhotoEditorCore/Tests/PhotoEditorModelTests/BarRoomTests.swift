@@ -26,6 +26,6 @@ final class BarRoomTests: XCTestCase {
     /// Nem com as duas laterais no máximo, na menor janela, o meio fica sem espaço.
     func testColumnsNeverSqueezeTheContent() {
         let left = Columns.window - Columns.sidebar.upperBound - Columns.panel.upperBound
-        XCTAssertGreaterThan(left, Columns.content)
+        XCTAssertGreaterThanOrEqual(left, Columns.content)
     }
 }

@@ -50,6 +50,7 @@ enum WindowTest {
             await wait(200)
             note("arrastando as laterais em \(Int(width))")
             await dragEdges(of: window, note)
+            await dragPanel()
             note("avisos em \(Int(width))")
             await changeNotices()
         }
@@ -88,6 +89,17 @@ enum WindowTest {
                 }
             }
         }
+    }
+
+    /// A borda do painel, de um limite ao outro.
+    private static func dragPanel() async {
+        let widths = Array(stride(from: Columns.panel.lowerBound, through: Columns.panel.upperBound, by: 10))
+        for width in widths + widths.reversed() {
+            UserDefaults.standard.set(width, forKey: PanelWidth.key)
+            await wait(16)
+        }
+        UserDefaults.standard.removeObject(forKey: PanelWidth.key)
+        await wait(200)
     }
 
     /// Avisos que aparecem, crescem e somem, com a animação de verdade.

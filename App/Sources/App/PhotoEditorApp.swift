@@ -159,7 +159,6 @@ struct AppCommands: Commands {
         CommandMenu("Evento") {
             EventMenuItems(isMenuBar: true, model: model, screen: screen)
         }
-        InspectorCommands()
         CommandGroup(replacing: .newItem) {
             ForEach(model.cards) { card in
                 Button("Importar \(card.name)…", systemImage: "sdcard") { model.requestImport(card: card) }
@@ -180,6 +179,10 @@ struct AppCommands: Commands {
             Button("Perfis", systemImage: "slider.horizontal.3") { model.selection = .profiles }
                 .keyboardShortcut("2", modifiers: .command)
             Divider()
+        }
+        SidebarCommands()
+        CommandGroup(after: .sidebar) {
+            PanelButton(model: model, screen: screen)
         }
     }
 }

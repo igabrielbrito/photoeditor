@@ -30,12 +30,14 @@ public enum BarRoom: Int, Comparable, Sendable {
     public static func < (one: BarRoom, other: BarRoom) -> Bool { one.rawValue < other.rawValue }
 }
 
-/// As larguras das colunas da janela principal. Os mínimos somam menos que a
-/// menor janela, e nem com as laterais no máximo o meio chega no mínimo dele:
-/// apertado entre as duas, o macOS 27 fecha o app.
+/// As larguras das colunas da janela principal. Nem com as laterais no máximo,
+/// na menor janela, as fotos ficam com menos que o mínimo delas.
 public enum Columns {
     public static let window = 960.0
     public static let sidebar = 210.0...300.0
+    /// O mínimo das fotos, e o de qualquer tela à direita da barra lateral. É
+    /// sempre o mesmo: se ele muda com o conteúdo, as colunas do sistema
+    /// disputam espaço sem parar, e o macOS 27 fecha o app.
     public static let content = 300.0
-    public static let panel = 280.0...340.0
+    public static let panel = 280.0...360.0
 }

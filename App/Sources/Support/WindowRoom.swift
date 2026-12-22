@@ -9,9 +9,7 @@ final class WindowRoom {
     private(set) var bar = BarRoom.regular
 
     @ObservationIgnored private var window = 0.0
-    @ObservationIgnored private var photos = 0.0
-    @ObservationIgnored private var panel = 0.0
-    @ObservationIgnored private var showsPanel = false
+    @ObservationIgnored private var content = 0.0
     @ObservationIgnored private var settling: Task<Void, Never>?
 
     func measured(window width: Double) {
@@ -19,18 +17,9 @@ final class WindowRoom {
         settle()
     }
 
-    func measured(photos width: Double) {
-        photos = width
-        settle()
-    }
-
-    func measured(panel width: Double) {
-        panel = width
-        settle()
-    }
-
-    func panelChanged(isShown: Bool) {
-        showsPanel = isShown
+    /// Tudo que fica à direita da barra lateral: as fotos e o painel.
+    func measured(content width: Double) {
+        content = width
         settle()
     }
 
@@ -38,8 +27,8 @@ final class WindowRoom {
         settling?.cancel()
         settling = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(60))
-            guard !Task.isCancelled, let self, self.window > 0, self.photos > 0 else { return }
-            let bar = BarRoom(content: self.photos + (self.showsPanel ? self.panel : 0), window: self.window)
+            guard !Task.isCancelled, let self, self.window > 0, self.content > 0 else { return }
+            let bar = BarRoom(content: self.content, window: self.window)
             if bar != self.bar { self.bar = bar }
         }
     }

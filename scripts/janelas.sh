@@ -35,7 +35,7 @@ for name in "${screens[@]}"; do
     echo "::error::O app fechou sozinho (ou travou) no teste da janela, na tela $name"
     tail -8 "$notes" 2>/dev/null
     grep -v "^$" "$OUT/$name.err" 2>/dev/null | cut -c1-600 | head -20
-    log show --start "$start" --style compact --predicate "process == \"$EXE\" AND category == \"LayoutFeedbackLoop\"" 2>/dev/null | cut -c1-1500 | head -60
+    log show --start "$start" --style compact --predicate "process == \"$EXE\" AND (category CONTAINS \"Layout\" OR subsystem CONTAINS \"Layout\")" 2>/dev/null | cut -c1-1500 | head -60
     sleep 3
     crash=$(ls -t "$HOME"/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1 || true)
     [[ -n "$crash" ]] && cp "$crash" "$OUT/$name.crash.ips"

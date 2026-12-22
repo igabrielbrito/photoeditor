@@ -26,10 +26,7 @@ struct SessionView: View {
     private var progress: JobProgress? { model.jobs[sessionID] }
 
     /// Durante a importação (e logo depois), a tela de análise ocupa o conteúdo.
-    private var showsStage: Bool {
-        guard let progress else { return false }
-        return progress.isRunning || progress.phase == .done
-    }
+    private var showsStage: Bool { model.showsAnalysis(of: sessionID) }
 
     var body: some View {
         if let session = model.session(sessionID) {
@@ -37,19 +34,15 @@ struct SessionView: View {
             main(session, visible: visible)
                 .animation(.smooth(duration: 0.5), value: showsStage)
                 .animation(.smooth, value: progress?.phase)
+                .sidePanel(isShown: showsPanel && !showsStage) {
+                    @Bindable var screen = screen
+                    EventPanel(session: session, chosen: visible.filter { screen.selection.contains($0.id) }, part: $screen.panel) { screen.sheet = $0 }
+                }
                 .column(minWidth: Columns.content)
-                .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { room.measured(photos: $0) }
-                .onChange(of: showsPanel && !showsStage, initial: true) { room.panelChanged(isShown: $1) }
+                .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { room.measured(content: $0) }
                 .navigationTitle(name(session))
                 .navigationSubtitle(subtitle(session))
                 .toolbar { toolbar(session, visible: visible) }
-                .inspector(isPresented: Binding(get: { showsPanel && !showsStage }, set: { showsPanel = $0 })) {
-                    @Bindable var screen = screen
-                    EventPanel(session: session, chosen: visible.filter { screen.selection.contains($0.id) }, part: $screen.panel) { screen.sheet = $0 }
-                        .column(minWidth: 0)
-                        .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { room.measured(panel: $0) }
-                        .inspectorColumnWidth(min: Columns.panel.lowerBound, ideal: 300, max: Columns.panel.upperBound)
-                }
                 .sheet(item: Bindable(screen).sheet) { sheet in
                     NavigationStack {
                         switch sheet {
@@ -264,7 +257,7 @@ struct SessionView: View {
 
         ToolbarItem {
             Button {
-                withAnimation { showsPanel.toggle() }
+                showsPanel.toggle()
             } label: {
                 Label("Painel", systemImage: "sidebar.right")
             }
