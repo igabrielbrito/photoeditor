@@ -313,6 +313,7 @@ struct SessionView: View {
     /// Em destaque quando não falta revisar nada.
     @ViewBuilder
     private func lightroomButton(_ session: ImportSession) -> some View {
+        let isNext = session.summary.toReview == 0 && session.summary.decided > 0 && session.status == .ready && !showsStage
         let label = Label("Abrir no Lightroom", systemImage: "arrow.up.forward.app")
         let button = Button {
             lightroomTip.invalidate(reason: .actionPerformed)
@@ -321,7 +322,7 @@ struct SessionView: View {
             if isTight { label.labelStyle(.iconOnly) } else { label.labelStyle(.titleAndIcon) }
         }
         .disabled(session.status != .ready || model.isBusy(session.id) || model.reopeningLightroom != nil || model.openingLightroom != nil)
-        .popoverTip(lightroomTip)
+        .popoverTip(isNext ? lightroomTip : nil)
         .help("Abre o Lightroom e mostra a pasta do evento no Finder")
         .confirmationDialog("Reabrir o Lightroom?", isPresented: Bindable(screen).confirmsReopen) {
             Button("Reabrir o Lightroom") { model.reopenLightroom(sessionID) }
@@ -329,7 +330,7 @@ struct SessionView: View {
         } message: {
             Text("O Lightroom ainda mostra os ajustes anteriores: ele só lê o que mudou aqui quando é aberto de novo. Reabrir fecha o Lightroom (como o ⌘Q) e abre de novo neste evento.")
         }
-        if session.summary.toReview == 0, session.summary.decided > 0, session.status == .ready, !showsStage {
+        if isNext {
             button.buttonStyle(.glassProminent)
         } else {
             button

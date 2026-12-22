@@ -73,6 +73,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **A atualização mostra o que mudou** e confere se o arquivo baixado é o que foi publicado.
 - O ícone da barra de menus pode ser desligado em Ajustes. O campo de token saiu.
 - **O ícone do Dev tem a marca "DEV"**, para não confundir com a versão final no Dock.
+- No Início, a data e os números de cada evento cabem inteiros.
 - **A versão final traz tudo do Dev** na primeira vez que abrir: perfis, presets, o que o app aprendeu, eventos e preferências. O Dev continua como estava.
 - **Mais fácil de ler.** Mantida e rejeitada têm ✓ e ✕ além da cor, os textos em cima das fotos e os avisos têm mais contraste, e o leitor de tela diz a decisão, o motivo e o que dá para fazer com cada foto.
 

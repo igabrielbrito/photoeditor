@@ -310,10 +310,15 @@ private struct SessionTile: View {
                     Text(session.eventName.isEmpty ? "Sem nome" : session.eventName)
                         .font(.headline)
                         .lineLimit(1)
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    // Numa linha só, os números de um evento grande não cabem.
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(Format.shortDay(session.eventDate))
+                        Text(status)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
                 }
             }
             .contentShape(Rectangle())
@@ -326,8 +331,8 @@ private struct SessionTile: View {
         }
     }
 
-    private var detail: String {
+    private var status: String {
         if let progress, progress.isRunning { return progress.title }
-        return "\(Format.shortDay(session.eventDate)) · \(SessionStatusText.detail(session))"
+        return SessionStatusText.detail(session)
     }
 }
