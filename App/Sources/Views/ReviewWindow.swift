@@ -6,8 +6,9 @@ import SwiftUI
 /// Revisão rápida, numa janela própria: foto grande, tira de miniaturas
 /// embaixo e a contagem do que falta revisar. As teclas estão em `PhotoCommand`.
 ///
-/// Também dá para decidir com o mouse (um movimento curto para um dos lados),
-/// arrastando a foto ou deslizando dois dedos no trackpad.
+/// Também dá para decidir com o mouse (um movimento para um dos lados),
+/// arrastando a foto ou deslizando dois dedos no trackpad. Quanto a mão precisa
+/// andar está nos Ajustes (`GestureSensitivity`).
 struct ReviewWindow: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismissWindow) private var dismissWindow
@@ -22,7 +23,6 @@ struct ReviewWindow: View {
     @State private var showingShortcuts = false
     @State private var window: NSWindow?
     @State private var scrollMonitor: Any?
-    @AppStorage("reviewMouseGestures") private var mouseGestures = true
     @AppStorage("reviewShortcutsShown") private var shortcutsShown = false
     @FocusState private var focused: Bool
 
@@ -48,6 +48,9 @@ struct ReviewWindow: View {
         .navigationTitle("Revisão")
         .navigationSubtitle(session.map(subtitle) ?? "")
         .background(WindowReader(window: $window))
+        .appAlert(model, review: sessionID)
+        .onChange(of: model.alert == nil) { if model.alert == nil { focused = true } }
+        .onChange(of: model.preferences.gestureSensitivity, initial: true) { motion.sensitivity = model.preferences.gestureSensitivity }
         .task {
             model.hold(sessionID)
             await model.loadPhotos(of: sessionID)
@@ -70,6 +73,7 @@ struct ReviewWindow: View {
         .onDisappear {
             if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
             scrollMonitor = nil
+            model.dismissQuestion(inReviewOf: sessionID)
             model.reviewMoved(toFront: false, of: sessionID)
             model.letGo(sessionID)
             model.reviewClosed(sessionID)
@@ -83,11 +87,11 @@ struct ReviewWindow: View {
                 event: sessionID,
                 folder: session.folderURL,
                 thumbnails: model.place.thumbnails(for: sessionID),
-                showsCamera: session.summary.cameras.count > 1,
                 motion: motion,
-                mouseGestures: mouseGestures && !showingShortcuts,
+                mouseGestures: model.preferences.decidesWithPointer && !showingShortcuts,
                 closeUp: closeUp,
                 showsEdit: showsEdit,
+                photographer: { analysis in session.summary.cameras.count > 1 ? model.photographer(analysis.camera, in: session) : nil },
                 onArrive: arrived,
                 onDecide: decide
             )
@@ -158,22 +162,28 @@ struct ReviewWindow: View {
         }
 
         ToolbarItem {
-            Toggle(isOn: $mouseGestures) {
-                Label("Decidir com o Mouse", systemImage: "cursorarrow.motionlines")
+            Toggle(isOn: Bindable(model.preferences).decidesWithPointer) {
+                Label("Decidir com o Ponteiro", systemImage: "cursorarrow.motionlines")
             }
             .toggleStyle(.button)
-            .help(mouseGestures
-                  ? "Ligado: um movimento curto e rápido do ponteiro para a direita mantém, para a esquerda rejeita"
+            .help(model.preferences.decidesWithPointer
+                  ? "Ligado: levar o ponteiro para a direita mantém, para a esquerda rejeita"
                   : "Decidir só movendo o ponteiro para os lados, sem clicar")
         }
 
         ToolbarItem {
             Menu {
                 Button("Atalhos", systemImage: "keyboard") { showingShortcuts = true }
+                Picker("Sensibilidade dos Gestos", systemImage: "hand.draw", selection: Bindable(model.preferences).gestureSensitivity) {
+                    ForEach(GestureSensitivity.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.menu)
                 Divider()
                 Button("Marcar as que Faltam como Revisadas", systemImage: "checkmark.circle") {
-                    model.markAllReviewed(sessionID)
-                    show(list.scope)
+                    model.edit(sessionID) {
+                        model.markAllReviewed(sessionID)
+                        show(list.scope)
+                    }
                 }
                 .disabled(summary.toReview == 0)
                 .help("Saem da fila do jeito que estão. O app não aprende com elas, e dá para desfazer.")
@@ -187,7 +197,7 @@ struct ReviewWindow: View {
         ToolbarSpacer(.fixed)
 
         ToolbarItem {
-            Button("Concluir") { close() }
+            Button("Pronto") { close() }
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.cancelAction)
                 .help("Fecha a revisão (Esc)")
@@ -219,12 +229,12 @@ struct ReviewWindow: View {
                     Button("Voltar ao Começo") { list.restart() }
                 }
                 if left > 0 {
-                    Button("Concluir") { close() }
+                    Button("Pronto") { close() }
                     Button("Revisar as que Faltam") { show(.remaining) }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 } else {
-                    Button("Concluir") { close() }
+                    Button("Pronto") { close() }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut(.defaultAction)
                 }
@@ -266,17 +276,24 @@ struct ReviewWindow: View {
 
     private func decide(_ verdict: Verdict) {
         guard let photo = list?.photo else { return }
-        motion.launch(photo.id, verdict: verdict)
-        model.setVerdict(verdict, for: [photo.id], in: sessionID)
-        advance()
+        choose(verdict, for: photo) { model.setVerdict(verdict, for: [photo.id], in: sessionID) }
     }
 
     /// Aceita o que o app decidiu (a foto conta como revisada).
     private func accept() {
         guard let photo = list?.photo else { return }
-        motion.launch(photo.id, verdict: photo.verdict)
-        model.confirmVerdict(of: photo.id, in: sessionID)
-        advance()
+        choose(photo.verdict, for: photo) { model.confirmVerdict(of: photo.id, in: sessionID) }
+    }
+
+    /// A foto sai para o lado e a próxima chega. Num evento concluído, ela
+    /// volta para o lugar e só vai depois de você confirmar.
+    private func choose(_ verdict: Verdict, for photo: SessionPhoto, _ action: @escaping () -> Void) {
+        if session?.isConcluded == true { motion.putBack() }
+        model.edit(sessionID) {
+            motion.launch(photo.id, verdict: verdict)
+            action()
+            if list?.current == photo.id { advance() }
+        }
     }
 
     /// A foto volta a ser decidida pelo app (deixa de contar como revisada).
@@ -349,15 +366,9 @@ struct ReviewWindow: View {
             if abs(event.scrollingDeltaY) >= 0.5 { step(event.scrollingDeltaY < 0 ? 1 : -1) }
             return true
         }
-        // Inércia depois de soltar os dedos: ignora.
-        guard event.momentumPhase.isEmpty else { return true }
-        if event.phase.contains(.began) { motion.beginSwipe() }
-        switch motion.swipe(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY, naturalScrolling: event.isDirectionInvertedFromDevice) {
-        case let .decide(direction): decide(direction == .right ? .keep : .reject)
-        case let .step(count): step(count)
-        case nil: break
-        }
-        if event.phase.contains(.ended) || event.phase.contains(.cancelled) { motion.endSwipe() }
+        let result = motion.scroll(event)
+        if result.steps != 0 { step(result.steps) }
+        if let verdict = result.verdict { decide(verdict) }
         return true
     }
 }
@@ -407,11 +418,11 @@ private struct CurrentPhoto: View {
     let event: UUID
     let folder: URL
     let thumbnails: URL
-    let showsCamera: Bool
     let motion: ReviewMotion
     let mouseGestures: Bool
     let closeUp: Bool
     let showsEdit: Bool
+    let photographer: (PhotoAnalysis) -> String?
     let onArrive: () -> Void
     let onDecide: (Verdict) -> Void
 
@@ -420,10 +431,10 @@ private struct CurrentPhoto: View {
             photo: list.photo,
             folder: folder,
             thumbnails: thumbnails,
-            showsCamera: showsCamera,
             motion: motion,
             mouseGestures: mouseGestures,
             closeUp: closeUp,
+            photographer: photographer,
             editOf: showsEdit ? event : nil,
             onDecide: onDecide
         )
@@ -569,8 +580,8 @@ struct ReviewShortcuts: View {
                 .fixedSize(horizontal: false, vertical: true)
             KeyGuide(place: .review)
             Divider()
-            tip("Mova o ponteiro de um lado para o outro, curto e rápido: para a direita mantém, para a esquerda rejeita. Pare um instante antes de cada movimento.", symbol: "cursorarrow.motionlines")
-            tip("Ou arraste a foto, ou deslize dois dedos no trackpad.", symbol: "hand.draw")
+            tip("Leve o ponteiro de um lado para o outro, num movimento só: para a direita mantém, para a esquerda rejeita. Pare um instante antes de cada um.", symbol: "cursorarrow.motionlines")
+            tip("Ou arraste a foto, ou deslize dois dedos no trackpad: ela é decidida quando você solta. Se está sensível demais, ou de menos, mude no menu Mais.", symbol: "hand.draw")
             tip("A roda do mouse anda pelas fotos sem decidir. Clique numa miniatura para ir até ela.", symbol: "computermouse")
         }
         .padding(18)

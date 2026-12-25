@@ -5,13 +5,14 @@ import SwiftUI
 
 /// Ajustes (⌘,): janela padrão do macOS com abas na barra de ferramentas.
 struct SettingsView: View {
-    enum Part { case general, analysis, folders, data, about }
+    enum Part { case general, review, analysis, folders, data, about }
 
     @State private var part = Demo.settingsTab ?? .general
 
     var body: some View {
         TabView(selection: $part) {
             Tab("Geral", systemImage: "gearshape", value: Part.general) { GeneralSettings() }
+            Tab("Revisão", systemImage: "hand.draw", value: Part.review) { ReviewSettings() }
             Tab("Análise", systemImage: "sparkles", value: Part.analysis) { AnalysisSettings() }
             Tab("Pastas", systemImage: "folder", value: Part.folders) { FolderSettings() }
             Tab("Dados", systemImage: "externaldrive", value: Part.data) { DataSettings() }

@@ -76,7 +76,7 @@ public enum PhotoCommand: CaseIterable, Sendable {
         case .edited: return "Ver com a edição, enquanto segura"
         case .undo: return "Desfazer"
         case .shortcuts: return "Mostrar os atalhos"
-        case .finish: return "Concluir"
+        case .finish: return "Fechar a revisão"
         }
     }
 
@@ -95,7 +95,7 @@ public enum PhotoCommand: CaseIterable, Sendable {
         case .edited: return "mostra a edição"
         case .undo: return "desfaz"
         case .shortcuts: return "mostra os atalhos"
-        case .finish: return "conclui"
+        case .finish: return "fecha"
         }
     }
 

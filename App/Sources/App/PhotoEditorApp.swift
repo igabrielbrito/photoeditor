@@ -173,6 +173,9 @@ struct AppCommands: Commands {
                 .keyboardShortcut("i", modifiers: [.command, .shift])
         }
         CommandGroup(after: .toolbar) {
+            Toggle("Linha do Tempo", systemImage: "chart.bar.xaxis", isOn: Bindable(model.preferences).showsTimeline)
+                .keyboardShortcut("t", modifiers: [.command, .option])
+            Divider()
             Button("Aumentar Miniaturas") { ThumbnailZoom.step(1) }
                 .keyboardShortcut("+", modifiers: .command)
             Button("Diminuir Miniaturas") { ThumbnailZoom.step(-1) }

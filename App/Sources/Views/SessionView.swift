@@ -6,7 +6,7 @@ import TipKit
 
 /// Um evento: as fotos primeiro, um aviso por linha em cima delas e, na
 /// lateral, a foto escolhida ou os ajustes. A barra de ferramentas tem um
-/// botão em destaque por vez: revisar e, depois, abrir no Lightroom.
+/// botão em destaque por vez: revisar, abrir no Lightroom e concluir.
 struct SessionView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -45,9 +45,12 @@ struct SessionView: View {
                 .sheet(item: Bindable(screen).sheet) { sheet in
                     NavigationStack {
                         switch sheet {
-                        case .summary: SessionSummary(session: session)
+                        case .report: ReportSheet(session: session)
                         case let .redo(redo): RedoSheet(session: session, redo: redo)
                         case .lesson: LessonSheet(sessionID: session.id)
+                        case .clocks: ClocksSheet(session: session)
+                        case .picks: PicksSheet(session: session) { screen.filter = EventFilter(onlyHighlights: true) }
+                        case .conclude: ConcludeSheet(session: session)
                         }
                     }
                 }
@@ -83,6 +86,7 @@ struct SessionView: View {
                 .transition(.opacity)
             } else {
                 content(session, visible: visible)
+                    .safeAreaBar(edge: .top, spacing: 0) { EventTimelineBar(session: session, screen: screen) }
                     .overlay(alignment: .bottom) {
                         if case let .failed(reason)? = progress?.phase {
                             FailureHUD(sessionID: sessionID, reason: reason)
@@ -207,7 +211,7 @@ struct SessionView: View {
         }
 
         ToolbarItem {
-            filterMenu(summary)
+            filterMenu(session)
         }
 
         if !isTight {
@@ -233,16 +237,10 @@ struct SessionView: View {
             lightroomButton(session)
         }
 
-        // Também durante a análise de outro cartão: o que já está pronto não
-        // espera. No fim dela, o botão está no meio da tela.
-        if summary.toReview > 0, progress?.phase != .done {
+        // O passo que falta, no mesmo lugar: revisar, concluir ou "Concluído".
+        if let step = step(of: session) {
             ToolbarItem {
-                Button(action: reviewRemaining) {
-                    Label("Revisar \(Format.number(summary.toReview))", systemImage: "rectangle.stack")
-                        .labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.glassProminent)
-                .help("Revisar uma a uma as que faltam: \(PhotoCommand.sentence([.keep, .reject], in: .review))")
+                stepButton(step, session)
             }
         }
 
@@ -276,13 +274,25 @@ struct SessionView: View {
         }
     }
 
-    private func filterMenu(_ summary: EventSummary) -> some View {
+    private func filterMenu(_ session: ImportSession) -> some View {
         @Bindable var screen = screen
-        let filter = screen.filter
+        let filter = screen.filter, summary = session.summary
         return Menu {
             Toggle("Só as que faltam revisar (\(Format.number(summary.toReview)))", isOn: $screen.filter.onlyToReview)
             if summary.onlyOfMoment > 0 || filter.onlyOfMoment {
                 Toggle("Só as únicas do momento (\(Format.number(summary.onlyOfMoment)))", isOn: $screen.filter.onlyOfMoment)
+            }
+            if summary.highlights > 0 || filter.onlyHighlights {
+                Toggle("Só os destaques (\(Format.number(summary.highlights)))", isOn: $screen.filter.onlyHighlights)
+            }
+            if summary.cameras.count > 1 {
+                Picker("Fotógrafo", selection: $screen.filter.camera) {
+                    Text("Todos os fotógrafos").tag(String?.none)
+                    ForEach(summary.cameras) { camera in
+                        Text("\(model.photographer(camera.identity, in: session)) (\(Format.number(camera.count)))").tag(Optional(camera.id))
+                    }
+                }
+                .pickerStyle(.inline)
             }
             Divider()
             Picker("Motivo", selection: $screen.filter.reason) {
@@ -312,10 +322,40 @@ struct SessionView: View {
         .help(filter.narrowing.map { "Mostrando só \($0)" } ?? "Filtrar pelo que falta revisar, pelo motivo ou pela edição")
     }
 
+    /// O passo que a barra mostra. Durante a análise de outro cartão, o que já
+    /// está pronto não espera; no fim dela, o botão está no meio da tela.
+    private func step(of session: ImportSession) -> EventStep? {
+        guard let step = session.nextStep else { return nil }
+        if case .review = step, progress?.phase == .done { return nil }
+        return step
+    }
+
+    @ViewBuilder
+    private func stepButton(_ step: EventStep, _ session: ImportSession) -> some View {
+        switch step {
+        case let .review(count):
+            Button(action: reviewRemaining) {
+                Label("Revisar \(Format.number(count))", systemImage: "rectangle.stack")
+                    .labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.glassProminent)
+            .help("Revisar uma a uma as que faltam: \(PhotoCommand.sentence([.keep, .reject], in: .review))")
+        case .lightroom, .conclude:
+            let button = Button { screen.sheet = .conclude } label: {
+                Label("Concluir", systemImage: "checkmark.seal").labelStyle(.titleAndIcon)
+            }
+            .disabled(showsStage || !model.canConclude(session.id))
+            .help("Guarda o evento como está e fecha para mudanças")
+            if step == .conclude { button.buttonStyle(.glassProminent) } else { button }
+        case .done:
+            ConcludedMenu(session: session, screen: screen)
+        }
+    }
+
     /// Em destaque quando não falta revisar nada.
     @ViewBuilder
     private func lightroomButton(_ session: ImportSession) -> some View {
-        let isNext = session.summary.toReview == 0 && session.summary.decided > 0 && session.status == .ready && !showsStage
+        let isNext = session.nextStep == .lightroom && !showsStage
         let label = Label("Abrir no Lightroom", systemImage: "arrow.up.forward.app")
         let button = Button {
             lightroomTip.invalidate(reason: .actionPerformed)
@@ -352,6 +392,10 @@ struct SessionView: View {
         if Demo.opensSelection {
             Demo.opensSelection = false
             screen.show(.selection)
+        }
+        if let sheet = Demo.sheet {
+            Demo.sheet = nil
+            screen.sheet = sheet
         }
         if Demo.selectsSeveral {
             Demo.selectsSeveral = false

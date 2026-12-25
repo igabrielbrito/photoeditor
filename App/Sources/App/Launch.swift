@@ -140,6 +140,11 @@ enum Demo {
     /// 1 = "Opções deste evento".
     static var importStep = 0
     static var scrollTarget: String?
+    /// Uma folha do evento: relatório, prévia, relógios, concluir.
+    static var sheet: EventScreen.Sheet?
+    static var reportPart: ReportSheet.Part?
+    /// Onde o ponteiro estaria na linha do tempo, de 0 a 1.
+    static var timelinePlace: Double?
     static var settingsTab: SettingsView.Part?
     static var opensShortcuts = false
     /// A captura é de outra janela, não da principal.

@@ -58,11 +58,5 @@ public extension ImportSession {
 
 public extension Array where Element == SessionPhoto {
     /// As análises, com a hora já acertada pelo relógio de cada câmera.
-    var analyses: [PhotoAnalysis] {
-        compactMap { photo in
-            guard var analysis = photo.analysis else { return nil }
-            if photo.clockOffset != 0 { analysis.captureDate = photo.takenAt }
-            return analysis
-        }
-    }
+    var analyses: [PhotoAnalysis] { compactMap(\.timedAnalysis) }
 }

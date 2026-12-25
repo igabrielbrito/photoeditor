@@ -49,6 +49,8 @@ public struct PointerGesture: Sendable {
     static let longestStroke = 0.6
     /// Faixa perto da borda em que o gesto não vale.
     static let margin = 70.0
+    /// Parar a esta distância de onde a foto foi solta: a mão já voltou.
+    static let comeback = 80.0
 
     /// Quanto a mão precisa andar.
     public let sensitivity: GestureSensitivity
@@ -98,7 +100,7 @@ public struct PointerGesture: Sendable {
         if let rested, isInside(rested, width: width, height: height) {
             anchor = rested
             startedAt = time
-            if let spot = dropSpot, hypot(rested.x - spot.x, rested.y - spot.y) >= distance { endDrop() }
+            if let spot = dropSpot, hypot(rested.x - spot.x, rested.y - spot.y) >= Self.comeback { endDrop() }
         }
         guard let start = anchor else { return Update() }
 

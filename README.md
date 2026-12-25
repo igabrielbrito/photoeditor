@@ -60,7 +60,7 @@ inclusive o que muda de câmera para câmera e de lente para lente.
 | E | Ver com a edição, enquanto segura |
 | Z | Desfazer |
 | ? | Mostrar os atalhos |
-| Esc | Concluir |
+| Esc | Fechar a revisão |
 
 Com o mouse, um movimento curto e rápido para a direita mantém e para a esquerda
 rejeita (também dá para arrastar a foto ou deslizar dois dedos no trackpad). A

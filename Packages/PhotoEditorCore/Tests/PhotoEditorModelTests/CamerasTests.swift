@@ -120,7 +120,7 @@ final class CamerasTests: XCTestCase {
         XCTAssertEqual(AppModel.suggestedPicks(kept: 9000), 60)
         let picks = await model.choosePicks(6, in: id)
         XCTAssertEqual(picks.ids.count, 6)
-        let files = stage.sidecars(of: id), before = model.session(id)!.photos.filter(\.isHighlight).map(\.id)
+        let files = stage.contents(of: id), before = model.session(id)!.photos.filter(\.isHighlight).map(\.id)
 
         model.setHighlights(picks.ids, in: id)
         await model.settleSidecars(id)
@@ -137,7 +137,7 @@ final class CamerasTests: XCTestCase {
         await model.undoNow()
         await model.settleSidecars(id)
         XCTAssertEqual(model.session(id)!.photos.filter(\.isHighlight).map(\.id), before)
-        XCTAssertEqual(stage.sidecars(of: id), files)
+        XCTAssertEqual(stage.contents(of: id), files)
     }
 
     @MainActor

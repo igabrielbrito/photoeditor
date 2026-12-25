@@ -111,6 +111,19 @@ final class PointerGestureTests: XCTestCase {
         XCTAssertEqual(run(trembling + path(from: spot, to: (1150, 390), in: 0.25, at: 0.8), after: dragged), [.right], "para o mesmo lado não é volta")
     }
 
+    /// Arrastar pede menos que o gesto do ponteiro: a volta também é mais curta.
+    func testTheGestureAfterDraggingWorksInEveryLevel() {
+        for level in GestureSensitivity.allCases {
+            var dragged = PointerGesture(level)
+            dragged.release(toward: .right)
+            let spot = (x: center.x + level.dragDistance(width: width) + 5, y: 380.0)
+            let back = path(from: spot, to: center, in: 0.35, at: 0.5)
+            let far = level.pointerDistance(width: width) + 20
+            let left = path(from: center, to: (center.x - far, 380), in: far / 900, at: 1.3)
+            XCTAssertEqual(run([Point(t: 0, x: spot.x, y: spot.y)] + back + left, after: dragged), [.left], "\(level)")
+        }
+    }
+
     func testProgressFollowsThePointer() {
         var gesture = PointerGesture(.veryLight)
         _ = gesture.move(x: 720, y: 380, at: 0, width: width, height: height)

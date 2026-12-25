@@ -110,6 +110,13 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
         return clockOffset == 0 ? date : date.addingTimeInterval(clockOffset)
     }
 
+    /// A análise, com a hora já acertada pelo relógio da câmera.
+    public var timedAnalysis: PhotoAnalysis? {
+        guard clockOffset != 0, var analysis else { return analysis }
+        analysis.captureDate = takenAt
+        return analysis
+    }
+
     /// A decisão automática passa a ser a de `photo`.
     /// - Parameter keepsSide: a foto continua mantida (ou rejeitada) como está.
     mutating func takeDecision(from photo: SessionPhoto, keepingSide keepsSide: Bool) {

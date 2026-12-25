@@ -108,7 +108,10 @@ private struct NoticeLine: View {
     private func perform() {
         let id = session.id
         switch notice {
-        case .openingLightroom, .downloading, .clocks, .folderGone: break
+        case .openingLightroom, .downloading, .folderGone: break
+        case .clocks: screen.sheet = .clocks
+        case .concluded: model.reopen(id)
+        case .reopened: screen.sheet = .conclude
         case .reopeningLightroom: model.cancelLightroomReopen()
         case .stopped: model.resume(id)
         case .onCard: model.requestImport(folder: session.folderURL)
@@ -129,6 +132,9 @@ private struct NoticeLine: View {
         case .criterion: model.dismissCriterion(session.id)
         case .missingFiles: model.dismissMissingFiles(session.id)
         case .clocks: model.acceptClocks(session.id)
+        case let .reopened(version):
+            let id = session.id
+            Task { await model.returnToVersion(version.id, of: id) }
         default: break
         }
     }

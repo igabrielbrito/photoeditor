@@ -252,6 +252,7 @@ extension View {
     public func onDisappear(perform action: (() -> Void)? = nil) -> some View { _Modified() }
     public func onChange<V: Equatable>(of value: V, initial: Bool = false, _ action: @escaping (V, V) -> Void) -> some View { _Modified() }
     public func onChange<V: Equatable>(of value: V, initial: Bool = false, _ action: @escaping () -> Void) -> some View { _Modified() }
+    public func coordinateSpace(_ name: NamedCoordinateSpace) -> some View { _Modified() }
     public func onGeometryChange<T: Equatable & Sendable>(for type: T.Type, of transform: @escaping @Sendable (GeometryProxy) -> T, action: @escaping (T) -> Void) -> some View { _Modified() }
     public func onReceive<T>(_ publisher: T, perform action: @escaping (Any) -> Void) -> some View { _Modified() }
     public func task(priority: TaskPriority = .userInitiated, _ action: @escaping @MainActor @Sendable () async -> Void) -> some View { _Modified() }

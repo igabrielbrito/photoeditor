@@ -52,11 +52,7 @@ struct RootView: View {
         } message: { lesson in
             Text("\(lesson.text) Depois que o evento sair da lista, o app não pergunta mais.")
         }
-        .alert(model.alert?.title ?? "", isPresented: alertIsPresented, presenting: model.alert) { alert in
-            AlertButtons(alert: alert)
-        } message: { alert in
-            Text(alert.message)
-        }
+        .appAlert(model)
         .sheet(isPresented: Bindable(model.updater).isPresented) {
             UpdateSheet()
         }
@@ -86,10 +82,6 @@ struct RootView: View {
                     .accessibilityHidden(true)
             }
         }
-    }
-
-    private var alertIsPresented: Binding<Bool> {
-        Binding(get: { model.alert != nil }, set: { if !$0 { model.alert = nil } })
     }
 
     @ViewBuilder
@@ -123,6 +115,19 @@ struct RootView: View {
     private var home: some View {
         HomeView()
             .column(minWidth: Columns.content)
+    }
+}
+
+extension View {
+    /// Os avisos do app nesta janela.
+    /// - Parameter review: na revisão deste evento, só as perguntas feitas nela (nil = os outros, na janela principal).
+    func appAlert(_ model: AppModel, review: UUID? = nil) -> some View {
+        let shown = model.alert.flatMap { $0.review == review ? $0 : nil }
+        return alert(shown?.title ?? "", isPresented: Binding(get: { shown != nil }, set: { if !$0 { model.alert = nil } }), presenting: shown) { alert in
+            AlertButtons(alert: alert)
+        } message: { alert in
+            Text(alert.message)
+        }
     }
 }
 
@@ -247,6 +252,7 @@ private struct SessionRow: View {
 
     private var symbol: String {
         if isRunning { return "arrow.down.circle" }
+        if session.isConcluded { return "checkmark.seal" }
         switch session.status {
         case .failed: return "exclamationmark.triangle"
         case .paused: return "pause.circle"
@@ -273,7 +279,9 @@ enum SessionStatusText {
         switch session.status {
         case .paused: return "Pausado, \(left(session))"
         case .failed: return "Parou no meio, \(left(session))"
-        default: return "\(Format.kept(session.summary.kept)) · \(Format.rejected(session.summary.rejected))"
+        default:
+            if session.isConcluded { return "Concluído · \(Format.kept(session.summary.kept))" }
+            return "\(Format.kept(session.summary.kept)) · \(Format.rejected(session.summary.rejected))"
         }
     }
 

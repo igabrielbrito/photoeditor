@@ -257,6 +257,11 @@ final class Stage {
         })
     }
 
+    /// O que está nos XMP, sem a hora em que o app gravou cada um.
+    func contents(of id: UUID) -> [String: String] {
+        sidecars(of: id).mapValues { $0.replacingOccurrences(of: #"xmp:MetadataDate="[^"]*""#, with: "", options: .regularExpression) }
+    }
+
     /// Os valores de um ajuste em todos os XMP do evento.
     func values(_ key: String, of id: UUID) -> Set<String?> {
         Set(sidecars(of: id).values.map { try? Sidecar.parse($0).settings.values[key] })

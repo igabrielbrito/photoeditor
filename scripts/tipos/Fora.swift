@@ -72,7 +72,7 @@ struct PhotoAnalyzer {
 enum EditRenderer { @MainActor static func image(_ photo: NSImage, with edit: EditPreview) async -> NSImage? { nil } }
 enum SampleImages {
     static func thumbnails(count: Int) -> [URL] { [] }
-    static func stage(hue: Double, brightness: Double, blur: Bool, variant: Int, generator: inout SeededGenerator) -> CGImage? { nil }
+    static func drawing(_ name: String, hue: Double, brightness: Double, blur: Bool, variant: Int) -> URL { URL(fileURLWithPath: name) }
 }
 struct SeededGenerator: RandomNumberGenerator { init(seed: UInt64) {}; mutating func next() -> UInt64 { 0 } }
 

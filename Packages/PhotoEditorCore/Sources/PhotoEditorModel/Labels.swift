@@ -418,6 +418,9 @@ public extension Format {
     static func photos(_ count: Int) -> String { count == 1 ? "1 foto" : "\(number(count)) fotos" }
     static func kept(_ count: Int) -> String { count == 1 ? "1 mantida" : "\(number(count)) mantidas" }
     static func rejected(_ count: Int) -> String { count == 1 ? "1 rejeitada" : "\(number(count)) rejeitadas" }
+    static func highlights(_ count: Int) -> String { count == 1 ? "1 destaque" : "\(number(count)) destaques" }
+    static func moments(_ count: Int) -> String { count == 1 ? "1 momento" : "\(number(count)) momentos" }
+    static func events(_ count: Int) -> String { count == 1 ? "1 evento" : "\(number(count)) eventos" }
     static func presets(_ count: Int) -> String { count == 1 ? "1 preset" : "\(number(count)) presets" }
 
     /// O que um perfil tem: "5 presets · 412 fotos de exemplo".
@@ -442,6 +445,11 @@ public extension Format {
         date.formatted(.dateTime.hour().minute().locale(portuguese))
     }
 
+    /// "dom., 19:32", na linha do tempo de um evento de mais de um dia.
+    static func weekdayAndTime(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(portuguese))
+    }
+
     /// "19:32:15", para comparar fotos da mesma sequência.
     static func exactTime(_ date: Date) -> String {
         date.formatted(.dateTime.hour().minute().second().locale(portuguese))
@@ -459,6 +467,12 @@ public extension Format {
         let calendar = Calendar.current
         let isRecent = calendar.isDateInToday(date) || calendar.isDateInYesterday(date)
         return "\(isRecent ? "" : "em ")\(relativeDay(date)) às \(time(date))"
+    }
+
+    /// Com maiúscula, para começar uma linha: "Hoje às 22:10", "12 de dez. de 2026 às 22:10".
+    static func sentenceStart(_ text: String) -> String {
+        let text = text.hasPrefix("em ") ? String(text.dropFirst(3)) : text
+        return text.prefix(1).uppercased() + text.dropFirst()
     }
 
     /// "hoje", "ontem", "12 de dez. de 2026"
@@ -516,6 +530,36 @@ public extension AnalysisAnimation {
         case .full: return "Completa"
         case .simple: return "Simples"
         case .off: return "Desligada"
+        }
+    }
+}
+
+public extension GestureSensitivity {
+    /// Do que pede mais movimento da mão ao que pede menos.
+    var label: String {
+        switch self {
+        case .veryFirm: return "Muito Firme"
+        case .firm: return "Firme"
+        case .balanced: return "Média"
+        case .light: return "Leve"
+        case .veryLight: return "Muito Leve"
+        }
+    }
+}
+
+public extension EventReport.Habit {
+    /// "Fecha mais nos rostos: 42% das fotos, e os outros 20%."
+    var sentence: String {
+        let mine = Format.percent(share), rest = Format.percent(others)
+        switch kind {
+        case .closeUps: return "Fecha mais nos rostos: \(mine) das fotos, e os outros \(rest)."
+        case .scenes: return "Mostra mais o ambiente: \(mine) das fotos sem ninguém de frente, e os outros \(rest)."
+        case .groups: return "Faz mais fotos de grupo: \(mine) das fotos, e os outros \(rest)."
+        case .portrait: return "Fotografa mais em pé: \(mine) das fotos, e os outros \(rest)."
+        case .focus: return "Perde mais fotos por foco: \(mine), e os outros \(rest)."
+        case .expressions: return "Perde mais fotos por olhos fechados e caretas: \(mine), e os outros \(rest)."
+        case .light: return "Perde mais fotos pela luz: \(mine), e os outros \(rest)."
+        case .repeats: return "Repete mais a mesma foto: \(mine) saíram por isso, e dos outros \(rest)."
         }
     }
 }

@@ -34,10 +34,16 @@ struct PhotoGrid: View {
                         .tipBackground(.fill.quinary)
                     PhotoCells(photos: photos, columns: columns, thumbnails: model.place.thumbnails(for: session.id), screen: screen, cell: cell)
                         .equatable()
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(GridScroll.space)) } action: { grid = $0 }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 12)
                 .padding(.bottom, bottomSpace)
+                .coordinateSpace(.named(GridScroll.space))
+            }
+            .modifier(GridScrolling(scroll: screen.scroll))
+            .onChange(of: GridSize(frame: grid, columns: columns, count: photos.count), initial: true) { _, size in
+                screen.scroll.measured(grid: size.frame, columns: size.columns, count: size.count, spacing: PhotoCellsLayout.rowSpacing)
             }
             .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { fit($0) }
             .onChange(of: cellSize) { fit(width) }
@@ -73,6 +79,14 @@ struct PhotoGrid: View {
     // MARK: - Tamanho
 
     @State private var width = 0.0
+    /// Onde as células ficam no conteúdo.
+    @State private var grid = CGRect.zero
+
+    private struct GridSize: Equatable {
+        let frame: CGRect
+        let columns: Int
+        let count: Int
+    }
 
     private func fit(_ newWidth: Double) {
         width = newWidth
@@ -148,11 +162,13 @@ struct PhotoGrid: View {
         let chosen = screen.selection.ordered(in: order)
         guard !chosen.isEmpty else { return }
         keysTip.invalidate(reason: .actionPerformed)
-        model.setVerdict(verdict, for: chosen, in: session.id)
-        guard verdict != nil, chosen.count == 1 else { return }
-        // Se a foto saiu do filtro, a seguinte já é escolhida quando a grade muda.
-        let decided = model.session(session.id)?.photos.first { $0.id == chosen[0] }
-        if decided.map(screen.filter.matches) == true { move(1, extending: false) }
+        model.edit(session.id) {
+            model.setVerdict(verdict, for: chosen, in: session.id)
+            guard verdict != nil, chosen.count == 1 else { return }
+            // Se a foto saiu do filtro, a seguinte já é escolhida quando a grade muda.
+            let decided = model.session(session.id)?.photos.first { $0.id == chosen[0] }
+            if decided.map(screen.filter.matches) == true { move(1, extending: false) }
+        }
     }
 
     // MARK: - Leitor de tela
@@ -188,6 +204,10 @@ private struct PhotoMenu: View {
         if several || photo.override != nil {
             Button(several ? "Voltar às Decisões do App" : "Voltar à Decisão do App", systemImage: "arrow.uturn.backward") { model.setVerdict(nil, for: ids, in: event) }
         }
+        if several || photo.verdict == .keep {
+            let isHighlight = !several && photo.isHighlight
+            Button(isHighlight ? "Tirar Destaque" : "Marcar Destaque", systemImage: isHighlight ? "star.slash" : "star") { model.setHighlight(!isHighlight, for: ids, in: event) }
+        }
         if !several, let alternatives = photo.plan?.alternatives, !alternatives.isEmpty {
             Menu("Usar Outra Versão", systemImage: "rectangle.2.swap") {
                 ForEach(alternatives) { alternative in
@@ -209,6 +229,10 @@ private struct PhotoMenu: View {
 
 // MARK: - Células
 
+private enum PhotoCellsLayout {
+    static let rowSpacing = 16.0
+}
+
 /// As células da grade. Só são conferidas quando as fotos mudam.
 private struct PhotoCells<Cell: View>: View, Equatable {
     let photos: [SessionPhoto]
@@ -222,7 +246,7 @@ private struct PhotoCells<Cell: View>: View, Equatable {
     }
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 16) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: PhotoCellsLayout.rowSpacing) {
             ForEach(photos) { photo in
                 GridPhoto(photo: photo, thumbnail: thumbnails.file(photo.id + ".jpg"), screen: screen, cell: cell)
                     .id(photo.id)
@@ -287,7 +311,7 @@ private struct PhotoCell: View, Equatable {
             name = photo.baseName
             note = photo.note
             isRejected = photo.verdict == .reject
-            isHighlight = !isRejected && photo.decision?.isHighlight == true
+            isHighlight = photo.isHighlight
             isReviewed = photo.override != nil
             isMonochrome = !isRejected && photo.plan?.isMonochrome == true
         }
@@ -352,7 +376,7 @@ private struct PhotoCell: View, Equatable {
 }
 
 /// Marca redonda no canto da foto.
-private struct PhotoBadge: View {
+struct PhotoBadge: View {
     let symbol: String
     let foreground: Color
     let background: Color

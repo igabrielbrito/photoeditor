@@ -12,7 +12,9 @@ extension ImportTest {
         let stage = TestHands.stage(of: window), center = CGPoint(x: stage.midX, y: stage.midY)
         let toStrip = Int(stage.height / 2) + 50
         let toButton = (x: Int(stage.width / 2) - 60, y: Int(stage.height / 2) + 25)
-        note("gestos numa foto de \(Int(stage.width)) × \(Int(stage.height))")
+        // Um pouco mais do que o app pede na sensibilidade em que ele vem.
+        let stroke = Int(model.preferences.gestureSensitivity.pointerDistance(width: stage.width)) + 25
+        note("gestos numa foto de \(Int(stage.width)) × \(Int(stage.height)), com \(stroke) pontos para decidir")
 
         func decisions() -> [Verdict?] {
             let photos = Dictionary((model.session(id)?.photos ?? []).map { ($0.id, $0.override) }, uniquingKeysWith: { first, _ in first })
@@ -39,12 +41,13 @@ extension ImportTest {
 
         await hands.place(center)
         try await nothing("chegar com o ponteiro na foto")
-        try await decides(.keep, "ponteiro para a direita", "andar 150 0 160")
-        try await nothing("voltar com calma ao centro", "andar -150 0 650")
-        try await decides(.reject, "ponteiro para a esquerda", "andar -150 0 160")
-        try await nothing("voltar com calma ao centro", "andar 150 0 650")
+        try await nothing("só encostar no trackpad", "andar 60 3 90", "andar -60 -3 300")
+        try await decides(.keep, "ponteiro para a direita", "andar \(stroke) 0 220")
+        try await nothing("voltar com calma ao centro", "andar \(-stroke) 0 800")
+        try await decides(.reject, "ponteiro para a esquerda", "andar \(-stroke) 0 220")
+        try await nothing("voltar com calma ao centro", "andar \(stroke) 0 800")
         try await nothing("ir até a tira de miniaturas e voltar", "andar 60 \(toStrip) 350", "andar -60 \(-toStrip) 500")
-        try await nothing("ir até Concluir e voltar", "andar \(toButton.x) \(-toButton.y) 450", "andar \(-toButton.x) \(toButton.y) 600")
+        try await nothing("ir até Pronto e voltar", "andar \(toButton.x) \(-toButton.y) 450", "andar \(-toButton.x) \(toButton.y) 600")
         await hands.place(CGPoint(x: stage.maxX - 12, y: center.y))
         try await nothing("entrar pela direita", "andar -400 0 300")
         await hands.place(center)
@@ -59,6 +62,7 @@ extension ImportTest {
         await pause(600)
         try check(side != nil && decisions() == expected, "dois dedos para um lado: as decisões são \(shown(decisions()))")
         try await decides(side == .keep ? .reject : .keep, "dois dedos para o outro lado", "dedos -170 0 200")
+        try await nothing("dois dedos que mal andam", "dedos 40 0 120")
         try await nothing("dois dedos para cima", "dedos 0 -60 150")
         current += 1
         try await nothing("a roda do mouse", "roda -1")
@@ -67,7 +71,7 @@ extension ImportTest {
         note("revisão arrastando")
         try await decides(.keep, "arrastar para a direita", "arrastar 240 0 350 3000")
         try await nothing("voltar depressa para pegar a próxima foto", "andar -240 0 280")
-        try await decides(.reject, "ponteiro para a esquerda, depois de arrastar", "andar -150 0 160")
+        try await decides(.reject, "ponteiro para a esquerda, depois de arrastar", "andar \(-stroke) 0 220")
         note("gestos da revisão: certos, \(shown(decisions()))")
     }
 }

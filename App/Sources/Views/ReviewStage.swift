@@ -37,8 +37,19 @@ final class ReviewMotion {
         didSet { if !tracksPointer { pointer = nil } }
     }
 
+    /// Quanto a mão precisa andar (nos Ajustes).
+    @ObservationIgnored var sensitivity = GestureSensitivity.balanced {
+        didSet {
+            guard sensitivity != oldValue else { return }
+            stroke = PointerGesture(sensitivity)
+            fingers = nil
+        }
+    }
+
     @ObservationIgnored private var stroke = PointerGesture()
     @ObservationIgnored private var fingers: SwipeGesture?
+    /// Rolagem de um aparelho que não diz quando o gesto começa nem termina.
+    @ObservationIgnored private var wheel = 0.0
     @ObservationIgnored private var settling: Task<Void, Never>?
     @ObservationIgnored private var lastPoint: CGPoint?
     @ObservationIgnored private(set) var isDragging = false
@@ -64,14 +75,21 @@ final class ReviewMotion {
         follow(0)
     }
 
+    /// A foto acompanha a mão: no começo do gesto, quase nada.
+    /// - Parameter offset: com o botão apertado, ela fica debaixo do ponteiro.
     private func follow(_ value: Double, offset newOffset: CGFloat? = nil) {
-        let newOffset = newOffset ?? CGFloat(value) * Self.fullOffset
+        let newOffset = newOffset ?? CGFloat(GestureSensitivity.follow(value)) * Self.fullOffset
         guard value != progress || newOffset != offset else { return }
+        // Um toque no trackpad quando dá para soltar.
+        if abs(value) >= 1, abs(progress) < 1, isDragging || fingers != nil {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        }
         progress = value
         offset = newOffset
     }
 
-    private func putBack() {
+    /// A foto volta para o lugar.
+    func putBack() {
         guard offset != 0 || progress != 0 else { return }
         withAnimation(.snappy) { follow(0) }
     }
@@ -125,13 +143,13 @@ final class ReviewMotion {
 
     func drag(_ translation: CGFloat, width: CGFloat) {
         isDragging = true
-        follow(max(-1, min(1, translation / Self.dragDistance(width))), offset: translation)
+        follow(max(-1, min(1, Double(translation) / sensitivity.dragDistance(width: Double(width)))), offset: translation)
     }
 
     /// Soltou a foto. Devolve a decisão, se foi longe ou rápido o bastante.
     func drop(_ translation: CGFloat, predicted: CGFloat, width: CGFloat) -> Verdict? {
         isDragging = false
-        guard abs(translation) > Self.dragDistance(width) || abs(predicted) > max(280, width * 0.24) else {
+        guard abs(Double(translation)) > sensitivity.dragDistance(width: Double(width)) || abs(Double(predicted)) > sensitivity.flingDistance(width: Double(width)) else {
             stroke.cancel()
             putBack()
             return nil
@@ -141,27 +159,43 @@ final class ReviewMotion {
         return toTheRight ? .keep : .reject
     }
 
-    private static func dragDistance(_ width: CGFloat) -> CGFloat { max(90, width * 0.07) }
-
     // MARK: - Dois dedos no trackpad
 
-    func beginSwipe() {
-        stroke.cancel()
-        settling?.cancel()
-        fingers = SwipeGesture()
-    }
-
-    func swipe(dx: CGFloat, dy: CGFloat, naturalScrolling: Bool) -> SwipeGesture.Action? {
-        var gesture = fingers ?? SwipeGesture()
-        let action = gesture.scroll(dx: dx, dy: dy, inverted: !naturalScrolling)
-        fingers = gesture
-        if action == nil { follow(gesture.progress) }
-        return action
-    }
-
-    func endSwipe() {
+    /// O que a rolagem fez: quantas fotos passar (para cima e para baixo) e a
+    /// decisão, que só vem quando os dedos saem do trackpad.
+    func scroll(_ event: NSEvent) -> (steps: Int, verdict: Verdict?) {
+        // A inércia depois de soltar os dedos não conta.
+        guard event.momentumPhase.isEmpty else { return (0, nil) }
+        let phase = event.phase
+        // Um aparelho que não diz quando o gesto termina só anda pelas fotos.
+        if phase.isEmpty { return (walk(Double(event.scrollingDeltaY)), nil) }
+        if phase.contains(.mayBegin) || phase.contains(.began) {
+            stroke.cancel()
+            settling?.cancel()
+            fingers = SwipeGesture(sensitivity)
+        }
+        var steps = 0
+        if phase.contains(.began) || phase.contains(.changed) {
+            var gesture = fingers ?? SwipeGesture(sensitivity)
+            steps = gesture.scroll(dx: Double(event.scrollingDeltaX), dy: Double(event.scrollingDeltaY), inverted: !event.isDirectionInvertedFromDevice, at: event.timestamp)
+            fingers = gesture
+            follow(gesture.progress)
+        }
+        guard phase.contains(.ended) || phase.contains(.cancelled) else { return (steps, nil) }
+        let direction = phase.contains(.cancelled) ? nil : fingers?.release(at: event.timestamp)
         fingers = nil
-        putBack()
+        guard let direction else {
+            putBack()
+            return (steps, nil)
+        }
+        return (steps, direction == .right ? .keep : .reject)
+    }
+
+    private func walk(_ delta: Double) -> Int {
+        wheel -= delta
+        let steps = Int(wheel / 45)
+        wheel -= Double(steps) * 45
+        return steps
     }
 }
 
@@ -172,10 +206,11 @@ struct ReviewStage: View {
     let photo: SessionPhoto?
     let folder: URL
     let thumbnails: URL
-    let showsCamera: Bool
     let motion: ReviewMotion
     let mouseGestures: Bool
     let closeUp: Bool
+    /// Quem fotografou, com mais de uma câmera no evento.
+    let photographer: (PhotoAnalysis) -> String?
     /// O evento, enquanto a tecla de ver com a edição está apertada.
     let editOf: UUID?
     var onDecide: (Verdict) -> Void
@@ -231,11 +266,11 @@ struct ReviewStage: View {
 
     // MARK: Informações
 
-    /// Qual é a foto: nome, hora e câmera (com mais de um fotógrafo).
+    /// Qual é a foto: nome, hora e quem fotografou (com mais de uma câmera).
     private func name(_ photo: SessionPhoto) -> some View {
         var details: [String] = []
-        if let date = photo.analysis?.captureDate { details.append(Format.exactTime(date)) }
-        if showsCamera, let camera = photo.analysis?.cameraModel { details.append(CameraNames.displayName(camera)) }
+        if let date = photo.takenAt { details.append(Format.exactTime(date)) }
+        if let name = photo.analysis.flatMap(photographer) { details.append(name) }
         if photo.plan?.isMonochrome == true { details.append("edição em P&B") }
         return HStack(spacing: 7) {
             Text(photo.id).fontWeight(.semibold)

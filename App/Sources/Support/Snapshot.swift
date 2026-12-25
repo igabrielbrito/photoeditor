@@ -2,24 +2,38 @@
 import AppKit
 import Foundation
 
-/// `--snapshot <arquivo.png>`: alguns segundos depois de abrir, ajusta a
-/// janela ao tamanho da tela, salva uma renderização própria dela (e das
-/// folhas abertas), avisa o CI (`<arquivo>.ready`) para tirar a foto da tela
-/// com o vidro de verdade e, quando o CI responde (`<arquivo>.done`), fecha.
-/// `--window 1512x945` usa esse tamanho de janela em vez do tamanho da tela.
+/// `--snapshot <arquivo.png>`: quando a tela sossega, ajusta a janela ao
+/// tamanho da tela, salva uma renderização própria dela (e das folhas
+/// abertas), avisa o CI (`<arquivo>.ready`) para tirar a foto da tela com o
+/// vidro de verdade e, quando o CI responde (`<arquivo>.done`), fecha.
+/// `--window 1512x945` usa esse tamanho de janela em vez do tamanho da tela, e
+/// `--snapshot-delay 6` espera esses segundos, para o que não para de mexer.
 @MainActor
 enum Snapshot {
     static func scheduleIfRequested() {
         guard let path = AppInfo.argument("--snapshot") else { return }
-        let delay = Double(AppInfo.argument("--snapshot-delay") ?? "") ?? 6
+        let delay = Double(AppInfo.argument("--snapshot-delay") ?? "")
         // Cada espera devolve a vez ao app: com a janela em outro tamanho, a
         // barra se ajusta e as miniaturas novas carregam, como no uso normal.
         Task {
-            try? await Task.sleep(for: .seconds(delay))
+            if let delay { try? await Task.sleep(for: .seconds(delay)) } else { await settle(from: 3, to: 9) }
             let url = URL(fileURLWithPath: path)
             await capture(to: url)
             await waitForCI(url)
             exit(0)
+        }
+    }
+
+    /// Espera o app parar de trabalhar: meio segundo seguido atendendo na hora.
+    /// - Parameters: o tempo mínimo e o máximo, em segundos.
+    private static func settle(from minimum: Double, to maximum: Double) async {
+        let start = ContinuousClock.now
+        try? await Task.sleep(for: .seconds(minimum))
+        var calm = 0
+        while calm < 10, ContinuousClock.now - start < .seconds(maximum) {
+            let asked = ContinuousClock.now
+            try? await Task.sleep(for: .milliseconds(50))
+            calm = ContinuousClock.now - asked < .milliseconds(80) ? calm + 1 : 0
         }
     }
 
@@ -40,7 +54,7 @@ enum Snapshot {
         // Ajustes e atalhos têm janela própria, na frente da principal.
         if Demo.opensWindow, let front = windows.filter({ $0 !== main }).max(by: { $0.frame.width < $1.frame.width }) {
             front.makeKeyAndOrderFront(nil)
-            try? await Task.sleep(for: .seconds(1))
+            await settle(from: 0.7, to: 3)
             render(front, to: url)
             return
         }
@@ -54,7 +68,7 @@ enum Snapshot {
         if let screen = main.screen ?? NSScreen.main {
             main.setFrame(requestedFrame(in: screen) ?? screen.visibleFrame, display: true)
         }
-        try? await Task.sleep(for: .seconds(1.5))
+        await settle(from: 1, to: 5)
 
         render(main, to: url)
         if let sheet = main.attachedSheet {

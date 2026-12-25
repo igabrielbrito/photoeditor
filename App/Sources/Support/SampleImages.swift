@@ -5,27 +5,23 @@ import Foundation
 /// Imagens de exemplo (um palco com luzes), desenhadas pelo app: a prévia da
 /// animação nos Ajustes e o modo demonstração usam.
 enum SampleImages {
-    /// Miniaturas geradas uma vez e guardadas no cache.
     static func thumbnails(count: Int) -> [URL] {
-        let folder = AppInfo.place.caches.appendingPathComponent("Samples", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        var generator = SeededGenerator(seed: 99)
-        var urls: [URL] = []
-        for index in 0..<count {
-            let url = folder.appendingPathComponent("sample-\(index).jpg")
-            if !FileManager.default.fileExists(atPath: url.path) {
-                let hue = Double(index % 8) / 8
-                let brightness = 0.2 + Double(index % 5) * 0.06
-                if let image = stage(hue: hue, brightness: brightness, blur: index % 9 == 4, variant: index, generator: &generator) {
-                    PhotoAnalyzer.writeJPEG(image, to: url)
-                }
-            }
-            urls.append(url)
-        }
-        return urls
+        (0..<count).map { drawing("sample-\($0)", hue: Double($0 % 8) / 8, brightness: 0.2 + Double($0 % 5) * 0.06, blur: $0 % 9 == 4, variant: $0) }
     }
 
-    static func stage(hue: Double, brightness: Double, blur: Bool, variant: Int, generator: inout SeededGenerator) -> CGImage? {
+    /// Um desenho, feito uma vez e guardado no cache.
+    static func drawing(_ name: String, hue: Double, brightness: Double, blur: Bool, variant: Int) -> URL {
+        let folder = AppInfo.place.caches.appendingPathComponent("Samples", isDirectory: true), url = folder.appendingPathComponent(name + ".jpg")
+        guard !FileManager.default.fileExists(atPath: url.path) else { return url }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var generator = SeededGenerator(seed: UInt64(99 + variant))
+        if let image = stage(hue: hue, brightness: brightness, blur: blur, variant: variant, generator: &generator) {
+            PhotoAnalyzer.writeJPEG(image, to: url)
+        }
+        return url
+    }
+
+    private static func stage(hue: Double, brightness: Double, blur: Bool, variant: Int, generator: inout SeededGenerator) -> CGImage? {
         let width = 480, height = 320
         guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }

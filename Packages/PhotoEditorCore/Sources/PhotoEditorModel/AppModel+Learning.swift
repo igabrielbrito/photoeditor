@@ -45,7 +45,7 @@ extension AppModel {
     nonisolated private static func request(for session: ImportSession, rejectMarking: OutputSettings.RejectMarking) -> LearningPipeline.Request {
         var request = LearningPipeline.Request(folder: session.folderURL, source: session.eventName)
         for photo in session.photos {
-            if let analysis = photo.analysis { request.knownAnalyses[photo.id] = analysis }
+            if let analysis = photo.timedAnalysis { request.knownAnalyses[photo.id] = analysis }
             request.written[photo.id] = photo.sidecarReference
             if photo.override == .reject { request.rejected.insert(photo.id) }
             // Cópias com a outra versão que você não mexeu também não são edições suas.

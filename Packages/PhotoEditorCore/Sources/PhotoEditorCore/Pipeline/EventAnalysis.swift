@@ -227,7 +227,7 @@ public struct EventAnalysis: Sendable {
     /// máxima decide qual foto fica.
     private func refineBursts() async throws {
         guard let session = await host.current() else { throw JobError.eventGone }
-        let photos = EventProcessor.burstPhotos(session.photos.compactMap(\.analysis), settings: EventProcessor.culling(for: session, profile: profile))
+        let photos = EventProcessor.burstPhotos(session.photos.analyses, settings: EventProcessor.culling(for: session, profile: profile))
         guard !photos.isEmpty else { return }
         let started = Date(), folder = session.folderURL
         await host.show(.refining(total: photos.count))

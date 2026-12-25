@@ -1,6 +1,28 @@
 import Foundation
 import PhotoEditorCore
 
+/// O próximo passo de um evento. A tela dele põe só um botão em destaque.
+public enum EventStep: Equatable, Sendable {
+    /// Quantas faltam.
+    case review(Int)
+    case lightroom
+    case conclude
+    /// Concluído: nada a fazer.
+    case done
+}
+
+public extension ImportSession {
+    /// Revisar, abrir no Lightroom e concluir, nesta ordem (nil = ainda não há o que fazer).
+    var nextStep: EventStep? {
+        if isConcluded { return .done }
+        if summary.toReview > 0 { return .review(summary.toReview) }
+        guard summary.decided > 0, status == .ready else { return nil }
+        // Depois de abrir no Lightroom com tudo o que você decidiu.
+        guard let opened = openedInLightroomAt, opened >= sidecarsUpdatedAt ?? .distantPast else { return .lightroom }
+        return .conclude
+    }
+}
+
 public extension AppModel {
     // MARK: - Evento concluído
 
@@ -14,6 +36,15 @@ public extension AppModel {
     func canConclude(_ id: UUID) -> Bool {
         guard let session = session(id) else { return false }
         return session.status == .ready && !isBusy(id) && !session.isConcluded && !concluding.contains(id)
+    }
+
+    /// Conclui o evento, depois de passar para o perfil o que você ensinou nele.
+    /// - Parameter lesson: nil = só conclui (o app pergunta do perfil alguns dias depois).
+    @discardableResult
+    func conclude(_ id: UUID, teaching lesson: EventLesson?) async -> Bool {
+        guard canConclude(id) else { return false }
+        if let lesson { await answerNow(lesson, using: Set(lesson.parts)) }
+        return await conclude(id)
     }
 
     /// Conclui o evento: guarda uma versão dele como está e fecha para mudanças.

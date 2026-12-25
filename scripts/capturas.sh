@@ -4,7 +4,8 @@
 #
 # Cada captura gera a janela desenhada pelo próprio app (<tela>.png) e a foto da
 # tela de verdade, com o vidro (<tela>.screen.png). Com "poucas", só as telas
-# principais, para a segunda versão do macOS.
+# principais, para a segunda versão do macOS. Com ICONES=1, também os ícones em
+# cada aparência do sistema (demora; só faz falta quando eles mudam).
 set -uo pipefail
 APP="$1"
 OUT="$2"
@@ -47,29 +48,35 @@ shoot() {
   sleep 0.5
 }
 
+# As telas que não param de mexer esperam um tempo fixo.
+slow() { case "$1" in progress|training|training-hud) echo "--snapshot-delay 6" ;; esac; }
+
 # Muda o tamanho da tela da máquina do CI (a janela ocupa a tela toda).
 screen() { swift "$HERE/tela.swift" "$1" "$2" || echo "::warning::A tela não mudou para $1×$2"; }
 
 main=(home session review import)
 if [[ -n "$FEW" ]]; then
-  for name in "${main[@]}" progress profiles settings; do shoot "$name" --screen "$name"; done
+  for name in "${main[@]}" timeline clocks progress profiles settings; do shoot "$name" --screen "$name" $(slow "$name"); done
   exit 0
 fi
 
 # Janela pequena: o menor tamanho em que o app precisa funcionar bem.
-for name in home lesson first session several selection edit lightroom progress done import import-options \
+for name in home lesson first session timeline lanes several selection edit lightroom progress done \
+            clocks picks report report-all conclude concluded import import-options \
             profiles precision scenes preview review review-edit update training training-hud \
-            settings settings-analysis settings-data shortcuts; do
-  shoot "$name" --screen "$name"
+            settings settings-review settings-analysis settings-data shortcuts; do
+  shoot "$name" --screen "$name" $(slow "$name")
 done
 shoot home-dark --screen home --appearance dark
-shoot session-dark --screen session --appearance dark
+shoot timeline-dark --screen timeline --appearance dark
 
 # Perto do tamanho do MacBook Pro 14" e uma tela grande.
 screen 1600 900
-for name in "${main[@]}" selection; do shoot "$name-medium" --screen "$name"; done
+for name in "${main[@]}" timeline lanes selection; do shoot "$name-medium" --screen "$name"; done
 screen 1920 1080
 for name in "${main[@]}"; do shoot "$name-large" --screen "$name"; done
+
+[[ -n "${ICONES:-}" ]] || { ls -la "$OUT"; exit 0; }
 
 # Ícone como o Finder mostra.
 swift -e 'import AppKit; let i = NSWorkspace.shared.icon(forFile: CommandLine.arguments[1]); i.size = NSSize(width: 512, height: 512); let r = NSBitmapImageRep(data: i.tiffRepresentation!)!; try! r.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: CommandLine.arguments[2]))' "$APP" "$OUT/icon.png" || true

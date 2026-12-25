@@ -61,8 +61,11 @@ public struct TimelineAxis: Equatable, Sendable {
     public var start: Date { Date(timeIntervalSinceReferenceDate: stretches[0].start) }
     public var end: Date { Date(timeIntervalSinceReferenceDate: stretches[stretches.count - 1].end) }
 
-    /// Onde as pausas que encolheram ficam no eixo.
-    public var pauses: [Double] { stretches.filter(\.isPause).map { ($0.from + $0.to) / 2 } }
+    /// Onde ficam no eixo as pausas que encolheram bastante (as que quase não
+    /// mudaram de tamanho não precisam de aviso).
+    public var pauses: [Double] {
+        stretches.filter { $0.isPause && ($0.end - $0.start) * scale >= 3 * ($0.to - $0.from) }.map { ($0.from + $0.to) / 2 }
+    }
 
     public func position(of date: Date) -> Double {
         let time = date.timeIntervalSinceReferenceDate
@@ -213,6 +216,14 @@ public struct EventTimeline: Equatable, Sendable {
             if photo.isShown { bars[index].shown += 1 }
         }
         return bars
+    }
+
+    /// Quantas fotos tem uma barra cheia. As poucas que passam disto (uma
+    /// rajada enorme) também ficam cheias, para não achatar o resto do dia.
+    public static func peak(_ bars: [TimelineBar]) -> Int {
+        let totals = bars.map(\.total).filter { $0 > 0 }.sorted()
+        guard let last = totals.last else { return 0 }
+        return max(totals[Int(Double(totals.count - 1) * 0.95)], last / 3)
     }
 
     /// A altura de uma barra, de 0 a 1. Os momentos com poucas fotos também

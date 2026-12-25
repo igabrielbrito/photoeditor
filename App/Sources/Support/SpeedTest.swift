@@ -56,6 +56,7 @@ enum SpeedTest {
         var rolled = false
         await measure("rolar as fotos") { rolled = await scroll(window) }
         if !rolled { note("não achei as miniaturas para rolar") }
+        await timeline(in: window, note) { name, action in await measure(name, action) }
         await measure("mostrar só as rejeitadas") { EventScreen.current?.filter.show = .rejected }
         await measure("mostrar todas") { EventScreen.current?.filter.show = .all }
         await measure("andar pelas miniaturas") { await press(["\u{F703}"], times: 30, every: 60, in: window) }
@@ -98,6 +99,41 @@ enum SpeedTest {
         await measure("sair do evento") { model.selection = .home }
         await measure("abrir de novo", then: 2500) { model.selection = .session(id) }
         note("fim")
+    }
+
+    /// A linha do tempo: ir para um lugar dela precisa pôr aquelas fotos à vista,
+    /// e passar o mouse por cima não pode travar.
+    private static func timeline(in window: NSWindow, _ note: (String) -> Void, _ measure: (String, () async -> Void) async -> Void) async {
+        guard let screen = EventScreen.current, let content = window.contentView else { return }
+        let scroll = screen.scroll, count = screen.order.count
+        var missed: [String] = []
+        await measure("andar pela linha do tempo") {
+            for part in [0.5, 0.02, 0.97, 0.31, 0.74, 0] {
+                let photo = Double(count) * part
+                scroll.center(photo)
+                await wait(350)
+                if !(scroll.visible.lowerBound - 1...scroll.visible.upperBound + 1).contains(photo) {
+                    missed.append("\(Int(photo)) (à vista: \(Int(scroll.visible.lowerBound)) a \(Int(scroll.visible.upperBound)))")
+                }
+            }
+        }
+        note(missed.isEmpty ? "  a grade mostrou as fotos certas" : "  ::warning::a linha do tempo não levou às fotos \(missed.joined(separator: ", "))")
+
+        func find(_ view: NSView) -> TimelineTouch.Surface? {
+            (view as? TimelineTouch.Surface) ?? view.subviews.lazy.compactMap(find).first
+        }
+        guard let surface = find(content) else { return note("  ::warning::não achei a linha do tempo") }
+        guard let hands = await TestHands() else { return }
+        let area = window.convertToScreen(surface.convert(surface.bounds, to: nil)), top = NSScreen.screens.first?.frame.maxY ?? 0
+        await hands.place(CGPoint(x: area.minX + 30, y: top - area.midY))
+        let far = Int(area.width) - 60
+        await measure("passar o mouse na linha do tempo") { await hands.move("andar \(far) 0 900", "andar \(-far) 0 900") }
+        await measure("arrastar na linha do tempo") { await hands.move("arrastar \(far) 0 1200") }
+        note("  arrastando até o fim, à vista: \(Int(scroll.visible.lowerBound)) a \(Int(scroll.visible.upperBound)) de \(count)")
+        if scroll.visible.upperBound < Double(count) * 0.8 { note("  ::warning::arrastar na linha do tempo não levou ao fim") }
+        await hands.move("ir \(Int(area.midX)) 2")
+        scroll.center(0)
+        await wait(400)
     }
 
     /// O `sample` do macOS anota, a cada milésimo de segundo, o que a janela está

@@ -187,6 +187,7 @@ public struct NSUserInterfaceItemIdentifier: Hashable, Sendable { public var raw
     public var minimumWidth: CGFloat { 0 }
     public var constraints: [NSLayoutConstraint] { [] }
     open var isFlipped: Bool { false }
+    open var mouseDownCanMoveWindow: Bool { false }
     open func hitTest(_ point: NSPoint) -> NSView? { nil }
     open func viewDidMoveToWindow() {}
     open func layout() {}

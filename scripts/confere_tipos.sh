@@ -46,12 +46,21 @@ while IFS= read -r arquivo; do
 done < <(cd App/Sources && find . -name '*.swift' | sed 's|^\./||' | grep -Ev "$fora" | sort)
 fontes+=("$raiz/scripts/tipos/Fora.swift")
 
-if swiftc -typecheck -module-name PhotoEditor -swift-version 5 -D DEMO -I "$obra/modulos" -I "$modulos" \
-    "${fontes[@]}" >"$obra/saida.txt" 2>&1; then
+# Os dois canais: o Dev (com os comandos de teste) e o de produção.
+confere() { # nome, opções...
+  local nome=$1; shift
+  swiftc -typecheck -module-name PhotoEditor -swift-version 5 "$@" -I "$obra/modulos" -I "$modulos" "${fontes[@]}" >"$obra/saida-$nome.txt" 2>&1
+}
+confere dev -D DEMO & dev=$!
+confere producao & producao=$!
+certo=1
+wait $dev || certo=0
+wait $producao || certo=0
+if [ $certo = 1 ]; then
   echo "Tipos conferidos: $((${#fontes[@]} - 1)) arquivos do app, nenhum erro."
 else
   # Mostra o caminho do arquivo de verdade.
-  sed -E "s|$obra/fontes/||; s|__|/|g" "$obra/saida.txt" | grep -E "error:" | sort -u
-  echo "$(grep -c 'error:' "$obra/saida.txt") erros (tudo em $obra/saida.txt)"
+  sed -E "s|$obra/fontes/||; s|__|/|g" "$obra"/saida-{dev,producao}.txt | grep -E "error:" | sort -u
+  echo "Tudo em $obra/saida-dev.txt e $obra/saida-producao.txt"
   exit 1
 fi

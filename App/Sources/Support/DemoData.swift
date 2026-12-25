@@ -27,9 +27,9 @@ enum DemoData {
         let sunday = calendar.nextDate(after: Date().addingTimeInterval(-8 * 86400), matching: DateComponents(hour: 19, minute: 30, weekday: 1), matchingPolicy: .nextTime) ?? Date()
         let wednesday = calendar.nextDate(after: sunday.addingTimeInterval(-7 * 86400), matching: DateComponents(hour: 20, minute: 0, weekday: 4), matchingPolicy: .nextTime) ?? Date()
 
-        let main = makeSession(name: "Culto Domingo Noite", date: sunday, count: AppInfo.argument("--photos").flatMap(Int.init) ?? 64, seed: 1, profile: profile, presets: presets, in: model)
-        let older = makeSession(name: "Culto Quarta Noite", date: wednesday, count: 36, seed: 7, profile: profile, presets: presets, in: model)
-        var running = makeSession(name: "Conferência de Jovens", date: Date(), count: 48, seed: 13, profile: profile, presets: presets, in: model)
+        let main = makeSession(name: "Culto Domingo Noite", date: sunday, count: AppInfo.argument("--photos").flatMap(Int.init) ?? 640, seed: 1, cameras: DemoDay.cameras, reviewed: 0.38, profile: profile, presets: presets, in: model)
+        let older = makeSession(name: "Culto Quarta Noite", date: wednesday, count: 36, seed: 7, reviewed: 1, profile: profile, presets: presets, in: model)
+        var running = makeSession(name: "Conferência de Jovens", date: Date(), count: 48, seed: 13, reviewed: 0, profile: profile, presets: presets, in: model)
         running.status = .analyzing
         for index in running.photos.indices where index >= 28 {
             running.photos[index].analysis = nil
@@ -72,6 +72,7 @@ enum DemoData {
     /// Cada tela das capturas do CI.
     private static func open(_ screen: String, in model: AppModel, main: UUID, running: UUID, profile: UUID) {
         model.selection = .home
+        UserDefaults.standard.set(screen == "lanes", forKey: "timelineLanes")
         // Um evento da semana passada que ainda não ensina o perfil.
         if let past = model.sessions.last(where: { $0.id != main && $0.id != running }), screen == "home" || screen == "lesson" {
             model.lessons = [EventLesson(
@@ -88,6 +89,34 @@ enum DemoData {
             model.exampleCounts = [:]
         case "session":
             model.selection = .session(main)
+        case "timeline", "lanes":
+            // O ponteiro em cima da linha do tempo.
+            model.selection = .session(main)
+            Demo.timelinePlace = screen == "lanes" ? 0.78 : 0.47
+        case "clocks":
+            // A segunda câmera com o relógio errado, como sai do cartão.
+            if let index = model.sessions.firstIndex(where: { $0.id == main }) { model.sessions[index].setClocks([:]) }
+            model.selection = .session(main)
+            Demo.sheet = .clocks
+        case "picks":
+            model.selection = .session(main)
+            Demo.sheet = .picks
+        case "report", "report-all":
+            model.selection = .session(main)
+            Demo.sheet = .report
+            Demo.reportPart = screen == "report" ? .event : .all
+        case "conclude", "concluded":
+            // Tudo revisado: só falta concluir.
+            if let index = model.sessions.firstIndex(where: { $0.id == main }) {
+                for photo in model.sessions[index].photos.indices where model.sessions[index].photos[photo].override == nil {
+                    model.sessions[index].photos[photo].override = model.sessions[index].photos[photo].verdict
+                }
+                model.sessions[index].openedInLightroomAt = Date()
+                model.sessions[index].refreshSummary()
+            }
+            model.lightroomEdits[main] = nil
+            model.selection = .session(main)
+            if screen == "conclude" { Demo.sheet = .conclude } else { Task { await model.conclude(main) } }
         case "lesson":
             Demo.opensLesson = true
         case "several":
@@ -140,7 +169,7 @@ enum DemoData {
                 live.summary = EventProcessor.summary(of: model.sessions[index], presetNames: Dictionary((model.presets[profile] ?? []).map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
                 live.summary?.failures = ["arquivo com defeito": 1]
                 model.live[main] = live
-                model.jobs[main] = JobProgress(phase: .done, completed: 64, total: 64)
+                model.jobs[main] = JobProgress(phase: .done, completed: model.sessions[index].summary.photos, total: model.sessions[index].summary.photos)
             }
             model.selection = .session(main)
         case "import", "import-options":
@@ -161,8 +190,10 @@ enum DemoData {
             model.training = TrainingState(profileID: profile, stage: "Treinando com as suas fotos", fraction: 0.45, startedAt: Date().addingTimeInterval(-30))
         case "update":
             model.updater.showDemo()
-        case "settings", "settings-analysis", "settings-data":
-            Demo.settingsTab = screen == "settings" ? .general : (screen == "settings-data" ? .data : .analysis)
+        case "settings": Demo.settingsTab = .general
+        case "settings-review": Demo.settingsTab = .review
+        case "settings-analysis": Demo.settingsTab = .analysis
+        case "settings-data": Demo.settingsTab = .data
         case "shortcuts":
             Demo.opensShortcuts = true
         default:
@@ -172,105 +203,21 @@ enum DemoData {
 
     // MARK: - Sessões
 
-    private static func makeSession(name: String, date: Date, count: Int, seed: UInt64, profile: Profile, presets: [LightroomPreset], in model: AppModel) -> ImportSession {
+    /// Um evento com as fotos, as análises, as decisões e a pré-edição.
+    /// - Parameter reviewed: quanto dele você já revisou, de 0 a 1.
+    private static func makeSession(name: String, date: Date, count: Int, seed: UInt64, cameras: [DemoDay.Camera] = Array(DemoDay.cameras.prefix(1)), reviewed: Double, profile: Profile, presets: [LightroomPreset], in model: AppModel) -> ImportSession {
         var generator = SeededGenerator(seed: seed)
         let id = UUID()
         let thumbnails = model.place.thumbnails(for: id)
         try? FileManager.default.createDirectory(at: thumbnails, withIntermediateDirectories: true)
 
-        var photos: [SessionPhoto] = []
-        var analyses: [PhotoAnalysis] = []
-        for index in 0..<count {
-            let fileName = String(format: "IMG_%04ld.CR2", 4200 + index)
-            let scene = index / 4
-            var rng = SeededGenerator(seed: seed &* 1000 &+ UInt64(scene))
-            let hue = Double.random(in: 0...1, using: &rng)
-            let sharp = index % 11 == 5 ? 18.0 : Double.random(in: 180...900, using: &generator)
-            let bright = index % 17 == 9 ? 0.86 : Double.random(in: 0.18...0.45, using: &generator)
-            if index >= 64 {
-                // Num evento enorme, os desenhos se repetem.
-                let drawn = String(format: "IMG_%04ld.CR2.jpg", 4200 + index % 64)
-                try? FileManager.default.linkItem(at: thumbnails.appendingPathComponent(drawn), to: thumbnails.appendingPathComponent(fileName + ".jpg"))
-            } else if let image = SampleImages.stage(hue: hue, brightness: bright, blur: sharp < 50, variant: index, generator: &generator) {
-                PhotoAnalyzer.writeJPEG(image, to: thumbnails.appendingPathComponent(fileName + ".jpg"))
-            }
-            // Bastidores (câmera, tripé, mesa de som), caretas, sorrisos e mãos levantadas.
-            let backstage = index % 9 == 0
-            let grimace = index % 15 == 3
-            var faces: [FaceInfo] = []
-            if index % 3 == 0 {
-                let closed = index % 13 == 6
-                let smile = Double.random(in: 0...1, using: &generator)
-                faces.append(FaceInfo(
-                    bounds: NormalizedRect(x: 0.4, y: 0.25, width: 0.14, height: 0.2),
-                    captureQuality: grimace ? 0.28 : Double.random(in: 0.5...0.85, using: &generator),
-                    leftEyeOpenness: closed ? 0.05 : (grimace ? 0.17 : 0.3),
-                    rightEyeOpenness: closed ? 0.06 : (grimace ? 0.16 : 0.32),
-                    sharpness: sharp * 0.6,
-                    smile: grimace ? 0.05 : smile,
-                    mouthOpenness: grimace ? 0.3 : (smile > 0.6 ? 0.12 : 0.02),
-                    mouthAsymmetry: grimace ? 0.2 : 0.03,
-                    yaw: Double.random(in: -20...20, using: &generator),
-                    luma: min(0.85, bright + 0.25),
-                    // Voluntários (6D, foco manual) saem mais moles; foco atrás da cabeça às vezes.
-                    eyeFocus: index % 5 == 0 ? Double.random(in: 0.38...0.5, using: &generator) : (index % 14 == 9 ? 0.33 : Double.random(in: 0.66...0.8, using: &generator)),
-                    faceFocus: Double.random(in: 0.6...0.78, using: &generator),
-                    leftEyeBounds: NormalizedRect(x: 0.43, y: 0.3, width: 0.03, height: 0.02),
-                    rightEyeBounds: NormalizedRect(x: 0.48, y: 0.3, width: 0.03, height: 0.02)
-                ))
-            }
-            let strange = index % 10 == 7
-            let subject = SubjectStats(
-                source: faces.isEmpty ? .person : .faces,
-                bounds: NormalizedRect(x: 0.3, y: 0.15, width: 0.4, height: 0.7),
-                coverage: 0.2,
-                meanLuma: min(0.9, bright + 0.2),
-                p95Luma: min(0.98, bright + 0.45),
-                highlightClip: bright > 0.8 ? 0.3 : 0.01,
-                faceLuma: faces.first?.luma,
-                backgroundLuma: backstage ? 0.3 : bright * 0.35,
-                backgroundShadowClip: backstage ? 0.05 : 0.45,
-                sharpness: sharp * 0.5,
-                backgroundSharpness: sharp * 0.4
-            )
-            let color = ColorStats(
-                saturation: backstage ? 0.12 : 0.32,
-                colorfulness: 0.3,
-                strongColorFraction: strange ? 0.45 : 0.12,
-                dominantHue: strange ? 285 : hue * 360,
-                dominantShare: 0.7,
-                castStrength: strange ? 0.35 : 0.1,
-                skinHue: faces.isEmpty ? nil : (strange ? 300 : 24),
-                skinSaturation: faces.isEmpty ? nil : 0.35
-            )
-            let labels: [SceneLabel] = backstage
-                ? [SceneLabel(identifier: index % 2 == 0 ? "camera" : "mixing_console", confidence: 0.86), SceneLabel(identifier: "tripod", confidence: 0.52), SceneLabel(identifier: "people", confidence: 0.8)]
-                : [SceneLabel(identifier: "concert", confidence: 0.7), SceneLabel(identifier: "people", confidence: 0.9), SceneLabel(identifier: "light", confidence: 0.5)]
-            let analysis = PhotoAnalysis(
-                id: fileName,
-                captureDate: date.addingTimeInterval(Double(scene) * 45 + Double(index % 4) * 0.4),
-                cameraModel: index % 5 == 0 ? "Canon EOS 6D" : "Canon EOS 5D Mark III",
-                lensModel: index % 5 == 0 ? "EF50mm f/1.4 USM" : ["EF35mm f/1.4L USM", "EF70-200mm f/2.8L IS II USM", "EF135mm f/2L USM", "EF24-70mm f/2.8L II USM"][index % 4],
-                iso: Double([1600, 2500, 3200, 6400][index % 4]),
-                shutterSeconds: 1.0 / 200,
-                aperture: index % 5 == 0 ? 1.4 : [1.4, 2.8, 2.0, 2.8][index % 4],
-                focalLength: index % 5 == 0 ? 50 : [35, 135, 135, 50][index % 4],
-                asShotTemperature: Double.random(in: 3600...5600, using: &generator),
-                asShotTint: 4,
-                sharpness: sharp,
-                exposure: ExposureStats(meanLuma: bright, highlightClip: bright > 0.8 ? 0.35 : 0.01, shadowClip: 0.1),
-                faces: faces,
-                featurePrint: [Float(scene), Float(hue), 0.2],
-                aestheticScore: Double.random(in: -0.3...0.8, using: &generator),
-                subject: subject,
-                color: color,
-                sceneLabels: labels,
-                peopleCount: backstage ? 1 : 1 + index % 5,
-                handsRaised: index % 8 == 2 ? 3 : 0,
-                tone: ToneStats(p5: 0.02, p50: bright * 0.6, p95: min(0.98, bright + 0.5), localContrast: 0.05, haze: index % 6 == 1 ? 0.42 : 0.12, brightLights: index % 4 == 1 ? 0.05 : 0.01, coloredLights: strange ? 0.2 : 0.02)
-            )
-            analyses.append(analysis)
-            photos.append(SessionPhoto(id: fileName, analysis: analysis))
+        let photos = DemoDay.shots(count, cameras: cameras, seed: seed).enumerated().map { index, shot -> SessionPhoto in
+            let take = DemoDay.take(index, &generator)
+            let look = take.isBlurry ? 10 : (take.isBlown ? 11 : (shot.moment * 3 + shot.burst) % 10)
+            // Os desenhos se repetem (uma dúzia para cada parte do dia) e ficam guardados para a próxima vez.
+            let drawing = SampleImages.drawing("dia-\(shot.part)-\(look)", hue: DemoDay.parts[shot.part].hue + Double(look % 5) * 0.018, brightness: take.isBlown ? 0.86 : 0.22 + Double(look % 4) * 0.06, blur: take.isBlurry, variant: look)
+            try? FileManager.default.linkItem(at: drawing, to: thumbnails.appendingPathComponent(shot.name + ".jpg"))
+            return SessionPhoto(id: shot.name, analysis: DemoDay.analysis(shot, index, take, start: date, &generator))
         }
 
         var session = ImportSession(
@@ -282,6 +229,9 @@ enum DemoData {
             status: .ready,
             photos: photos
         )
+        for camera in cameras where cameras.count > 1 { session.photographers[camera.key] = camera.photographer }
+        session.setClocks(Dictionary(uniqueKeysWithValues: cameras.filter { $0.clock != 0 }.map { ($0.key, -$0.clock) }))
+        let analyses = session.photos.analyses
         let decisions = EventProcessor.select(analyses, settings: profile.culling, output: profile.output, learned: nil)
         // A pré-edição de verdade (preset do perfil, exposição pelo assunto, regras de cena).
         let plans = EditPlanner(presets: presets, examples: [], settings: profile.editing).planAll(analyses)
@@ -298,8 +248,8 @@ enum DemoData {
             session.photos[index].setPlan(plan)
         }
         // As primeiras fotos já revisadas (a revisão mostra o que falta).
-        for index in session.photos.indices.prefix(14) {
-            session.photos[index].override = index == 3 ? .keep : session.photos[index].verdict
+        for index in session.photos.indices.prefix(Int(Double(count) * reviewed)) {
+            session.photos[index].override = index % 9 == 3 ? .keep : session.photos[index].verdict
         }
         session.isLoaded = true
         session.refreshSummary()

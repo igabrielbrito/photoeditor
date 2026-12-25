@@ -93,15 +93,23 @@ private struct PhotoPanel: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(photo.spokenDescription)
                         .accessibilityAddTraits(.isImage)
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(photo.baseName)
-                            .font(.headline)
-                            .textSelection(.enabled)
-                        Spacer()
-                        if let date = photo.analysis?.captureDate {
-                            Text(Format.time(date))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(photo.baseName)
+                                .font(.headline)
+                                .textSelection(.enabled)
+                            Spacer()
+                            if let date = photo.takenAt {
+                                Text(Format.time(date))
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                        }
+                        // Quem fotografou, com mais de uma câmera no evento.
+                        if session.summary.cameras.count > 1, let camera = photo.analysis?.camera {
+                            Text(model.photographer(camera, in: session))
+                                .font(.subheadline)
                                 .foregroundStyle(.secondary)
-                                .monospacedDigit()
                         }
                     }
                 }

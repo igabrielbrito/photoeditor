@@ -128,7 +128,7 @@ private struct SetupSection: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                Button("Concluir") { withAnimation(.smooth) { model.finishSetup() } }
+                Button("Pronto") { withAnimation(.smooth) { model.finishSetup() } }
                     .buttonStyle(.glass)
                     .controlSize(.large)
                     .help("Tira estes passos do Início")
@@ -313,7 +313,14 @@ private struct SessionTile: View {
                     // Numa linha só, os números de um evento grande não cabem.
                     VStack(alignment: .leading, spacing: 1) {
                         Text(Format.shortDay(session.eventDate))
-                        Text(status)
+                        HStack(spacing: 4) {
+                            if session.isConcluded {
+                                Image(systemName: "checkmark.seal.fill")
+                                    .imageScale(.small)
+                                    .accessibilityHidden(true)
+                            }
+                            Text(status)
+                        }
                     }
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

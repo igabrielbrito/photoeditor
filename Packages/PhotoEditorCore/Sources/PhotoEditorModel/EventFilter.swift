@@ -68,13 +68,19 @@ public struct EventFilter: Equatable, Sendable {
     public var onlyToReview = false
     /// Só as que ficaram por ser a única foto do momento.
     public var onlyOfMoment = false
+    /// Só os destaques.
+    public var onlyHighlights = false
+    /// Só as de uma câmera (a chave dela em `CameraIdentity`).
+    public var camera: String?
 
-    public init(show: Show = .all, reason: CullReason? = nil, edit: Edit? = nil, onlyToReview: Bool = false, onlyOfMoment: Bool = false) {
+    public init(show: Show = .all, reason: CullReason? = nil, edit: Edit? = nil, onlyToReview: Bool = false, onlyOfMoment: Bool = false, onlyHighlights: Bool = false, camera: String? = nil) {
         self.show = show
         self.reason = reason
         self.edit = edit
         self.onlyToReview = onlyToReview
         self.onlyOfMoment = onlyOfMoment
+        self.onlyHighlights = onlyHighlights
+        self.camera = camera
     }
 
     /// Só aparecem fotos já analisadas.
@@ -87,6 +93,8 @@ public struct EventFilter: Equatable, Sendable {
         }
         if onlyToReview, !photo.isDecided || photo.override != nil { return false }
         if onlyOfMoment, photo.decision?.isOnlyOfMoment != true { return false }
+        if onlyHighlights, !photo.isHighlight { return false }
+        if let camera, photo.analysis?.camera.primaryKey != camera { return false }
         // As mesmas que a contagem do filtro.
         if let reason, photo.effectiveDecision?.allReasons.contains(reason) != true { return false }
         if let edit, !edit.matches(photo) { return false }
@@ -94,13 +102,15 @@ public struct EventFilter: Equatable, Sendable {
     }
 
     /// Há um filtro além de Todas, Mantidas e Rejeitadas.
-    public var isNarrowed: Bool { reason != nil || edit != nil || onlyToReview || onlyOfMoment }
+    public var isNarrowed: Bool { reason != nil || edit != nil || camera != nil || onlyToReview || onlyOfMoment || onlyHighlights }
 
     /// O filtro em palavras: "as que faltam revisar, repetidas".
     public var narrowing: String? {
         var parts: [String] = []
         if onlyToReview { parts.append("as que faltam revisar") }
         if onlyOfMoment { parts.append("as únicas do momento") }
+        if onlyHighlights { parts.append("os destaques") }
+        if camera != nil { parts.append("as de um fotógrafo") }
         if let reason { parts.append(reason.pluralLabel.lowercased()) }
         if let edit { parts.append(edit.label.lowercased()) }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
@@ -108,7 +118,7 @@ public struct EventFilter: Equatable, Sendable {
 
     /// A revisão que mostra exatamente estas fotos (nil = só uma lista serve).
     public var scope: ReviewScope? {
-        guard reason == nil, edit == nil, !onlyOfMoment else { return nil }
+        guard reason == nil, edit == nil, camera == nil, !onlyOfMoment, !onlyHighlights else { return nil }
         switch (show, onlyToReview) {
         case (.all, false): return .all
         case (.all, true): return .remaining

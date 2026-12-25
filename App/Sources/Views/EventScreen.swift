@@ -7,16 +7,24 @@ import SwiftUI
 @MainActor @Observable
 final class EventScreen {
     enum Sheet: Identifiable {
-        case summary
+        case report
         case redo(Redo)
         /// "Usar no Perfil…"
         case lesson
+        /// "Acertar Relógios…"
+        case clocks
+        /// "Prévia…"
+        case picks
+        case conclude
 
         var id: String {
             switch self {
-            case .summary: return "summary"
+            case .report: return "report"
             case .redo: return "redo"
             case .lesson: return "lesson"
+            case .clocks: return "clocks"
+            case .picks: return "picks"
+            case .conclude: return "conclude"
             }
         }
     }
@@ -24,6 +32,8 @@ final class EventScreen {
     let sessionID: UUID
     var filter = EventFilter()
     var selection = GridSelection()
+    /// Onde a grade está (a linha do tempo anda com ela).
+    @ObservationIgnored let scroll = GridScroll()
     /// As fotos que o filtro mostra, na ordem da grade (`SessionView` mantém em dia).
     @ObservationIgnored var order: [String] = []
     var panel: EventPanel.Part = .photo
@@ -107,8 +117,20 @@ struct EventMenuItems: View {
             .disabled(!isReady || model.learning != nil)
             .help("Passa para os próximos eventos o que você ensinou neste")
         Divider()
-        Button("Resumo do Evento", systemImage: "chart.bar.doc.horizontal") { screen?.sheet = .summary }
-            .disabled(session == nil)
+        Button("Relatório…", systemImage: "chart.bar.doc.horizontal") { screen?.sheet = .report }
+            .disabled((session?.summary.decided ?? 0) == 0)
+            .help("Quanto foi aproveitado, de quem, e o que aconteceu com as fotos")
+        Button("Prévia…", systemImage: "star") { screen?.sheet = .picks }
+            .disabled(!isReady || (session?.summary.kept ?? 0) == 0)
+            .help("Separa as melhores fotos, uma de cada momento, e marca como destaque")
+        if (session?.summary.cameras.count ?? 0) > 1 {
+            Button("Acertar Relógios…", systemImage: "clock.arrow.2.circlepath") { screen?.sheet = .clocks }
+                .disabled(!isReady)
+                .help("Põe as fotos de todas as câmeras na mesma hora")
+        }
+        Divider()
+        conclusion
+        Divider()
         Button("Mostrar no Finder", systemImage: "folder") {
             if let session { Finder.reveal(session.folderURL) }
         }
@@ -133,6 +155,17 @@ struct EventMenuItems: View {
         }
         .disabled(session == nil || isBusy)
         .help("As fotos e os ajustes continuam na pasta. Dá para desfazer com ⌘Z.")
+    }
+
+    @ViewBuilder
+    private var conclusion: some View {
+        if let session, session.isConcluded {
+            Button("Editar o Evento", systemImage: "pencil") { model.reopen(session.id) }
+        } else {
+            Button(session?.isReopened == true ? "Concluir de Novo…" : "Concluir…", systemImage: "checkmark.seal") { screen?.sheet = .conclude }
+                .disabled(!isReady || session.map { !model.canConclude($0.id) } ?? true)
+        }
+        if let session { VersionItems(model: model, session: session) }
     }
 
     @ViewBuilder
