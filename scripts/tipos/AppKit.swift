@@ -156,6 +156,7 @@ public struct NSUserInterfaceItemIdentifier: Hashable, Sendable { public var raw
     public var backingScaleFactor: CGFloat { 2 }
     public var attachedSheet: NSWindow? { nil }
     public var sheetParent: NSWindow? { nil }
+    public var childWindows: [NSWindow]? { nil }
     public var toolbar: NSToolbar?
     public var inLiveResize: Bool { false }
     public class var didResizeNotification: NSNotification.Name { NSNotification.Name("NSWindowDidResizeNotification") }
@@ -286,6 +287,8 @@ public class NSImage: NSObject, @unchecked Sendable {
     public var size: NSSize = .zero
     public var isTemplate = false
     public var isValid: Bool { true }
+    public static let applicationIconName = "NSApplicationIcon"
+    @discardableResult public func setName(_ name: String?) -> Bool { true }
     public func cgImage(forProposedRect rect: UnsafeMutablePointer<NSRect>?, context: Any?, hints: [String: Any]?) -> CGImage? { nil }
 }
 public class NSBitmapImageRep: NSObject { public enum FileType { case png, jpeg }; public struct PropertyKey: Hashable { public static let compressionFactor = PropertyKey() }; public init(cgImage: CGImage) {}; public func representation(using type: FileType, properties: [PropertyKey: Any]) -> Data? { nil }; public var pixelsWide: Int { 0 }; public var pixelsHigh: Int { 0 } }

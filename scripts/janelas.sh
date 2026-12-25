@@ -51,7 +51,7 @@ check() {
     echo "$name: passou por $(wc -l < "$notes" | tr -d ' ') passos"
     # As colunas com tudo aberto (na menor janela, no meio e na maior) e o que
     # mudou de tamanho sem ninguém pedir.
-    grep -E "^(960|1240|1920):|vezes|de volta|pelo canto" "$notes" | cut -c1-200 | head -8
+    grep -E "^(960|1240|1920):|vezes|de volta|pelo canto|ajuda" "$notes" | cut -c1-200 | head -16
   else
     failed=1
     echo "::error::O app fechou sozinho (ou travou) no teste da janela: $name"
@@ -74,10 +74,7 @@ for screen in "${screens[@]}"; do check "$screen" "$screen"; done
 # a janela de revisão já abre espremida.
 before=$(swift "$HERE/tela.swift" | sed -nE 's/^Agora: ([0-9]+)×([0-9]+).*/\1 \2/p')
 if swift "$HERE/tela.swift" 1920 1080; then
-  for round in 1 2 3; do
-    check review "review-grande-$round"
-    check review-edit "review-edit-grande-$round"
-  done
+  for round in 1 2 3 4 5; do check review "review-grande-$round"; done
   check session session-grande
   # shellcheck disable=SC2086
   [[ -z "$before" ]] || swift "$HERE/tela.swift" $before

@@ -47,25 +47,6 @@ save() {
   cat "$NOTES" 2>/dev/null
 }
 
-# Todo aviso do app leva o ícone dele, e quem entrega o ícone é um serviço do
-# macOS. Nos Macs com Intel do GitHub ele pode não responder (nem o Dock mostra o
-# ícone), e o app esperaria por ele sem fim: confere antes, e reinicia o serviço.
-icons_answer() {
-  osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("/System/Library/CoreServices/Finder.app").size.width' \
-    > "$WORK/icones.txt" 2>&1 &
-  for _ in $(seq 1 $(($1 * 2))); do
-    [[ -s "$WORK/icones.txt" ]] && return 0
-    sleep 0.5
-  done
-  pkill -f iconForFile || true
-  return 1
-}
-if ! icons_answer 30; then
-  echo "O serviço de ícones desta máquina não respondeu em 30 segundos: reiniciando"
-  sudo killall -9 iconservicesagent iconservicesd || true
-  icons_answer 60 || problem "o serviço de ícones desta máquina não responde"
-fi
-
 # As fotos e os dois cartões: o do começo do culto e o mesmo, com mais fotos.
 python3 -m venv "$WORK/python" >/dev/null && "$WORK/python/bin/pip" install -q --disable-pip-version-check numpy pillow \
   && "$WORK/python/bin/python" "$HERE/cartao_de_teste.py" "$WORK/DCIM" "$WORK/depois" || problem "as fotos não foram desenhadas"

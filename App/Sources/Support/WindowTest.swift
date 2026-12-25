@@ -67,27 +67,19 @@ enum WindowTest {
     }
 
     /// A janela de revisão: não tem colunas, só a foto e a tira de miniaturas.
+    /// Abre com a ajuda por cima, como na primeira vez, e passa pelos tamanhos
+    /// assim; depois é a vez do mouse, que fecha a ajuda, e dos tamanhos de novo.
     private static func resizeReview(_ window: NSWindow, _ note: @escaping (String) -> Void) async {
         let sizes = SizeWatch(window, note)
         defer { sizes.stop() }
         note("como abriu: \(sizes.now), a partir de \(sizes.least)")
-        // Com o mouse, pelo canto, como uma pessoa: além do menor tamanho e de volta.
-        if let hands = await TestHands(), let screen = window.screen {
-            window.setFrame(screen.visibleFrame.insetBy(dx: 20, dy: 20), display: true)
-            await wait(400)
-            let corner = CGPoint(x: window.frame.maxX - 2, y: screen.frame.maxY - window.frame.minY - 2)
-            await hands.move("ir \(Int(corner.x)) \(Int(corner.y))")
-            await wait(200)
-            for milliseconds in [900, 300] {
-                await hands.move("arrastar \(Int(700 - window.frame.width)) \(Int(450 - window.frame.height)) \(milliseconds)")
-                await wait(200)
-                note("pelo canto, até o menor: \(sizes.taken())")
-                let end = CGPoint(x: window.frame.maxX - 2, y: screen.frame.maxY - window.frame.minY - 2)
-                await hands.move("ir \(Int(end.x)) \(Int(end.y))", "arrastar \(Int(corner.x - end.x)) \(Int(corner.y - end.y)) \(milliseconds)")
-                await wait(200)
-                note("e de volta: \(sizes.taken())")
-            }
-        }
+        await everySize(of: window, sizes, note)
+        await dragCorner(of: window, sizes, note)
+        await everySize(of: window, sizes, note)
+    }
+
+    private static func everySize(of window: NSWindow, _ sizes: SizeWatch, _ note: (String) -> Void) async {
+        note("a ajuda está \(window.childWindows?.isEmpty == false ? "aberta" : "fechada")")
         for width in Array(stride(from: 900.0, through: 1400, by: 20)) + [1512, 1600, 1920] {
             resize(window, width: width)
             await wait(30)
@@ -97,6 +89,25 @@ enum WindowTest {
             window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 960, height: height)), display: true)
             await wait(30)
             note("altura \(Int(height)): \(sizes.taken())")
+        }
+    }
+
+    /// Pelo canto, como uma pessoa: além do menor tamanho e de volta.
+    private static func dragCorner(of window: NSWindow, _ sizes: SizeWatch, _ note: (String) -> Void) async {
+        guard let hands = await TestHands(), let screen = window.screen else { return }
+        window.setFrame(screen.visibleFrame.insetBy(dx: 20, dy: 20), display: true)
+        await wait(400)
+        let corner = CGPoint(x: window.frame.maxX - 2, y: screen.frame.maxY - window.frame.minY - 2)
+        await hands.move("ir \(Int(corner.x)) \(Int(corner.y))")
+        await wait(200)
+        for milliseconds in [900, 300] {
+            await hands.move("arrastar \(Int(700 - window.frame.width)) \(Int(450 - window.frame.height)) \(milliseconds)")
+            await wait(200)
+            note("pelo canto, até o menor: \(sizes.taken())")
+            let end = CGPoint(x: window.frame.maxX - 2, y: screen.frame.maxY - window.frame.minY - 2)
+            await hands.move("ir \(Int(end.x)) \(Int(end.y))", "arrastar \(Int(corner.x - end.x)) \(Int(corner.y - end.y)) \(milliseconds)")
+            await wait(200)
+            note("e de volta: \(sizes.taken())")
         }
     }
 

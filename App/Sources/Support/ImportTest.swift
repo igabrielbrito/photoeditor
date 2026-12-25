@@ -26,6 +26,10 @@ enum ImportTest {
 
     private static let start = Date()
     private static var file: FileHandle?
+    /// Todo aviso leva o ícone do app, e quem o entrega é um serviço do macOS que
+    /// não responde nos Macs com Intel do GitHub: o teste ficaria parado no
+    /// primeiro aviso. Com o nome do ícone, o macOS usa esta imagem.
+    private static let icon = NSImage(contentsOf: SampleImages.drawing("icone", hue: 0.6, brightness: 0.8, blur: false, variant: 1))
     static var model: AppModel { .shared }
 
     static func startIfRequested() {
@@ -34,6 +38,7 @@ enum ImportTest {
         if !FileManager.default.fileExists(atPath: path) { _ = FileManager.default.createFile(atPath: path, contents: nil) }
         file = FileHandle(forWritingAtPath: path)
         _ = try? file?.seekToEnd()
+        icon?.setName(NSImage.applicationIconName)
         Task {
             do {
                 try await run(in: folder)
