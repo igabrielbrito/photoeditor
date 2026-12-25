@@ -114,10 +114,12 @@ enum WindowTest {
             await hands.move("arrastar \(Int(700 - window.frame.width)) \(Int(450 - window.frame.height)) \(milliseconds)")
             await wait(200)
             note("pelo canto, até o menor: \(sizes.taken())")
+            if trip == 0 { note("no menor: \(LayoutWatch.state(of: window))") }
             let end = CGPoint(x: window.frame.maxX - 2, y: screen.frame.maxY - window.frame.minY - 2)
             await hands.move("ir \(Int(end.x)) \(Int(end.y))", "arrastar \(Int(corner.x - end.x)) \(Int(corner.y - end.y)) \(milliseconds)")
             await wait(200)
             note("e de volta: \(sizes.taken())")
+            if trip == 0 { note("no maior: \(LayoutWatch.state(of: window))") }
         }
     }
 

@@ -40,6 +40,7 @@ struct PhotoGrid: View {
                 .padding(.top, 12)
                 .padding(.bottom, bottomSpace)
                 .coordinateSpace(.named(GridScroll.space))
+                .background { GridScrollFinder(scroll: screen.scroll).accessibilityHidden(true) }
             }
             .modifier(GridScrolling(scroll: screen.scroll))
             .onChange(of: GridSize(frame: grid, columns: columns, count: photos.count), initial: true) { _, size in

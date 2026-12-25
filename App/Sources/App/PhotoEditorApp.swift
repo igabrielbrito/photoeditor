@@ -28,7 +28,7 @@ struct PhotoEditorApp: App {
                 ReviewWindow(sessionID: sessionID)
                     .environment(model)
                     .environment(model.preferences)
-                    .frame(minWidth: 900, minHeight: 600)
+                    .frame(minWidth: Demo.hides("larga") ? 1100 : 900, minHeight: 600)
             }
         }
         .defaultSize(width: 1440, height: 940)

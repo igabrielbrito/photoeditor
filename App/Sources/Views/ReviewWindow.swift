@@ -46,7 +46,7 @@ struct ReviewWindow: View {
         .background(Color.black)
         .preferredColorScheme(.dark)
         .navigationTitle("Revisão")
-        .navigationSubtitle(session.map(subtitle) ?? "")
+        .navigationSubtitle(Demo.hides("subtitulo") ? "" : session.map(subtitle) ?? "")
         .background(WindowReader(window: $window))
         .appAlert(model, review: sessionID)
         .onChange(of: model.alert == nil) { if model.alert == nil { focused = true } }
@@ -82,7 +82,7 @@ struct ReviewWindow: View {
 
     private func review(_ session: ImportSession, _ list: ReviewList) -> some View {
         VStack(spacing: 0) {
-            CurrentPhoto(
+            if Demo.hides("palco") { Color.black } else { CurrentPhoto(
                 list: list,
                 event: sessionID,
                 folder: session.folderURL,
@@ -98,18 +98,16 @@ struct ReviewWindow: View {
             )
             .overlay {
                 if list.isFinished { completion(session, list) }
-            }
-            if !Demo.hides("tira") { Filmstrip(list: list, thumbnails: model.place.thumbnails(for: sessionID)) }
+            } }
+            Filmstrip(list: list, thumbnails: model.place.thumbnails(for: sessionID))
         }
         .overlay {
-            if !Demo.hides("brilho") {
-                ReviewGlow(motion: motion)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-            }
+            ReviewGlow(motion: motion)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
         }
-        .toolbar { if !Demo.hides("barra") { toolbar(session, list) } }
-        .focusable()
+        .toolbar { toolbar(session, list) }
+        .focusable(!Demo.hides("foco"))
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(phases: .all, action: press)
@@ -144,7 +142,7 @@ struct ReviewWindow: View {
     @ToolbarContentBuilder
     private func toolbar(_ session: ImportSession, _ list: ReviewList) -> some ToolbarContent {
         let summary = session.summary
-        ToolbarItem(placement: .principal) {
+        if !Demo.hides("escopo") { ToolbarItem(placement: Demo.hides("centro") ? .automatic : .principal) {
             Picker("Revisar", selection: Binding(get: { list.scope }, set: { show($0) })) {
                 Text("Faltam \(Format.number(summary.toReview))").tag(ReviewScope.remaining)
                 Text("Todas").tag(ReviewScope.all)
@@ -156,7 +154,7 @@ struct ReviewWindow: View {
             .labelsHidden()
             .fixedSize()
             .help("Quais fotos revisar")
-        }
+        } }
 
         ToolbarItem {
             Button("Desfazer", systemImage: "arrow.uturn.backward") { undo() }
@@ -174,7 +172,7 @@ struct ReviewWindow: View {
                   : "Decidir só movendo o ponteiro para os lados, sem clicar")
         }
 
-        ToolbarItem {
+        if !Demo.hides("menu") { ToolbarItem {
             Menu {
                 Button("Atalhos", systemImage: "keyboard") { showingShortcuts = true }
                 Picker("Sensibilidade dos Gestos", systemImage: "hand.draw", selection: Bindable(model.preferences).gestureSensitivity) {
@@ -195,7 +193,7 @@ struct ReviewWindow: View {
             }
             .menuIndicator(.hidden)
             .popover(isPresented: $showingShortcuts, arrowEdge: .bottom) { ReviewShortcuts() }
-        }
+        } }
 
         ToolbarSpacer(.fixed)
 

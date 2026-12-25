@@ -1,28 +1,34 @@
+import AppKit
 import PhotoEditorCore
 import SwiftUI
 
 /// Onde a grade está e para onde ela deve ir: a linha do tempo lê daqui a parte
 /// à vista, e é por aqui que ela leva a grade para outra hora do dia.
+///
+/// Fala direto com a rolagem do AppKit, a que o SwiftUI usa por baixo. Com o Mac
+/// ocupado, o `ScrollPosition` do SwiftUI volta sozinho para um lugar pedido
+/// antes e deixa de atender os próximos.
 @MainActor @Observable
 final class GridScroll {
     /// O que a rolagem mostra, sem a parte debaixo das barras.
-    struct Window: Equatable {
+    struct Window {
         /// A altura do conteúdo no topo da parte à vista.
         var top = 0.0
         /// O conteúdo inteiro.
         var content = 0.0
         /// Quanto as barras de cima cobrem.
         var inset = 0.0
+        /// O conteúdo não cabe na janela.
+        var isLong = false
     }
 
-    /// Só `GridScrolling` liga nela.
-    fileprivate(set) var position = ScrollPosition()
     /// As fotos à vista, contadas na ordem da grade (12,5 = da metade da 13ª em diante).
     private(set) var visible: ClosedRange<Double> = 0...0
 
     /// Onde a grade começa, no conteúdo da rolagem.
     nonisolated static let space = "photos"
 
+    @ObservationIgnored fileprivate weak var view: NSScrollView?
     @ObservationIgnored private(set) var window = Window()
     var columns: Int { scale?.columns ?? 0 }
     @ObservationIgnored private var height = 0.0
@@ -33,7 +39,6 @@ final class GridScroll {
     /// A grade na última vez em que a rolagem e as fotos tinham as medidas do
     /// mesmo momento. Quando o tamanho muda, umas chegam aqui antes das outras.
     @ObservationIgnored private var steady: (scale: GridScale, top: Double, height: Double)?
-    @ObservationIgnored private var isEven = false
     @ObservationIgnored private var settling: Task<Void, Never>?
     @ObservationIgnored private var calming: Task<Void, Never>?
 
@@ -51,10 +56,6 @@ final class GridScroll {
         var bottom: Double { Double(frame.maxY) + below }
     }
 
-    /// O SwiftUI conta `scrollTo(y:)` de debaixo das barras ou da borda da
-    /// janela? Não está escrito em lugar nenhum: `hasArrived` confere.
-    private(set) static var countsFromTheEdge = false
-
     private enum Place {
         /// Este lugar da grade no meio da janela.
         case center(Double)
@@ -67,9 +68,12 @@ final class GridScroll {
     /// EXPERIÊNCIA: quem leva a grade para onde.
     static var trace: ((String) -> Void)?
 
-    func moved(to window: Window) {
-        if abs(window.top - self.window.top) > 400 || abs(window.content - self.window.content) > 1 { Self.trace?("y=\(Int(window.top)) h=\(Int(window.content)) grid=\(Int(grid.bottom))") }
-        self.window = window
+    /// A rolagem andou ou o conteúdo mudou de tamanho.
+    fileprivate func moved() {
+        guard let view else { return }
+        let shown = view.contentView.bounds, content = Double(view.documentView?.frame.height ?? 0), inset = Double(view.contentInsets.top)
+        if abs(Double(shown.minY) + inset - window.top) > 400 || abs(content - window.content) > 1 { Self.trace?("y=\(Int(Double(shown.minY) + inset)) h=\(Int(content)) grid=\(Int(grid.bottom)) inset=\(Int(inset))") }
+        window = Window(top: Double(shown.minY) + inset, content: content, inset: inset, isLong: content > Double(shown.height) + 1)
         measure()
         keepPlace()
     }
@@ -91,14 +95,14 @@ final class GridScroll {
         keepPlace()
     }
 
-    /// A altura de uma linha sai do tamanho do conteúdo, que a rolagem informa a
-    /// cada passo. O tamanho da grade só vale quando tudo cabe na janela: com o
-    /// Mac ocupado, o SwiftUI pode não avisar da última mudança dele, e a linha
-    /// do tempo ficaria apontando para outras fotos.
+    /// A altura de uma linha sai do tamanho do conteúdo, que a rolagem sempre
+    /// sabe. O tamanho da grade só vale quando tudo cabe na janela: com o Mac
+    /// ocupado, o SwiftUI pode não avisar da última mudança dele, e a linha do
+    /// tempo ficaria apontando para outras fotos.
     private func measure() {
         guard grid.columns > 0 else { return }
         let rows = Double(max(1, (grid.count + grid.columns - 1) / grid.columns)), top = Double(grid.frame.minY)
-        let whole = window.content > height + 1 ? window.content - grid.below - top : Double(grid.frame.height)
+        let whole = window.isLong ? window.content - grid.below - top : Double(grid.frame.height)
         let scale = GridScale(top: top, row: (whole + grid.spacing) / rows, columns: grid.columns, count: grid.count)
         self.scale = scale
         guard height > 0 else { return }
@@ -171,40 +175,63 @@ final class GridScroll {
     }
 
     private func go() {
-        guard let target else { return }
-        // Pedir o mesmo lugar duas vezes não faria a grade voltar para ele.
-        isEven.toggle()
+        guard let target, let view else { return }
         Self.trace?("scrollTo \(Int(target))")
-        position.scrollTo(y: target - (Self.countsFromTheEdge ? window.inset : 0) + (isEven ? 0.01 : 0))
+        view.contentView.scroll(to: NSPoint(x: view.contentView.bounds.minX, y: target - window.inset))
+        view.reflectScrolledClipView(view.contentView)
     }
 
-    /// Com tudo parado, a grade está onde devia?
     private func hasArrived() -> Bool {
         guard let target, let scale else { return true }
-        if window.inset > 1, abs(abs(target - window.top) - window.inset) < 2 {
-            Self.countsFromTheEdge.toggle()
-            return false
-        }
         return scale.isClose(window.top, to: target)
+    }
+}
+
+/// Fica dentro do conteúdo da rolagem e a apresenta ao `GridScroll`.
+struct GridScrollFinder: NSViewRepresentable {
+    let scroll: GridScroll
+
+    func makeNSView(context: Context) -> Finder { Finder() }
+
+    func updateNSView(_ view: Finder, context: Context) { view.scroll = scroll }
+
+    final class Finder: NSView {
+        var scroll: GridScroll? { didSet { if scroll !== oldValue { find() } } }
+        private var observers: [NSObjectProtocol] = []
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            find()
+        }
+
+        private func find() {
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers = []
+            guard window != nil, let scroll, let view = enclosingScrollView, let content = view.documentView else { return }
+            scroll.view = view
+            view.contentView.postsBoundsChangedNotifications = true
+            content.postsFrameChangedNotifications = true
+            observers = [(NSView.boundsDidChangeNotification, view.contentView), (NSView.frameDidChangeNotification, content)].map { name, sender in
+                NotificationCenter.default.addObserver(forName: name, object: sender, queue: nil) { [weak scroll] _ in
+                    MainActor.assumeIsolated { scroll?.moved() }
+                }
+            }
+            scroll.moved()
+        }
     }
 }
 
 /// Liga a rolagem da grade ao `GridScroll`. Fica à parte para a grade não ser
 /// refeita a cada passo.
 struct GridScrolling: ViewModifier {
-    @Bindable var scroll: GridScroll
+    let scroll: GridScroll
 
     func body(content: Content) -> some View {
         content
-            .scrollPosition($scroll.position)
-            .onScrollGeometryChange(for: GridScroll.Window.self) { geometry in
-                GridScroll.Window(
-                    top: Double(geometry.contentOffset.y + geometry.contentInsets.top),
-                    content: Double(geometry.contentSize.height),
-                    inset: Double(geometry.contentInsets.top)
-                )
-            } action: { _, window in
-                scroll.moved(to: window)
+            .onScrollGeometryChange(for: [Int].self) { [Int($0.contentOffset.y + $0.contentInsets.top), Int($0.contentSize.height), Int($0.contentInsets.top)] } action: { old, new in
+                if abs(new[0] - old[0]) > 400 || new[1] != old[1] { GridScroll.trace?("SwiftUI y=\(new[0]) h=\(new[1]) inset=\(new[2])") }
             }
             .onScrollPhaseChange { _, phase in
                 if phase == .tracking || phase == .interacting { scroll.letGo() }

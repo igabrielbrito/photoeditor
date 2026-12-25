@@ -53,7 +53,7 @@ check() {
     echo "$name: passou por $(wc -l < "$notes" | tr -d ' ') passos"
     # As colunas com tudo aberto (na menor janela, no meio e na maior) e o que
     # mudou de tamanho sem ninguém pedir.
-    grep -E "^(960|1240|1920):|vezes|de volta|pelo canto|ajuda" "$notes" | cut -c1-200 | head -16
+    grep -E "^(960|1240|1920):|vezes|de volta|pelo canto|ajuda|no menor|no maior" "$notes" | cut -c1-300 | head -16
   else
     failed=1
     echo "::error::O app fechou sozinho (ou travou) no teste da janela: $name"
@@ -79,12 +79,9 @@ check() {
 before=$(swift "$HERE/tela.swift" | sed -nE 's/^Agora: ([0-9]+)×([0-9]+).*/\1 \2/p')
 if [[ -n "${PROVA:-}" ]] && swift "$HERE/tela.swift" 1920 1080; then
   # EXPERIÊNCIA: qual parte da revisão faz a janela se arrumar sem parar.
-  for round in 1 2 3 4 5 6; do
-    for part in nada brilho barra tira; do check review-edit "sem-$part-$round" --drags 10 "--without-$part"; done
-    [[ $round -gt 4 ]] || check session "evento-$round" --drags 10
+  for round in 1 2 3 4; do
+    for part in nada escopo menu foco palco subtitulo larga centro; do check review-edit "sem-$part-$round" --drags 12 "--without-$part"; done
   done
-  check review-edit todos-os-tamanhos --drags 0
-  check review ajuda-todos-os-tamanhos --drags 0
 elif swift "$HERE/tela.swift" 1920 1080; then
   for round in 1 2 3 4 5; do check review "review-grande-$round"; done
   check session session-grande

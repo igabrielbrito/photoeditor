@@ -213,6 +213,11 @@ public func CFRunLoopGetMain() -> CFRunLoop! { nil }
     public var isHidden = false
     public var needsLayout = false
     public var needsUpdateConstraints = false
+    public var safeAreaInsets: NSEdgeInsets { NSEdgeInsets() }
+    public var postsBoundsChangedNotifications = false
+    public var postsFrameChangedNotifications = false
+    nonisolated public static let boundsDidChangeNotification = Notification.Name("bounds")
+    nonisolated public static let frameDidChangeNotification = Notification.Name("frame")
     open func setBoundsOrigin(_ origin: NSPoint) {}
     public var alphaValue: CGFloat = 1
     public var fittingSize: NSSize { .zero }

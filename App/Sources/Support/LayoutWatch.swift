@@ -16,6 +16,17 @@ enum LayoutWatch {
     private static var note: ((String) -> Void)?
     private static var asked: [Part: Int] = [:]
     private static var told: Set<String> = []
+    /// Como a janela e a barra estavam a cada pedido.
+    private static var states: [String] = []
+
+    /// A janela, a parte livre dela e cada item da barra (✗ = não coube).
+    static func state(of window: NSWindow) -> String {
+        let bar = window.toolbar, shown = bar?.visibleItems ?? []
+        let items = (bar?.items ?? []).map { item in
+            "\(item.itemIdentifier.rawValue.suffix(5))\(shown.contains { $0 === item } ? "" : "✗")\(item.view.map { " \(Int($0.frame.width))×\(Int($0.frame.height))" } ?? "")"
+        }
+        return "\(Int(window.frame.width))×\(Int(window.frame.height)), topo \(Int(window.contentView?.safeAreaInsets.top ?? 0)), mínimo \(Int(window.contentMinSize.width))×\(Int(window.contentMinSize.height)), barra: \(items.joined(separator: " | "))"
+    }
 
     static func start(_ note: @escaping (String) -> Void) {
         self.note = note
@@ -38,7 +49,10 @@ enum LayoutWatch {
         let part = Part(view: ObjectIdentifier(view), request: request)
         let times = (asked[part] ?? 0) + 1
         asked[part] = times
-        if times == 60 { tell(view, request) }
+        guard times > 12, let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain && $0.frame.width > 300 }) else { return }
+        let now = state(of: window)
+        if states.last != now { states.append(now) }
+        if times == 30 { tell(view, request) }
     }
 
     private static func tell(_ view: NSView, _ request: Request) {
@@ -47,6 +61,8 @@ enum LayoutWatch {
             .joined(separator: " < ")
         guard told.count < 8, told.insert(request.rawValue + path).inserted else { return }
         note?("laço: \(request.rawValue) \(path)")
+        states.suffix(12).forEach { note?("   estado: \($0)") }
+        states = []
         calls(34).split(separator: "\n").forEach { note?("   \($0)") }
     }
 
