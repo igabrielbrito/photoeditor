@@ -28,7 +28,22 @@ struct ReviewWindow: View {
 
     private var session: ImportSession? { model.session(sessionID) }
 
+    /// EXPERIÊNCIA
+    @ViewBuilder private func holder(@ViewBuilder _ content: () -> some View) -> some View {
+        if Demo.hides("pilha") {
+            NavigationStack { content() }
+        } else if Demo.hides("lateral") {
+            NavigationSplitView(columnVisibility: .constant(.detailOnly)) { Color.clear.toolbar(removing: .sidebarToggle) } detail: { content() }
+        } else {
+            content()
+        }
+    }
+
     var body: some View {
+        holder { window(for: session) }
+    }
+
+    private func window(for session: ImportSession?) -> some View {
         Group {
             if let session {
                 if let list, session.isLoaded {
@@ -80,16 +95,6 @@ struct ReviewWindow: View {
         }
     }
 
-    @ViewBuilder private func parts(_ session: ImportSession, _ list: ReviewList) -> some View {
-        if Demo.hides("vazia") {
-            Color.black
-        } else if Demo.hides("ilha") {
-            Island(content: photoAndStrip(session, list).environment(model).environment(model.preferences))
-        } else {
-            photoAndStrip(session, list)
-        }
-    }
-
     private func photoAndStrip(_ session: ImportSession, _ list: ReviewList) -> some View {
         VStack(spacing: 0) {
             CurrentPhoto(
@@ -114,15 +119,13 @@ struct ReviewWindow: View {
     }
 
     private func review(_ session: ImportSession, _ list: ReviewList) -> some View {
-        parts(session, list)
+        photoAndStrip(session, list)
         .overlay {
             ReviewGlow(motion: motion)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
-        .toolbar { if !Demo.hides("fundo") { toolbar(session, list) } }
-        .background { if Demo.hides("fundo") { Color.clear.toolbar { toolbar(session, list) } } }
-        .background { if Demo.hides("vistas") { Ballast() } }
+        .toolbar { toolbar(session, list) }
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
@@ -654,32 +657,4 @@ struct WindowReader: NSViewRepresentable {
             DispatchQueue.main.async { window = nsView.window }
         }
     }
-}
-
-/// EXPERIÊNCIA: a foto e a tira numa árvore à parte da barra.
-struct Island<Content: View>: NSViewRepresentable {
-    let content: Content
-
-    func makeNSView(context: Context) -> NSHostingView<Content> {
-        let view = NSHostingView(rootView: content)
-        view.sizingOptions = []
-        return view
-    }
-
-    func updateNSView(_ view: NSHostingView<Content>, context: Context) { view.rootView = content }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSHostingView<Content>, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 900, height: proposal.height ?? 600)
-    }
-}
-
-/// EXPERIÊNCIA: muitas vistas vazias.
-struct Ballast: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        for _ in 0..<600 { view.addSubview(NSView()) }
-        return view
-    }
-
-    func updateNSView(_ view: NSView, context: Context) {}
 }

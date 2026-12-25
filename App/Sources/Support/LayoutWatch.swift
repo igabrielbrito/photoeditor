@@ -98,11 +98,24 @@ enum LayoutWatch {
         }
         visit(frame)
         note?("caixa: \(count) vistas em \(Int(window.frame.width))×\(Int(window.frame.height)); esperando: \(waiting.joined(separator: " | "))")
-        var last: [(String, Int)] = []
-        for event in box.suffix(900) {
-            if last.last?.0 == event { last[last.count - 1].1 += 1 } else { last.append((event, 1)) }
+        // O que se repete aparece duas vezes, com quantas foram.
+        var events: [String] = [], repeated = 0
+        for event in box {
+            events.append(event)
+            let period = (1...10).first { period in
+                events.count >= 3 * period && events.suffix(period).elementsEqual(events.dropLast(period).suffix(period))
+                    && events.suffix(period).elementsEqual(events.dropLast(2 * period).suffix(period))
+            }
+            if let period {
+                events.removeLast(period)
+                repeated += 1
+            } else if repeated > 0, events.count > 1 {
+                events[events.count - 2] += " (e mais \(repeated) vezes)"
+                repeated = 0
+            }
         }
-        let events = last.suffix(260).map { $0.1 > 1 ? "\($0.0) ×\($0.1)" : $0.0 }
+        if repeated > 0 { events.append("(e mais \(repeated) vezes)") }
+        events = events.suffix(400)
         for start in stride(from: 0, to: events.count, by: 12) { note?("caixa: " + events[start..<min(start + 12, events.count)].joined(separator: " · ")) }
         var seen: Set<String> = []
         for (event, calls) in callers.reversed() where seen.count < 6 && seen.insert(event).inserted {
