@@ -44,8 +44,9 @@ check() {
   local screen="$1" name="$2" notes="$OUT/$2.txt" start crash
   shift 2
   start=$(date "+%Y-%m-%d %H:%M:%S")
-  # Sem -NSViewLayoutFeedbackLoopDebuggingThreshold: esse diagnóstico do macOS
-  # mexe na arrumação da janela, que é o que está sendo testado.
+  # Sem -NSViewLayoutFeedbackLoopDebuggingThreshold: no macOS 27, esse diagnóstico
+  # às vezes dispara no meio de um arrasto ("Degenerate layout!"), a janela para
+  # de se arrumar e o macOS fecha o app. Sem ele, 288 arrastos sem nenhum erro.
   open -n --stderr "$OUT/$name.err" "$APP" --args -AppleLanguages "(pt-BR)" --demo --screen "$screen" --window-test "$notes" --hands "$HANDS" ${1+"$@"}
   sleep 2
   for _ in $(seq 1 180); do
