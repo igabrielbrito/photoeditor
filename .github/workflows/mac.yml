@@ -1,0 +1,215 @@
+# Compila e testa o app num Mac do GitHub (chamado por build.yml, uma vez para
+# cada SDK). Não publica nada: quem publica é `publica.yml`, depois de tudo certo.
+name: Mac
+
+on:
+  workflow_call:
+    inputs:
+      sdk:
+        description: "26 ou 27"
+        type: string
+        required: true
+      machine:
+        description: A máquina (macos-26, macos-26-intel, xcode-27...)
+        type: string
+        required: true
+      channel:
+        description: Dev ou Release, numa execução manual
+        type: string
+        default: Dev
+      quick:
+        description: Sem medir a atualização, e só com as capturas principais
+        type: boolean
+        default: false
+      samples:
+        description: Só medir a velocidade e mostrar onde o tempo é gasto
+        type: boolean
+        default: false
+
+jobs:
+  build:
+    name: Build
+    runs-on: ${{ inputs.machine }}
+    timeout-minutes: 40
+    env:
+      SUFFIX: sdk${{ inputs.sdk }}
+      SHOTS: ${{ inputs.sdk == '27' && 'ci/screenshots-27' || 'ci/screenshots' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Escolher o Xcode
+        # Numa máquina mais antiga, o Xcode certo está lá, mas não é o padrão.
+        run: |
+          xcodebuild -version | grep -q "^Xcode ${{ inputs.sdk }}" && exit 0
+          XCODE=$(ls -d /Applications/Xcode_${{ inputs.sdk }}*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+
+      - name: Ambiente
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+          swift scripts/tela.swift
+          brew install xcodegen
+
+      - name: Canal e versão
+        id: meta
+        run: |
+          VERSION=$(grep -E '^MARKETING_VERSION' App/Config/Base.xcconfig | sed -E 's/.*= *//')
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            CONFIG=Release
+            TAG="${GITHUB_REF#refs/tags/}"
+            if [[ "$TAG" != "v$VERSION" ]]; then
+              echo "::error::A tag $TAG não bate com MARKETING_VERSION ($VERSION) em App/Config/Base.xcconfig"
+              exit 1
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            CONFIG="${{ inputs.channel }}"
+          else
+            CONFIG=Dev
+          fi
+          BUILD=${{ github.run_number }}
+          echo "config=$CONFIG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "Canal: $CONFIG · versão $VERSION · build $BUILD"
+
+      - name: Gerar projeto
+        run: xcodegen generate
+
+      - name: Compilar
+        # O que vai ser publicado roda em qualquer Mac; o que é só para testar é
+        # compilado para a máquina daqui, na metade do tempo.
+        run: |
+          xcodebuild \
+            -project PhotoEditor.xcodeproj \
+            -scheme PhotoEditor \
+            -configuration "${{ steps.meta.outputs.config }}" \
+            -destination "${{ inputs.quick && 'platform=macOS' || 'generic/platform=macOS' }}" \
+            -derivedDataPath build \
+            CURRENT_PROJECT_VERSION="${{ steps.meta.outputs.build }}" \
+            ONLY_ACTIVE_ARCH=${{ inputs.quick && 'YES' || 'NO' }} \
+            build > build.log 2>&1 || {
+              grep -E "error:" -B2 -A4 build.log | head -400
+              tail -40 build.log
+              exit 1
+            }
+          grep -E "\.swift:[0-9]+:[0-9]+: warning:" build.log | sort -u | head -60 || true
+          tail -3 build.log
+
+      - name: Empacotar
+        id: package
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          NAME=$(basename "$APP" .app | tr ' ' '-')
+          ZIP="$NAME-${{ steps.meta.outputs.version }}-build${{ steps.meta.outputs.build }}-$SUFFIX.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+          ls -la "$ZIP"
+
+      - name: Verificar ícone
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          ICON=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIconName" "$APP/Contents/Info.plist")
+          INFO=$(xcrun --sdk macosx assetutil --info "$APP/Contents/Resources/Assets.car")
+          echo "$INFO" | grep -E '"(Name|AssetType|Appearance)"' | sort | uniq -c | head -30
+          echo "$INFO" | grep -q "\"$ICON" || { echo "::error::Ícone $ICON não encontrado no Assets.car"; exit 1; }
+
+      # Daqui até as capturas, cada teste roda mesmo que o anterior tenha
+      # falhado: a fila das máquinas é longa, e uma rodada já mostra tudo o que
+      # falta. Com um que falhe, nada é publicado.
+      - name: Testar os tamanhos de janela
+        # Em cada tela, a janela passa por dezenas de larguras. Se o app fechar
+        # sozinho em alguma, nada é publicado.
+        id: windows
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !inputs.samples"
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          scripts/janelas.sh "$APP" janelas
+
+      - name: Testar uma importação de verdade
+        # Um cartão de mentira (imagem de disco com fotos RAW desenhadas na
+        # hora), do cartão ao XMP. Se algo falhar, nada é publicado.
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !inputs.samples"
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          scripts/importacao.sh "$APP" shots/importacao
+
+      - name: Medir a velocidade com 3.000 fotos
+        # Não tem limite de tempo por item (a máquina do CI é virtual): serve para
+        # comparar versões. Só falha se o app fechar ou travar de vez.
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev'"
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          scripts/velocidade.sh "$APP" velocidade 3000 ${{ inputs.samples && 'amostras' || '' }}
+
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled() && (steps.windows.outcome == 'success' || steps.windows.outcome == 'failure')"
+        with:
+          name: janelas-build${{ steps.meta.outputs.build }}-${{ env.SUFFIX }}
+          path: janelas
+          retention-days: 14
+
+      - name: Capturas de tela (modo demonstração)
+        id: shots
+        # Os comandos de teste só existem no canal Dev.
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !inputs.samples"
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          # As telas todas saem no macOS 27; no 26 e no "Só compilar", só as principais.
+          scripts/capturas.sh "$APP" shots ${{ (inputs.sdk == '26' || inputs.quick) && 'poucas' || '' }}
+
+      - name: Testar a atualização pelo app
+        # Duas vezes, pelo mesmo caminho do botão "Instalar e Reabrir": a versão
+        # publicada (a que está instalada por aí) vira este build, e este build
+        # se atualiza por ele mesmo. Se falhar, nada é publicado: quem
+        # atualizasse ficaria sem o caminho para a próxima versão.
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !inputs.quick"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
+          ZIP="${{ steps.package.outputs.zip }}"
+          mkdir -p publicado
+          gh release download dev --dir publicado --pattern "*-$SUFFIX.zip" || echo "::notice::Nenhuma versão publicada para testar"
+          PUBLISHED=$(ls publicado/*.zip 2>/dev/null | head -1)
+          if [[ -n "$PUBLISHED" ]]; then
+            # A versão publicada, com um evento grande, vira esta.
+            scripts/atualizacao.sh "$PUBLISHED" "$ZIP" shots/atualizada.screen.png 3000
+          fi
+          # E esta recebe direto os dados da 0.10.2, sem passar por outra versão.
+          scripts/atualizacao.sh "$APP" "$ZIP" "" 3000
+
+      - name: Publicar capturas
+        if: "!cancelled() && steps.shots.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/develop'"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sw_vers > shots/macos.txt
+          scripts/envia_capturas.sh shots "$SHOTS" "Capturas de tela do build ${{ steps.meta.outputs.build }} (macOS ${{ inputs.sdk }}, ${GITHUB_SHA::7})"
+
+      - name: Publicar capturas de prévia (execução manual)
+        # Para conferir mudanças visuais (ex.: ícone) antes de publicar um build.
+        # Com o que houver, mesmo que um teste tenha falhado: é aí que mais ajuda.
+        if: "!cancelled() && steps.meta.outputs.config == 'Dev' && github.event_name == 'workflow_dispatch'"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p shots
+          cp -R janelas shots/ 2>/dev/null || true
+          scripts/envia_capturas.sh shots "$SHOTS-previa" "Prévia (macOS ${{ inputs.sdk }}, ${GITHUB_SHA::7})"
+
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled() && steps.shots.outcome == 'success'"
+        with:
+          name: capturas-build${{ steps.meta.outputs.build }}-${{ env.SUFFIX }}
+          path: shots
+          retention-days: 14
+
+      # O que vai ser publicado (`publica.yml`), só com todos os testes certos.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ env.SUFFIX }}
+          path: ${{ steps.package.outputs.zip }}
+          retention-days: 30
+          overwrite: true

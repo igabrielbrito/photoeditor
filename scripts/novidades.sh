@@ -26,7 +26,7 @@ notes=$(awk -v version="$version" '
   inside { print }
 ' "$changelog" | cat -s)
 
-if [[ -z "${notes//[[:space:]]/}" ]]; then
+if ! grep -q "[^[:space:]]" <<<"$notes"; then
   echo "O CHANGELOG.md não tem novidades da versão $version" >&2
   exit 1
 fi

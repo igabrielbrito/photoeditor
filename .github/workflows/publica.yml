@@ -1,0 +1,25 @@
+# Publica o app que um Mac já compilou e testou (chamado por build.yml).
+name: Publicar
+
+on:
+  workflow_call:
+    inputs:
+      sdk:
+        description: "26 ou 27"
+        type: string
+        required: true
+
+jobs:
+  publica:
+    name: Publicar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-sdk${{ inputs.sdk }}
+          path: app
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/publica.sh app/*.zip sdk${{ inputs.sdk }}
