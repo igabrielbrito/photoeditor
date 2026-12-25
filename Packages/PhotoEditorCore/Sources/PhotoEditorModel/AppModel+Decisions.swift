@@ -15,12 +15,12 @@ public extension AppModel {
             photo.reviewedInBulk = nil
         }
         guard !before.isEmpty else { return }
-        let photos = before.count == 1 ? "Foto" : "\(Format.number(before.count)) Fotos"
+        let photos = before.count == 1 ? tr("Foto") : tr("\(Format.number(before.count)) Fotos")
         let name: String
         switch verdict {
-        case .keep: name = "Manter \(photos)"
-        case .reject: name = "Rejeitar \(photos)"
-        case nil: name = "Voltar à Decisão do App"
+        case .keep: name = tr("Manter \(photos)")
+        case .reject: name = tr("Rejeitar \(photos)")
+        case nil: name = tr("Voltar à Decisão do App")
         }
         record(UndoStep(name: name, event: id, weight: 1 + before.count / 20, change: .decisions(before.map(PhotoDecision.init))))
     }
@@ -37,7 +37,7 @@ public extension AppModel {
         guard canEdit(id, orThen: { [weak self] in self?.markAllReviewed(id) }) else { return }
         guard session(id)?.isLoaded == true, let before = update(id, { $0.markRestReviewed() }), !before.isEmpty else { return }
         update(id) { $0.lastActivityAt = Date() }
-        record(UndoStep(name: "Marcar \(Format.number(before.count)) como Revisadas", event: id, weight: 1 + before.count / 20, change: .decisions(before.map(PhotoDecision.init))))
+        record(UndoStep(name: tr("Marcar \(Format.number(before.count)) como Revisadas"), event: id, weight: 1 + before.count / 20, change: .decisions(before.map(PhotoDecision.init))))
     }
 
     /// Troca a pré-edição de uma foto por outra versão (P&B, colorida, outro
@@ -48,12 +48,12 @@ public extension AppModel {
         let before = changeVersion(of: [photoID], in: id, { $0.useAlternative(alternativeID) }) { [weak self] report in
             guard report.protected > 0 else { return }
             self?.alert = AppAlert(
-                title: "A foto não mudou no Lightroom",
-                message: "\(photoID) já tem uma edição sua no Lightroom, então o app não mexeu nela. A versão escolhida fica guardada aqui."
+                title: tr("A foto não mudou no Lightroom"),
+                message: tr("\(photoID) já tem uma edição sua no Lightroom, então o app não mexeu nela. A versão escolhida fica guardada aqui.")
             )
         }
         guard !before.isEmpty else { return }
-        record(UndoStep(name: "Trocar Versão", event: id, change: .versions(before.map(PhotoVersion.init))))
+        record(UndoStep(name: tr("Trocar Versão"), event: id, change: .versions(before.map(PhotoVersion.init))))
     }
 
     // MARK: - Revisão

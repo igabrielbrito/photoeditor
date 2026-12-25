@@ -70,7 +70,7 @@ private struct EventReportForm: View {
                 ReportTotals(report: report)
             } header: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(session.eventName.isEmpty ? "Sem nome" : session.eventName)
+                    Text(session.eventName.isEmpty ? tr("Sem nome") : session.eventName)
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(.primary)
                     Text(subtitle)
@@ -130,12 +130,12 @@ private struct EventReportForm: View {
     /// "20 de dez. de 2026 · das 19:32 às 22:04"
     private var subtitle: String {
         var parts = [Format.shortDay(session.eventDate)]
-        if let first = report.first, let last = report.last { parts.append("das \(Format.time(first)) às \(Format.time(last))") }
+        if let first = report.first, let last = report.last { parts.append(tr("das \(Format.time(first)) às \(Format.time(last))")) }
         return parts.joined(separator: " · ")
     }
 
     private func name(_ key: String) -> String {
-        session.summary.cameras.first { $0.id == key }.map { model.photographer($0.identity, in: session) } ?? "Câmera sem nome"
+        session.summary.cameras.first { $0.id == key }.map { model.photographer($0.identity, in: session) } ?? tr("Câmera sem nome")
     }
 }
 
@@ -244,9 +244,9 @@ private struct PhotographerRow: View {
     private var details: String {
         var parts: [String] = []
         if let camera = person.camera.model { parts.append(CameraNames.displayName(camera)) }
-        if !isAlone, let first = person.first, let last = person.last { parts.append("das \(Format.time(first)) às \(Format.time(last))") }
+        if !isAlone, let first = person.first, let last = person.last { parts.append(tr("das \(Format.time(first)) às \(Format.time(last))")) }
         if person.highlights > 0 { parts.append(Format.highlights(person.highlights)) }
-        if let pace = person.pace, pace >= 1 { parts.append("\(Format.number(Int(pace.rounded()))) por minuto") }
+        if let pace = person.pace, pace >= 1 { parts.append(tr("\(Format.number(Int(pace.rounded()))) por minuto")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -330,9 +330,9 @@ private struct ReportLearning: View {
     private var learned: String {
         let profile = model.profile(session.profileID)?.name ?? ""
         switch session.learningScope {
-        case .profile: return "As suas escolhas daqui já ensinam o perfil \(profile)."
-        case .pending: return "O app pergunta em alguns dias se vale também para o perfil \(profile). Para responder já, escolha “Usar no Perfil…” no menu do evento."
-        case .event: return "Para ensinar também o perfil \(profile), escolha “Usar no Perfil…” no menu do evento."
+        case .profile: return tr("As suas escolhas daqui já ensinam o perfil \(profile).")
+        case .pending: return tr("O app pergunta em alguns dias se vale também para o perfil \(profile). Para responder já, escolha “Usar no Perfil…” no menu do evento.")
+        case .event: return tr("Para ensinar também o perfil \(profile), escolha “Usar no Perfil…” no menu do evento.")
         }
     }
 }
@@ -369,7 +369,7 @@ private struct ReportEditing: View {
         var usage: [String: Int] = [:]
         for photo in session.photos {
             guard let id = photo.plan?.presetID else { continue }
-            usage[names[id] ?? "Fora do perfil", default: 0] += 1
+            usage[names[id] ?? tr("Fora do perfil"), default: 0] += 1
         }
         return usage.map { PresetUse(name: $0.key, count: $0.value) }.sorted { ($1.count, $0.name) < ($0.count, $1.name) }
     }
@@ -391,7 +391,7 @@ private struct ReportTime: View {
             LabeledContent("Análise", value: analysis)
             LabeledContent("Seleção e pré-edição", value: Format.seconds(timings.decisionSeconds))
             LabeledContent("Gravação dos ajustes", value: Format.seconds(timings.writeSeconds))
-            if timings.parts > 1 { LabeledContent("Importado em", value: "\(timings.parts) partes") }
+            if timings.parts > 1 { LabeledContent("Importado em", value: tr("\(timings.parts) partes")) }
             if let mode = timings.analysisMode { LabeledContent("Velocidade", value: mode) }
         } header: {
             Text("Tempo do app")
@@ -408,7 +408,7 @@ private struct ReportTime: View {
 
     private var analysis: String {
         var text = Format.seconds(timings.analysisSeconds)
-        if let rate = timings.photosPerSecond { text += " · \(Format.decimal(rate, digits: 1)) fotos por segundo" }
+        if let rate = timings.photosPerSecond { text += tr(" · \(Format.decimal(rate, digits: 1)) fotos por segundo") }
         return text
     }
 }

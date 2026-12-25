@@ -74,7 +74,7 @@ public extension AppModel {
         if let failure {
             update(id) { $0.conclusion = before }
             log.write("\(ActivityLog.label(id)): não concluiu: \(failure)")
-            alert = AppAlert(title: "O evento não foi concluído", message: "Não deu para guardar a versão dele. \(failure)")
+            alert = AppAlert(title: tr("O evento não foi concluído"), message: tr("Não deu para guardar a versão dele. \(failure)"))
             return false
         }
         log.write("\(ActivityLog.label(id)): concluído (\(version.kept) mantidas de \(version.photos))")
@@ -98,7 +98,7 @@ public extension AppModel {
         await settleCalculation(id)
         let store = sessionStore
         guard var version = await Disk.run({ store.loadVersion(versionID, of: id) }) else {
-            alert = AppAlert(title: "Não deu para abrir esta versão", message: "O arquivo dela não está mais no Mac, ou está com defeito. O evento continua como estava.")
+            alert = AppAlert(title: tr("Não deu para abrir esta versão"), message: tr("O arquivo dela não está mais no Mac, ou está com defeito. O evento continua como estava."))
             return false
         }
         guard !isBusy(id), session(id)?.isLoaded == true, var conclusion = session(id)?.conclusion, conclusion.version(versionID) != nil else { return false }
@@ -107,7 +107,7 @@ public extension AppModel {
         var inverse: EventVersion?
         await changingEdits(of: id) { inverse = await apply(version, to: id, keeping: []) }
         guard let inverse else { return false }
-        record(UndoStep(name: "Voltar à Versão Concluída", event: id, weight: max(1, inverse.photos.count), change: .event(inverse)))
+        record(UndoStep(name: tr("Voltar à Versão Concluída"), event: id, weight: max(1, inverse.photos.count), change: .event(inverse)))
         criterionOffers[id] = nil
         log.write("\(ActivityLog.label(id)): voltou a uma versão concluída (\(inverse.photos.count) fotos mudaram)")
         return true
@@ -122,14 +122,14 @@ extension AppModel {
         // Uma pergunta só, por mais que você aperte.
         guard !isAskingToEdit(id) else { return false }
         var question = AppAlert(
-            title: "Deseja editar este evento?",
-            message: "Ele foi concluído \(Format.moment(version.date)). A versão concluída continua guardada, e dá para voltar a ela quando quiser.",
+            title: tr("Deseja editar este evento?"),
+            message: tr("Ele foi concluído \(Format.moment(version.date)). A versão concluída continua guardada, e dá para voltar a ela quando quiser."),
             buttons: [
-                AppAlert.Button("Editar", role: .main) { [weak self] in
+                AppAlert.Button(tr("Editar"), role: .main) { [weak self] in
                     if reopens { self?.reopen(id) }
                     action()
                 },
-                AppAlert.Button("Cancelar", role: .cancel)
+                AppAlert.Button(tr("Cancelar"), role: .cancel)
             ],
             // A pergunta aparece onde você está.
             review: frontReview == id ? id : nil

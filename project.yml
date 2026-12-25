@@ -38,6 +38,8 @@ targets:
     settings:
       base:
         ENABLE_PREVIEWS: YES
+        # Os textos em inglês, num formato que abre rápido.
+        STRINGS_FILE_OUTPUT_ENCODING: binary
       # `DEMO`: comandos de teste (`--demo`, `--snapshot`, `--install-update`),
       # fora da versão final.
       configs:

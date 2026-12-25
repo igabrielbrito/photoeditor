@@ -174,8 +174,10 @@ struct AsideEventRow: View {
             Button("Usar no Perfil…") { isChoosing = true }
                 .sheet(isPresented: $isChoosing) { LessonSheet(sessionID: event.id) }
         } label: {
-            Text(event.eventName.isEmpty ? "Sem nome" : event.eventName)
-            Text("\(Format.photos(event.summary.reviewed)) \(event.summary.reviewed == 1 ? "revisada, que vale" : "revisadas, que valem") só para ele, por enquanto.")
+            Text(event.eventName.isEmpty ? tr("Sem nome") : event.eventName)
+            Text(event.summary.reviewed == 1
+                 ? "1 foto revisada, que vale só para ele, por enquanto."
+                 : "\(Format.photos(event.summary.reviewed)) revisadas, que valem só para ele, por enquanto.")
         }
     }
 }

@@ -21,17 +21,17 @@ public extension AppModel {
             try profileStore.save(profile)
         } catch {
             log.write("não salvou o perfil: \(error.localizedDescription)")
-            alert = AppAlert(title: "Não foi possível salvar o perfil", message: error.localizedDescription)
+            alert = AppAlert(title: tr("Não foi possível salvar o perfil"), message: error.localizedDescription)
         }
     }
 
     @discardableResult
     func addProfile(copying source: Profile? = nil) -> Profile {
-        var profile = source ?? Profile(name: "Novo Perfil")
+        var profile = source ?? Profile(name: tr("Novo Perfil"))
         profile.id = UUID()
         profile.createdAt = Date()
         if let source {
-            profile.name = "\(source.name) (cópia)"
+            profile.name = tr("\(source.name) (cópia)")
             _ = try? profileStore.importPresets(from: [profileStore.presetsFolder(for: source.id)], into: profile.id)
         }
         save(profile)
@@ -44,12 +44,12 @@ public extension AppModel {
     func deleteProfile(_ id: UUID) {
         guard let profile = profile(id), profiles.count > 1 else { return }
         guard learning?.profileID != id, training?.profileID != id else {
-            alert = AppAlert(title: "“\(profile.name)” está aprendendo", message: "Espere terminar para apagar o perfil.")
+            alert = AppAlert(title: tr("“\(profile.name)” está aprendendo"), message: tr("Espere terminar para apagar o perfil."))
             return
         }
         Task { [weak self] in
             guard let self, let folder = await self.takeProfileOut(id) else { return }
-            self.record(UndoStep(name: "Apagar “\(profile.name)”", change: .restoreProfile(id, from: folder)))
+            self.record(UndoStep(name: tr("Apagar “\(profile.name)”"), change: .restoreProfile(id, from: folder)))
         }
     }
 
@@ -62,7 +62,7 @@ public extension AppModel {
             guard let self else { return }
             switch outcome {
             case let .failure(error):
-                self.alert = AppAlert(title: "Não foi possível importar", message: error.localizedDescription)
+                self.alert = AppAlert(title: tr("Não foi possível importar"), message: error.localizedDescription)
             case let .success(result):
                 await self.presetsChanged(id)
                 self.flashWorkGlow()
@@ -72,11 +72,11 @@ public extension AppModel {
                     profile.editing.defaultPresetID = first.id
                     self.save(profile)
                 }
-                var message = result.imported.count == 1 ? "1 preset importado." : "\(Format.number(result.imported.count)) presets importados."
+                var message = result.imported.count == 1 ? tr("1 preset importado.") : tr("\(Format.number(result.imported.count)) presets importados.")
                 if !result.skipped.isEmpty {
-                    message += result.skipped.count == 1 ? " 1 arquivo não é um preset de revelação e ficou de fora." : " \(Format.number(result.skipped.count)) arquivos não são presets de revelação e ficaram de fora."
+                    message += result.skipped.count == 1 ? tr(" 1 arquivo não é um preset de revelação e ficou de fora.") : tr(" \(Format.number(result.skipped.count)) arquivos não são presets de revelação e ficaram de fora.")
                 }
-                self.alert = AppAlert(title: "Presets", message: message)
+                self.alert = AppAlert(title: tr("Presets"), message: message)
             }
         }
     }
@@ -122,15 +122,15 @@ public extension AppModel {
         guard var profile = profile(id), !profile.styleBook.isActive else { return }
         let cameras = cameras(of: id)
         var book = profile.styleBook
-        if book.styles.isEmpty { book.styles = [PhotoStyle(name: "Meu estilo")] }
+        if book.styles.isEmpty { book.styles = [PhotoStyle(name: tr("Meu estilo"))] }
         if let key = cameras.first?.identity.primaryKey { book.assignments[key] = book.styles[0].id }
         for camera in cameras.dropFirst() {
             guard let key = camera.identity.primaryKey else { continue }
-            let style = PhotoStyle(name: "Estilo da \(camera.identity.model ?? "câmera")")
+            let style = PhotoStyle(name: camera.identity.model.map { tr("Estilo da \($0)") } ?? tr("Estilo da câmera"))
             book.styles.append(style)
             book.assignments[key] = style.id
         }
-        if book.styles.count == 1 { book.styles.append(PhotoStyle(name: "Outro estilo")) }
+        if book.styles.count == 1 { book.styles.append(PhotoStyle(name: tr("Outro estilo"))) }
         profile.styleBook = book
         save(profile)
     }
@@ -231,7 +231,7 @@ extension AppModel {
         let store = profileStore, folder = newRemovedFolder()
         let moved = await Disk.run { (try? store.delete(id, keepingIn: folder)) != nil }
         guard moved else {
-            alert = AppAlert(title: "Não foi possível apagar o perfil", message: "O macOS não deixou mover os arquivos dele.")
+            alert = AppAlert(title: tr("Não foi possível apagar o perfil"), message: tr("O macOS não deixou mover os arquivos dele."))
             return nil
         }
         profiles.removeAll { $0.id == id }

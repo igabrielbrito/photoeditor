@@ -114,10 +114,10 @@ struct PicksSheet: View {
         .padding(.vertical, 12)
     }
 
-    /// "30 fotos de 23 momentos"
+    /// "30 fotos, de 23 momentos"
     private var title: String {
-        guard isReady else { return "Prévia" }
-        return "\(Format.photos(picks.ids.count)) de \(Format.moments(picks.moments))"
+        guard isReady else { return tr("Prévia") }
+        return tr("\(Format.photos(picks.ids.count)), de \(Format.moments(picks.moments))")
     }
 
     private func change(_ step: Int) {

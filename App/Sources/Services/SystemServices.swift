@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import PhotoEditorCore
 import ServiceManagement
 import UniformTypeIdentifiers
 
@@ -89,7 +90,7 @@ enum Finder {
     }
 
     @MainActor
-    static func chooseFolder(title: String, message: String? = nil, prompt: String = "Escolher", startingAt: URL? = nil, allowFiles: Bool = false, allowMultiple: Bool = false, fileExtensions: [String] = []) -> [URL] {
+    static func chooseFolder(title: String, message: String? = nil, prompt: String = tr("Escolher"), startingAt: URL? = nil, allowFiles: Bool = false, allowMultiple: Bool = false, fileExtensions: [String] = []) -> [URL] {
         let panel = NSOpenPanel()
         panel.title = title
         panel.message = message ?? ""
@@ -111,7 +112,7 @@ enum Finder {
         let panel = NSSavePanel()
         panel.title = title
         panel.message = message ?? ""
-        panel.prompt = "Salvar"
+        panel.prompt = tr("Salvar")
         panel.nameFieldStringValue = name
         panel.allowedContentTypes = [type]
         panel.canCreateDirectories = true

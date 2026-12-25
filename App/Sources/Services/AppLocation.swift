@@ -1,6 +1,7 @@
 import AppKit
 import CoreServices
 import Foundation
+import PhotoEditorCore
 import PhotoEditorModel
 
 /// Mantém uma única cópia do app, em Aplicativos.
@@ -64,11 +65,11 @@ enum AppLocation {
         if defaults.string(forKey: key) == current.path { return }
 
         model.alert = AppAlert(
-            title: "Mover para a pasta Aplicativos?",
-            message: "O \(AppInfo.displayName) está aberto fora de Aplicativos. Em Aplicativos ele fica num lugar só: o ícone do Dock continua valendo e as atualizações pelo app funcionam. A versão que estiver lá é substituída; perfis e eventos continuam.",
+            title: tr("Mover para a pasta Aplicativos?"),
+            message: tr("O \(AppInfo.displayName) está aberto fora de Aplicativos. Em Aplicativos ele fica num lugar só: o ícone do Dock continua valendo e as atualizações pelo app funcionam. A versão que estiver lá é substituída; perfis e eventos continuam."),
             buttons: [
-                AppAlert.Button("Mover para Aplicativos", role: .main) { move(model) },
-                AppAlert.Button("Agora Não", role: .cancel) { defaults.set(current.path, forKey: key) }
+                AppAlert.Button(tr("Mover para Aplicativos"), role: .main) { move(model) },
+                AppAlert.Button(tr("Agora Não"), role: .cancel) { defaults.set(current.path, forKey: key) }
             ]
         )
     }
@@ -82,8 +83,8 @@ enum AppLocation {
                 try moveToApplications()
             } catch {
                 model.alert = AppAlert(
-                    title: "Não foi possível mover",
-                    message: "\(error.localizedDescription)\n\nVocê pode arrastar o app para Aplicativos pelo Finder."
+                    title: tr("Não foi possível mover"),
+                    message: tr("\(error.localizedDescription)\n\nVocê pode arrastar o app para Aplicativos pelo Finder.")
                 )
             }
         }
@@ -109,14 +110,31 @@ enum AppLocation {
         try? xattr.run()
         xattr.waitUntilExit()
 
-        // Abre a cópia de Aplicativos depois que esta fechar.
+        try openAfterQuitting(destination)
+        NSApp.terminate(nil)
+    }
+
+    // MARK: - Reabrir
+
+    /// Fecha e abre de novo, para o idioma novo valer.
+    static func reopen(_ model: AppModel) {
+        model.flushPendingWrites()
+        do {
+            try openAfterQuitting(current)
+            NSApp.terminate(nil)
+        } catch {
+            model.alert = AppAlert(title: tr("Não foi possível reabrir"), message: tr("Encerre o app e abra de novo: o idioma já está escolhido."))
+        }
+    }
+
+    /// Abre um app (este, ou a cópia de Aplicativos) depois que este fechar.
+    private static func openAfterQuitting(_ app: URL) throws {
         let pid = ProcessInfo.processInfo.processIdentifier
-        let script = "while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \(quote(destination.path))"
+        let script = "while /bin/kill -0 \(pid) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \(quote(app.path))"
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", "/usr/bin/nohup /bin/sh -c \(quote(script)) >/dev/null 2>&1 &"]
         try process.run()
-        NSApp.terminate(nil)
     }
 
     // MARK: - Cópias antigas
@@ -146,11 +164,11 @@ enum AppLocation {
 
         let list = copies.prefix(8).map { "• " + displayPath($0) }.joined(separator: "\n")
         model.alert = AppAlert(
-            title: copies.count == 1 ? "Há outra cópia do \(AppInfo.displayName) no Mac" : "Há \(copies.count) cópias antigas do \(AppInfo.displayName) no Mac",
-            message: "\(list)\n\nMandar para o Lixo? A versão em uso, em Aplicativos, continua. Se alguma estiver fixada no Dock, fixe esta no lugar.",
+            title: copies.count == 1 ? tr("Há outra cópia do \(AppInfo.displayName) no Mac") : tr("Há \(copies.count) cópias antigas do \(AppInfo.displayName) no Mac"),
+            message: tr("\(list)\n\nMandar para o Lixo? A versão em uso, em Aplicativos, continua. Se alguma estiver fixada no Dock, fixe esta no lugar."),
             buttons: [
-                AppAlert.Button("Mandar para o Lixo", role: .main) { NSWorkspace.shared.recycle(copies) { _, _ in } },
-                AppAlert.Button("Manter", role: .cancel) { defaults.set(Array(declined.union(copies.map(\.path))), forKey: key) }
+                AppAlert.Button(tr("Mandar para o Lixo"), role: .main) { NSWorkspace.shared.recycle(copies) { _, _ in } },
+                AppAlert.Button(tr("Manter"), role: .cancel) { defaults.set(Array(declined.union(copies.map(\.path))), forKey: key) }
             ]
         )
     }

@@ -144,7 +144,7 @@ public struct EventReviews: Equatable, Codable, Sendable, Identifiable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(
             id: try c.decode(UUID.self, forKey: .id),
-            eventName: c.value(.eventName, or: "Evento"),
+            eventName: c.value(.eventName, or: tr("Evento")),
             eventDate: c.value(.eventDate, or: .distantPast),
             // Sem saber a sua escolha, não muda o perfil.
             scope: c.value(.scope, or: .pending),
@@ -185,7 +185,7 @@ public struct EventReviews: Equatable, Codable, Sendable, Identifiable {
                 ReviewedPhoto(id: $0.photoID, chosen: $0.chosen, automatic: $0.automatic, rules: $0.automatic, reasons: $0.reasons, camera: $0.camera, focus: $0.focus, focusThreshold: $0.focusThreshold, date: $0.date)
             }
             let last = items.map(\.date).max() ?? .distantPast
-            return EventReviews(id: id, eventName: "Evento removido", eventDate: last, scope: .profile, photos: photos, updatedAt: last)
+            return EventReviews(id: id, eventName: tr("Evento removido"), eventDate: last, scope: .profile, photos: photos, updatedAt: last)
         }.sorted { $0.id.uuidString < $1.id.uuidString }
     }
 }

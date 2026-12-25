@@ -31,7 +31,7 @@ extension AppModel {
             guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
         }
         guard profile(id) != nil else { return }
-        training = TrainingState(profileID: id, stage: "Preparando", fraction: 0)
+        training = TrainingState(profileID: id, stage: tr("Preparando"), fraction: 0)
         await trainNow(profileID: id, announce: false, notify: false)
     }
 

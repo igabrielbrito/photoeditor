@@ -6,29 +6,29 @@ import PhotoEditorCore
 public extension CullReason {
     var label: String {
         switch self {
-        case .blurry: return "Desfocada"
-        case .eyesClosed: return "Olhos fechados"
-        case .overexposed: return "Estourada"
-        case .underexposed: return "Escura"
-        case .duplicate: return "Repetida"
-        case .badExpression: return "Careta"
-        case .missedFocus: return "Foco no fundo"
-        case .croppedFace: return "Rosto cortado"
-        case .learned: return "Pelo seu critério"
+        case .blurry: return tr("Desfocada")
+        case .eyesClosed: return tr("Olhos fechados")
+        case .overexposed: return tr("Estourada")
+        case .underexposed: return tr("Escura")
+        case .duplicate: return tr("Repetida")
+        case .badExpression: return tr("Careta")
+        case .missedFocus: return tr("Foco no fundo")
+        case .croppedFace: return tr("Rosto cortado")
+        case .learned: return tr("Pelo seu critério")
         }
     }
 
     var pluralLabel: String {
         switch self {
-        case .blurry: return "Desfocadas"
-        case .eyesClosed: return "Olhos fechados"
-        case .overexposed: return "Estouradas"
-        case .underexposed: return "Escuras"
-        case .duplicate: return "Repetidas"
-        case .badExpression: return "Caretas"
-        case .missedFocus: return "Foco no fundo"
-        case .croppedFace: return "Rostos cortados"
-        case .learned: return "Pelo seu critério"
+        case .blurry: return tr("Desfocadas")
+        case .eyesClosed: return tr("Olhos fechados")
+        case .overexposed: return tr("Estouradas")
+        case .underexposed: return tr("Escuras")
+        case .duplicate: return tr("Repetidas")
+        case .badExpression: return tr("Caretas")
+        case .missedFocus: return tr("Foco no fundo")
+        case .croppedFace: return tr("Rostos cortados")
+        case .learned: return tr("Pelo seu critério")
         }
     }
 
@@ -50,23 +50,23 @@ public extension CullReason {
 public extension FocusLevel {
     var label: String {
         switch self {
-        case .off: return "Desligado"
-        case .minimal: return "Mínimo"
-        case .tolerant: return "Tolerante"
-        case .normal: return "Normal"
-        case .demanding: return "Exigente"
-        case .strict: return "Máximo"
+        case .off: return tr("Desligado")
+        case .minimal: return tr("Mínimo")
+        case .tolerant: return tr("Tolerante")
+        case .normal: return tr("Normal")
+        case .demanding: return tr("Exigente")
+        case .strict: return tr("Máximo")
         }
     }
 
     var explanation: String {
         switch self {
-        case .off: return "Não confere o foco."
-        case .minimal: return "Só tira as totalmente borradas. Fica quase tudo."
-        case .tolerant: return "Só tira as muito borradas. Bom para fotos de voluntários."
-        case .normal: return "Tira as que estão claramente fora de foco."
-        case .demanding: return "Só fica o que está bem focado."
-        case .strict: return "Só as muito nítidas."
+        case .off: return tr("Não confere o foco.")
+        case .minimal: return tr("Só tira as totalmente borradas. Fica quase tudo.")
+        case .tolerant: return tr("Só tira as muito borradas. Bom para fotos de voluntários.")
+        case .normal: return tr("Tira as que estão claramente fora de foco.")
+        case .demanding: return tr("Só fica o que está bem focado.")
+        case .strict: return tr("Só as muito nítidas.")
         }
     }
 }
@@ -74,9 +74,9 @@ public extension FocusLevel {
 public extension FocusTarget {
     var label: String {
         switch self {
-        case .eyes: return "No olho"
-        case .face: return "No rosto"
-        case .photo: return "Na foto"
+        case .eyes: return tr("No olho")
+        case .face: return tr("No rosto")
+        case .photo: return tr("Na foto")
         }
     }
 }
@@ -85,20 +85,20 @@ public extension FocusTarget {
 public enum AdjustmentName {
     public static func label(_ key: String) -> String {
         switch key {
-        case "Exposure2012": return "Exposição"
-        case "Contrast2012": return "Contraste"
-        case "Highlights2012": return "Realces"
-        case "Shadows2012": return "Sombras"
-        case "Whites2012": return "Brancos"
-        case "Blacks2012": return "Pretos"
-        case "Clarity2012": return "Claridade"
-        case "Texture": return "Textura"
-        case "Dehaze": return "Remover névoa"
-        case "Vibrance": return "Vibratilidade"
-        case "Saturation": return "Saturação"
-        case "Sharpness": return "Nitidez"
-        case "Temperature": return "Temperatura"
-        case "Tint": return "Matiz"
+        case "Exposure2012": return tr("Exposição")
+        case "Contrast2012": return tr("Contraste")
+        case "Highlights2012": return tr("Realces")
+        case "Shadows2012": return tr("Sombras")
+        case "Whites2012": return tr("Brancos")
+        case "Blacks2012": return tr("Pretos")
+        case "Clarity2012": return tr("Claridade")
+        case "Texture": return tr("Textura")
+        case "Dehaze": return tr("Remover névoa")
+        case "Vibrance": return tr("Vibratilidade")
+        case "Saturation": return tr("Saturação")
+        case "Sharpness": return tr("Nitidez")
+        case "Temperature": return tr("Temperatura")
+        case "Tint": return tr("Matiz")
         default: return key
         }
     }
@@ -112,7 +112,7 @@ public enum AdjustmentName {
         case "Temperature":
             if temperatureInKelvin { return sign + "\(Int(magnitude.rounded())) K" }
             // Mired a mais = temperatura (K) mais baixa = foto mais fria.
-            return value > 0 ? "mais fria" : "mais quente"
+            return value > 0 ? tr("mais fria") : tr("mais quente")
         default: return sign + "\(Int(magnitude.rounded()))"
         }
     }
@@ -122,15 +122,15 @@ public extension CorrectionSummary {
     /// Texto curto para o aviso depois de aprender.
     var text: String {
         guard photoCount > 0 else { return "" }
-        var lines = ["Nas \(Format.photos(photoCount)) que o app tinha pré-editado:"]
+        var lines = [tr("Nas \(Format.photos(photoCount)) que o app tinha pré-editado:")]
         for change in changes.prefix(5) {
-            lines.append("• \(AdjustmentName.label(change.key)): \(AdjustmentName.change(change.key, change.mean, temperatureInKelvin: true)) em média (\(Format.photos(change.count)))")
+            lines.append(tr("• \(AdjustmentName.label(change.key)): \(AdjustmentName.change(change.key, change.mean, temperatureInKelvin: true)) em média (\(Format.photos(change.count)))"))
         }
-        if presetChanged > 0 { lines.append("• Preset trocado em \(Format.photos(presetChanged))") }
-        if toMonochrome > 0 { lines.append("• \(Format.photos(toMonochrome)) passaram para P&B") }
-        if fromMonochrome > 0 { lines.append("• \(Format.photos(fromMonochrome)) voltaram para cor") }
-        if lines.count == 1 { lines.append("• Quase nada mudou: o app acertou.") }
-        lines.append("O app vai usar essas correções nas próximas fotos parecidas.")
+        if presetChanged > 0 { lines.append(tr("• Preset trocado em \(Format.photos(presetChanged))")) }
+        if toMonochrome > 0 { lines.append(tr("• \(Format.photos(toMonochrome)) passaram para P&B")) }
+        if fromMonochrome > 0 { lines.append(tr("• \(Format.photos(fromMonochrome)) voltaram para cor")) }
+        if lines.count == 1 { lines.append(tr("• Quase nada mudou: o app acertou.")) }
+        lines.append(tr("O app vai usar essas correções nas próximas fotos parecidas."))
         return lines.joined(separator: "\n")
     }
 }
@@ -145,9 +145,9 @@ public extension EquipmentInsight {
 public extension SceneAction {
     var label: String {
         switch self {
-        case .apply: return "Aplicar P&B"
-        case .suggest: return "Sugerir P&B"
-        case .ignore: return "Não fazer nada"
+        case .apply: return tr("Aplicar P&B")
+        case .suggest: return tr("Sugerir P&B")
+        case .ignore: return tr("Não fazer nada")
         }
     }
 }
@@ -155,15 +155,15 @@ public extension SceneAction {
 public extension AlternativeOutput {
     var label: String {
         switch self {
-        case .keyword: return "Só no app"
-        case .duplicate: return "Duplicar a foto"
+        case .keyword: return tr("Só no app")
+        case .duplicate: return tr("Duplicar a foto")
         }
     }
 
     var explanation: String {
         switch self {
-        case .keyword: return "A outra versão fica guardada no evento, para trocar com um clique."
-        case .duplicate: return "Também cria uma cópia do RAW com a outra versão (IMG_1234-PB.CR2) na pasta do evento. Ocupa espaço."
+        case .keyword: return tr("A outra versão fica guardada no evento, para trocar com um clique.")
+        case .duplicate: return tr("Também cria uma cópia do RAW com a outra versão (IMG_1234-PB.CR2) na pasta do evento. Ocupa espaço.")
         }
     }
 }
@@ -171,12 +171,12 @@ public extension AlternativeOutput {
 public extension SceneCategory {
     var label: String {
         switch self {
-        case .backstage: return "Bastidores"
-        case .stage: return "Palco"
-        case .worship: return "Adoração"
-        case .portrait: return "Retrato"
-        case .group: return "Grupo"
-        case .detail: return "Detalhe"
+        case .backstage: return tr("Bastidores")
+        case .stage: return tr("Palco")
+        case .worship: return tr("Adoração")
+        case .portrait: return tr("Retrato")
+        case .group: return tr("Grupo")
+        case .detail: return tr("Detalhe")
         }
     }
 
@@ -195,24 +195,24 @@ public extension SceneCategory {
 public extension PlanNote {
     var label: String {
         switch self {
-        case .exposureFromSubject: return "Exposição medida no rosto e nas pessoas"
-        case .highlightGuard: return "Correção limitada para não estourar o assunto"
-        case .darkBackground: return "Fundo escuro preservado"
-        case .protectedBlacks: return "Pretos compensados"
-        case .backstageMonochrome: return "Bastidores: preto e branco pela regra do perfil"
-        case .strangeColorMonochrome: return "Cor estranha: preto e branco pela regra do perfil"
-        case .learnedMonochrome: return "Você costuma deixar fotos assim em P&B"
-        case .sceneConsistency: return "Mesmo preset das outras fotos da cena"
-        case .methodsDisagree: return "Os dois métodos escolheram presets diferentes"
-        case .lowConfidence: return "Pouca certeza na escolha do preset"
-        case .historyOverrodeRule: return "Você deixa fotos assim coloridas: P&B só como sugestão"
-        case .learnedCorrection: return "Ajuste aprendido para esta câmera, lente e luz"
-        case .consistentWhiteBalance: return "A mesma temperatura das outras fotos da cena"
-        case .consistentExposure: return "Exposição alinhada com as outras fotos da cena"
-        case .eventTemplate: return "Igual à sua edição desta cena, com a exposição ajustada"
-        case .leveled: return "Endireitada por uma versão anterior do app"
-        case .framed: return "Recorte igual ao das suas fotos parecidas"
-        case .softened: return "Mais natural que o perfil (intensidade do evento)"
+        case .exposureFromSubject: return tr("Exposição medida no rosto e nas pessoas")
+        case .highlightGuard: return tr("Correção limitada para não estourar o assunto")
+        case .darkBackground: return tr("Fundo escuro preservado")
+        case .protectedBlacks: return tr("Pretos compensados")
+        case .backstageMonochrome: return tr("Bastidores: preto e branco pela regra do perfil")
+        case .strangeColorMonochrome: return tr("Cor estranha: preto e branco pela regra do perfil")
+        case .learnedMonochrome: return tr("Você costuma deixar fotos assim em P&B")
+        case .sceneConsistency: return tr("Mesmo preset das outras fotos da cena")
+        case .methodsDisagree: return tr("Os dois métodos escolheram presets diferentes")
+        case .lowConfidence: return tr("Pouca certeza na escolha do preset")
+        case .historyOverrodeRule: return tr("Você deixa fotos assim coloridas: P&B só como sugestão")
+        case .learnedCorrection: return tr("Ajuste aprendido para esta câmera, lente e luz")
+        case .consistentWhiteBalance: return tr("A mesma temperatura das outras fotos da cena")
+        case .consistentExposure: return tr("Exposição alinhada com as outras fotos da cena")
+        case .eventTemplate: return tr("Igual à sua edição desta cena, com a exposição ajustada")
+        case .leveled: return tr("Endireitada por uma versão anterior do app")
+        case .framed: return tr("Recorte igual ao das suas fotos parecidas")
+        case .softened: return tr("Mais natural que o perfil (intensidade do evento)")
         }
     }
 
@@ -240,12 +240,12 @@ public extension PlanNote {
 public extension EditAlternative.Reason {
     var label: String {
         switch self {
-        case .backstage: return "Bastidores: testar em P&B"
-        case .strangeColor: return "Cor estranha: testar em P&B"
-        case .learnedMonochrome: return "Você deixou parecidas em P&B"
-        case .otherPreset: return "Outro preset provável"
-        case .colorVersion: return "Versão colorida"
-        case .original: return "Primeira escolha do app"
+        case .backstage: return tr("Bastidores: testar em P&B")
+        case .strangeColor: return tr("Cor estranha: testar em P&B")
+        case .learnedMonochrome: return tr("Você deixou parecidas em P&B")
+        case .otherPreset: return tr("Outro preset provável")
+        case .colorVersion: return tr("Versão colorida")
+        case .original: return tr("Primeira escolha do app")
         }
     }
 }
@@ -254,18 +254,18 @@ public extension SceneClassifier {
     /// Nomes dos equipamentos reconhecidos.
     static func equipmentName(_ key: String) -> String {
         switch key {
-        case "camera": return "câmera"
-        case "tripod": return "tripé"
-        case "computer": return "computador"
-        case "screen": return "tela"
-        case "soundDesk": return "mesa de som"
-        case "keyboard": return "teclado"
-        case "desk": return "mesa"
-        case "projector": return "projetor"
-        case "headphones": return "fone"
-        case "electronics": return "eletrônicos"
-        case "cables": return "cabos"
-        case "studio": return "estúdio"
+        case "camera": return tr("câmera")
+        case "tripod": return tr("tripé")
+        case "computer": return tr("computador")
+        case "screen": return tr("tela")
+        case "soundDesk": return tr("mesa de som")
+        case "keyboard": return tr("teclado")
+        case "desk": return tr("mesa")
+        case "projector": return tr("projetor")
+        case "headphones": return tr("fone")
+        case "electronics": return tr("eletrônicos")
+        case "cables": return tr("cabos")
+        case "studio": return tr("estúdio")
         default: return key
         }
     }
@@ -275,14 +275,14 @@ public extension Format {
     /// Nome da cor para um matiz (0–360°).
     static func hueName(_ hue: Double) -> String {
         switch hue {
-        case ..<15, 345...: return "vermelho"
-        case ..<40: return "laranja"
-        case ..<70: return "amarelo"
-        case ..<160: return "verde"
-        case ..<200: return "ciano"
-        case ..<255: return "azul"
-        case ..<290: return "roxo"
-        default: return "magenta"
+        case ..<15, 345...: return tr("vermelho")
+        case ..<40: return tr("laranja")
+        case ..<70: return tr("amarelo")
+        case ..<160: return tr("verde")
+        case ..<200: return tr("ciano")
+        case ..<255: return tr("azul")
+        case ..<290: return tr("roxo")
+        default: return tr("magenta")
         }
     }
 }
@@ -290,9 +290,9 @@ public extension Format {
 public extension RuleAction {
     var label: String {
         switch self {
-        case .reject: return "Rejeitar"
-        case .flag: return "Só marcar"
-        case .ignore: return "Ignorar"
+        case .reject: return tr("Rejeitar")
+        case .flag: return tr("Só marcar")
+        case .ignore: return tr("Ignorar")
         }
     }
 }
@@ -318,8 +318,7 @@ public enum SelectionRule: CaseIterable, Identifiable, Sendable {
 
     public var label: String {
         let names = reasons.map(\.pluralLabel)
-        guard names.count > 1, let last = names.last else { return names.first ?? "" }
-        return names.dropLast().joined(separator: ", ") + " ou " + last.lowercased()
+        return Format.list(names.prefix(1) + names.dropFirst().map { $0.lowercased() }, or: true)
     }
 
     public var symbol: String { reasons.first?.symbol ?? "circle" }
@@ -340,9 +339,9 @@ public enum SelectionRule: CaseIterable, Identifiable, Sendable {
 public extension Rigor {
     var label: String {
         switch self {
-        case .gentle: return "Suave"
-        case .balanced: return "Equilibrado"
-        case .strict: return "Rigoroso"
+        case .gentle: return tr("Suave")
+        case .balanced: return tr("Equilibrado")
+        case .strict: return tr("Rigoroso")
         }
     }
 }
@@ -350,19 +349,19 @@ public extension Rigor {
 public extension OutputSettings.RejectMarking {
     var label: String {
         switch self {
-        case .oneStar: return "1 estrela"
-        case .rejectRating: return "Marcar como rejeitada"
-        case .redLabel: return "Rótulo vermelho"
-        case .keywordOnly: return "Sem nenhuma marca"
+        case .oneStar: return tr("1 estrela")
+        case .rejectRating: return tr("Marcar como rejeitada")
+        case .redLabel: return tr("Rótulo vermelho")
+        case .keywordOnly: return tr("Sem nenhuma marca")
         }
     }
 
     var explanation: String {
         switch self {
-        case .oneStar: return "Rejeitadas ficam com 1 estrela, e as mantidas passam a ter pelo menos 2."
-        case .rejectRating: return "Usa a marca de rejeitada do Lightroom (a bandeira com X), sem estrelas. Para ver só as mantidas, filtre por 1 estrela ou mais."
-        case .redLabel: return "Rejeitadas ficam com o rótulo vermelho, sem estrelas."
-        case .keywordOnly: return "Rejeitadas ficam sem estrelas e sem nenhuma outra marca."
+        case .oneStar: return tr("Rejeitadas ficam com 1 estrela, e as mantidas passam a ter pelo menos 2.")
+        case .rejectRating: return tr("Usa a marca de rejeitada do Lightroom (a bandeira com X), sem estrelas. Para ver só as mantidas, filtre por 1 estrela ou mais.")
+        case .redLabel: return tr("Rejeitadas ficam com o rótulo vermelho, sem estrelas.")
+        case .keywordOnly: return tr("Rejeitadas ficam sem estrelas e sem nenhuma outra marca.")
         }
     }
 }
@@ -370,8 +369,8 @@ public extension OutputSettings.RejectMarking {
 public extension ImportSettings.FileTypes {
     var label: String {
         switch self {
-        case .rawOnly: return "Só RAW"
-        case .rawAndJPEG: return "RAW e JPEG"
+        case .rawOnly: return tr("Só RAW")
+        case .rawAndJPEG: return tr("RAW e JPEG")
         }
     }
 }
@@ -379,9 +378,9 @@ public extension ImportSettings.FileTypes {
 public extension EditPlan.Source {
     var label: String {
         switch self {
-        case .examples: return "Aprendido das suas edições"
-        case .preset: return "Preset do perfil"
-        case .none: return "Sem pré-edição"
+        case .examples: return tr("Aprendido das suas edições")
+        case .preset: return tr("Preset do perfil")
+        case .none: return tr("Sem pré-edição")
         }
     }
 }
@@ -392,14 +391,23 @@ public extension Format {
     /// "20,2 GB", "850 MB" (como no Finder: 1 GB = 1.000 MB).
     static func size(_ bytes: Int64) -> String {
         let value = Double(bytes.magnitude)
-        if value < 1000 { return "\(bytes) bytes" }
+        if value < 1000 { return tr("\(bytes) bytes") }
         let units: [(name: String, size: Double)] = [("KB", 1e3), ("MB", 1e6), ("GB", 1e9), ("TB", 1e12)]
         // Pelo valor já arredondado: 999,7 MB é "1 GB".
         var unit = units[0]
         for next in units.dropFirst() where value >= next.size * 0.9995 { unit = next }
         let amount = value / unit.size
         let text = decimal(amount, digits: unit.size < 1e9 || amount >= 99.95 ? 0 : 1)
-        return (bytes < 0 ? "−" : "") + (text.hasSuffix(",0") ? String(text.dropLast(2)) : text) + " " + unit.name
+        return (bytes < 0 ? "−" : "") + withoutZero(text) + " " + unit.name
+    }
+
+    /// "a", "a e b", "a, b e c"
+    static func list(_ names: some Collection<String>, or: Bool = false) -> String {
+        let names = Array(names)
+        guard let last = names.last, names.count > 1 else { return names.first ?? "" }
+        // Em inglês, a vírgula também vai antes do "and".
+        let rest = names.dropLast().joined(separator: ", ") + (names.count > 2 && AppLanguage.current == .english ? "," : "")
+        return or ? tr("\(rest) ou \(last)") : tr("\(rest) e \(last)")
     }
 
     /// "3.016"
@@ -411,84 +419,92 @@ public extension Format {
             groups.insert(rest.suffix(3), at: 0)
             rest = rest.dropLast(3)
         }
-        return (value < 0 ? "−" : "") + ([rest] + groups).joined(separator: ".")
+        return (value < 0 ? "−" : "") + ([rest] + groups).joined(separator: AppLanguage.current.groupMark)
     }
 
     /// "1 foto", "3.016 fotos"
-    static func photos(_ count: Int) -> String { count == 1 ? "1 foto" : "\(number(count)) fotos" }
-    static func kept(_ count: Int) -> String { count == 1 ? "1 mantida" : "\(number(count)) mantidas" }
-    static func rejected(_ count: Int) -> String { count == 1 ? "1 rejeitada" : "\(number(count)) rejeitadas" }
-    static func highlights(_ count: Int) -> String { count == 1 ? "1 destaque" : "\(number(count)) destaques" }
-    static func moments(_ count: Int) -> String { count == 1 ? "1 momento" : "\(number(count)) momentos" }
-    static func events(_ count: Int) -> String { count == 1 ? "1 evento" : "\(number(count)) eventos" }
-    static func presets(_ count: Int) -> String { count == 1 ? "1 preset" : "\(number(count)) presets" }
+    static func photos(_ count: Int) -> String { count == 1 ? tr("1 foto") : tr("\(number(count)) fotos") }
+    static func kept(_ count: Int) -> String { count == 1 ? tr("1 mantida") : tr("\(number(count)) mantidas") }
+    static func rejected(_ count: Int) -> String { count == 1 ? tr("1 rejeitada") : tr("\(number(count)) rejeitadas") }
+    static func highlights(_ count: Int) -> String { count == 1 ? tr("1 destaque") : tr("\(number(count)) destaques") }
+    static func moments(_ count: Int) -> String { count == 1 ? tr("1 momento") : tr("\(number(count)) momentos") }
+    static func events(_ count: Int) -> String { count == 1 ? tr("1 evento") : tr("\(number(count)) eventos") }
+    static func presets(_ count: Int) -> String { count == 1 ? tr("1 preset") : tr("\(number(count)) presets") }
 
     /// O que um perfil tem: "5 presets · 412 fotos de exemplo".
     static func contents(presets: Int, examples: Int) -> String {
         switch (presets, examples) {
-        case (0, 0): return "Sem presets nem fotos de exemplo"
-        case (0, _): return "Sem presets · \(photos(examples)) de exemplo"
-        case (_, 0): return "\(self.presets(presets)) · sem fotos de exemplo"
-        default: return "\(self.presets(presets)) · \(photos(examples)) de exemplo"
+        case (0, 0): return tr("Sem presets nem fotos de exemplo")
+        case (0, _): return tr("Sem presets · \(photos(examples)) de exemplo")
+        case (_, 0): return tr("\(self.presets(presets)) · sem fotos de exemplo")
+        default: return tr("\(self.presets(presets)) · \(photos(examples)) de exemplo")
         }
     }
 
     static func day(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(portuguese))
+        date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(locale))
     }
 
     static func shortDay(_ date: Date) -> String {
-        date.formatted(.dateTime.day().month(.abbreviated).year().locale(portuguese))
+        date.formatted(.dateTime.day().month(.abbreviated).year().locale(locale))
     }
 
     static func time(_ date: Date) -> String {
-        date.formatted(.dateTime.hour().minute().locale(portuguese))
+        date.formatted(.dateTime.hour().minute().locale(locale))
     }
 
     /// "dom., 19:32", na linha do tempo de um evento de mais de um dia.
     static func weekdayAndTime(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(portuguese))
+        date.formatted(.dateTime.weekday(.abbreviated).hour().minute().locale(locale))
     }
 
     /// "19:32:15", para comparar fotos da mesma sequência.
     static func exactTime(_ date: Date) -> String {
-        date.formatted(.dateTime.hour().minute().second().locale(portuguese))
+        date.formatted(.dateTime.hour().minute().second().locale(locale))
     }
 
     static func relative(_ date: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "hoje, \(time(date))" }
-        if calendar.isDateInYesterday(date) { return "ontem, \(time(date))" }
+        if calendar.isDateInToday(date) { return tr("hoje, \(time(date))") }
+        if calendar.isDateInYesterday(date) { return tr("ontem, \(time(date))") }
         return shortDay(date)
     }
 
     /// "hoje às 22:10", "ontem às 22:10", "em 12 de dez. de 2026 às 22:10"
     static func moment(_ date: Date) -> String {
-        let calendar = Calendar.current
-        let isRecent = calendar.isDateInToday(date) || calendar.isDateInYesterday(date)
-        return "\(isRecent ? "" : "em ")\(relativeDay(date)) às \(time(date))"
+        let calendar = Calendar.current, time = time(date)
+        if calendar.isDateInToday(date) { return tr("hoje às \(time)") }
+        if calendar.isDateInYesterday(date) { return tr("ontem às \(time)") }
+        return tr("em \(shortDay(date)) às \(time)")
     }
 
-    /// Com maiúscula, para começar uma linha: "Hoje às 22:10", "12 de dez. de 2026 às 22:10".
+    /// O mesmo, para começar uma linha: "Hoje às 22:10", "12 de dez. de 2026 às 22:10".
+    static func momentTitle(_ date: Date) -> String {
+        let calendar = Calendar.current, time = time(date)
+        if calendar.isDateInToday(date) { return tr("Hoje às \(time)") }
+        if calendar.isDateInYesterday(date) { return tr("Ontem às \(time)") }
+        return tr("\(shortDay(date)) às \(time)")
+    }
+
+    /// Com maiúscula, para começar uma linha: "1 min 30 s adiantado", "Certo".
     static func sentenceStart(_ text: String) -> String {
-        let text = text.hasPrefix("em ") ? String(text.dropFirst(3)) : text
-        return text.prefix(1).uppercased() + text.dropFirst()
+        text.prefix(1).uppercased() + text.dropFirst()
     }
 
     /// "hoje", "ontem", "12 de dez. de 2026"
     static func relativeDay(_ date: Date) -> String {
         let calendar = Calendar.current
-        if calendar.isDateInToday(date) { return "hoje" }
-        if calendar.isDateInYesterday(date) { return "ontem" }
+        if calendar.isDateInToday(date) { return tr("hoje") }
+        if calendar.isDateInYesterday(date) { return tr("ontem") }
         return shortDay(date)
     }
 
     static func duration(_ seconds: Double) -> String {
         guard seconds.isFinite, seconds > 0 else { return "" }
-        if seconds < 60 { return "menos de 1 min" }
+        if seconds < 60 { return tr("menos de 1 min") }
         let minutes = Int((seconds / 60).rounded())
-        if minutes < 60 { return "cerca de \(minutes) min" }
-        return "cerca de \(minutes / 60) h \(minutes % 60) min"
+        if minutes < 60 { return tr("cerca de \(minutes) min") }
+        return tr("cerca de \(minutes / 60) h \(minutes % 60) min")
     }
 
     static func shutter(_ seconds: Double) -> String {
@@ -499,7 +515,7 @@ public extension Format {
     static func exposure(_ value: Double) -> String {
         let text = decimal(value.magnitude)
         // "−0,00" não diz nada.
-        guard text != "0,00" else { return "0,00 EV" }
+        guard text != decimal(0) else { return "\(text) EV" }
         return "\(value > 0 ? "+" : "−")\(text) EV"
     }
 }
@@ -507,19 +523,19 @@ public extension Format {
 public extension PredictionMethod {
     var label: String {
         switch self {
-        case .automatic: return "Automático"
-        case .neighbors: return "Fotos parecidas"
-        case .model: return "Modelo treinado"
-        case .combined: return "Combinado"
+        case .automatic: return tr("Automático")
+        case .neighbors: return tr("Fotos parecidas")
+        case .model: return tr("Modelo treinado")
+        case .combined: return tr("Combinado")
         }
     }
 
     var explanation: String {
         switch self {
-        case .automatic: return "Usa o método que acertou mais na última avaliação com as suas fotos."
-        case .neighbors: return "Procura as fotos mais parecidas que você já editou e repete o que fez nelas."
-        case .model: return "Um modelo treinado no Mac prevê o preset e os ajustes de cada foto."
-        case .combined: return "A média das fotos parecidas com o modelo treinado."
+        case .automatic: return tr("Usa o método que acertou mais na última avaliação com as suas fotos.")
+        case .neighbors: return tr("Procura as fotos mais parecidas que você já editou e repete o que fez nelas.")
+        case .model: return tr("Um modelo treinado no Mac prevê o preset e os ajustes de cada foto.")
+        case .combined: return tr("A média das fotos parecidas com o modelo treinado.")
         }
     }
 }
@@ -527,9 +543,9 @@ public extension PredictionMethod {
 public extension AnalysisAnimation {
     var label: String {
         switch self {
-        case .full: return "Completa"
-        case .simple: return "Simples"
-        case .off: return "Desligada"
+        case .full: return tr("Completa")
+        case .simple: return tr("Simples")
+        case .off: return tr("Desligada")
         }
     }
 }
@@ -538,11 +554,11 @@ public extension GestureSensitivity {
     /// Do que pede mais movimento da mão ao que pede menos.
     var label: String {
         switch self {
-        case .veryFirm: return "Muito Firme"
-        case .firm: return "Firme"
-        case .balanced: return "Média"
-        case .light: return "Leve"
-        case .veryLight: return "Muito Leve"
+        case .veryFirm: return tr("Muito Firme")
+        case .firm: return tr("Firme")
+        case .balanced: return tr("Média")
+        case .light: return tr("Leve")
+        case .veryLight: return tr("Muito Leve")
         }
     }
 }
@@ -552,14 +568,14 @@ public extension EventReport.Habit {
     var sentence: String {
         let mine = Format.percent(share), rest = Format.percent(others)
         switch kind {
-        case .closeUps: return "Fecha mais nos rostos: \(mine) das fotos, e os outros \(rest)."
-        case .scenes: return "Mostra mais o ambiente: \(mine) das fotos sem ninguém de frente, e os outros \(rest)."
-        case .groups: return "Faz mais fotos de grupo: \(mine) das fotos, e os outros \(rest)."
-        case .portrait: return "Fotografa mais em pé: \(mine) das fotos, e os outros \(rest)."
-        case .focus: return "Perde mais fotos por foco: \(mine), e os outros \(rest)."
-        case .expressions: return "Perde mais fotos por olhos fechados e caretas: \(mine), e os outros \(rest)."
-        case .light: return "Perde mais fotos pela luz: \(mine), e os outros \(rest)."
-        case .repeats: return "Repete mais a mesma foto: \(mine) saíram por isso, e dos outros \(rest)."
+        case .closeUps: return tr("Fecha mais nos rostos: \(mine) das fotos, e os outros \(rest).")
+        case .scenes: return tr("Mostra mais o ambiente: \(mine) das fotos sem ninguém de frente, e os outros \(rest).")
+        case .groups: return tr("Faz mais fotos de grupo: \(mine) das fotos, e os outros \(rest).")
+        case .portrait: return tr("Fotografa mais em pé: \(mine) das fotos, e os outros \(rest).")
+        case .focus: return tr("Perde mais fotos por foco: \(mine), e os outros \(rest).")
+        case .expressions: return tr("Perde mais fotos por olhos fechados e caretas: \(mine), e os outros \(rest).")
+        case .light: return tr("Perde mais fotos pela luz: \(mine), e os outros \(rest).")
+        case .repeats: return tr("Repete mais a mesma foto: \(mine) saíram por isso, e dos outros \(rest).")
         }
     }
 }
@@ -567,15 +583,31 @@ public extension EventReport.Habit {
 public extension AnalysisSpeed {
     var label: String {
         switch self {
-        case .automatic: return "Automática"
-        case .maximum: return "Máxima"
-        case .economic: return "Econômica"
+        case .automatic: return tr("Automática")
+        case .maximum: return tr("Máxima")
+        case .economic: return tr("Econômica")
         }
     }
 }
 
 public extension Format {
-    static let portuguese = Locale(identifier: "pt_BR")
+    /// Datas e nomes de meses no idioma do app. Em inglês, com os costumes do Mac
+    /// (hora de 12 ou de 24 horas), quando ele também está em inglês.
+    static var locale: Locale {
+        switch AppLanguage.current {
+        case .portuguese: return portuguese
+        case .english: return AppLanguage(code: Locale.current.identifier) == .english ? .current : english
+        }
+    }
+
+    private static let portuguese = Locale(identifier: "pt_BR"), english = Locale(identifier: "en_US")
+
+    /// "2,8", "4" (e não "4,0")
+    static func shortDecimal(_ value: Double) -> String { withoutZero(decimal(value, digits: 1)) }
+
+    private static func withoutZero(_ text: String) -> String {
+        text.hasSuffix(AppLanguage.current.decimalMark + "0") ? String(text.dropLast(2)) : text
+    }
 
     /// "112 MB/s"
     static func speed(_ bytesPerSecond: Double) -> String {
@@ -594,7 +626,7 @@ public extension Format {
         let parts = text.split(separator: ".")
         let whole = Int(parts[0]).map(number) ?? String(parts[0])
         let isZero = !text.contains { $0 != "0" && $0 != "." }
-        return (value < 0 && !isZero ? "−" : "") + whole + (parts.count > 1 ? "," + parts[1] : "")
+        return (value < 0 && !isZero ? "−" : "") + whole + (parts.count > 1 ? AppLanguage.current.decimalMark + parts[1] : "")
     }
 
     static func seconds(_ value: Double) -> String {
@@ -608,26 +640,32 @@ public extension LearningReport {
     /// Resumo curto para avisos.
     var shortSummary: String {
         var parts: [String] = []
-        if let accuracy = best?.presetAccuracy { parts.append("preset certo em \(Format.percent(accuracy)) das fotos") }
-        if let exposure = best?.exposureError { parts.append("exposição com erro médio de \(Format.decimal(exposure)) EV") }
-        if let temperature = best?.temperatureError { parts.append("temperatura com erro médio de \(Int(temperature.rounded())) K\(best?.temperatureMiredError.map { " (\(Int($0.rounded())) mired)" } ?? "")") }
-        let detail = parts.isEmpty ? "" : ": " + parts.joined(separator: ", ")
-        return "Avaliado em \(Format.photos(evaluatedCount)). Melhor método: \(bestMethod.label.lowercased())\(detail)."
+        if let accuracy = best?.presetAccuracy { parts.append(tr("preset certo em \(Format.percent(accuracy)) das fotos")) }
+        if let exposure = best?.exposureError { parts.append(tr("exposição com erro médio de \(Format.decimal(exposure)) EV")) }
+        if let temperature = best?.temperatureError {
+            let mired = best?.temperatureMiredError.map { " (\(Int($0.rounded())) mired)" } ?? ""
+            parts.append(tr("temperatura com erro médio de \(Int(temperature.rounded())) K\(mired)"))
+        }
+        let photos = Format.photos(evaluatedCount), method = bestMethod.label.lowercased()
+        guard !parts.isEmpty else { return tr("Avaliado em \(photos). Melhor método: \(method).") }
+        return tr("Avaliado em \(photos). Melhor método: \(method): \(parts.joined(separator: ", ")).")
     }
 
     /// Com o que a precisão foi medida, e quanto dá para confiar nela.
     var measurementNote: String {
         let photos = Format.photos(evaluatedCount), day = Format.shortDay(createdAt)
-        if isOutdated { return "Medida com \(photos) em \(day), por uma versão antiga do app. Ele mede de novo sozinho." }
-        if groupedByEvent { return "Medida com \(photos) de \(Format.number(eventCount)) eventos, em \(day). Cada evento foi editado sem o app ter visto as suas edições dele." }
-        let reason = eventCount <= 1 ? "São de um evento só" : "Cada evento ainda tem poucas fotos"
-        return "Medida com \(photos) em \(day). \(reason): num evento novo, o acerto deve ser um pouco menor."
+        if isOutdated { return tr("Medida com \(photos) em \(day), por uma versão antiga do app. Ele mede de novo sozinho.") }
+        if groupedByEvent { return tr("Medida com \(photos) de \(Format.number(eventCount)) eventos, em \(day). Cada evento foi editado sem o app ter visto as suas edições dele.") }
+        return eventCount <= 1
+            ? tr("Medida com \(photos) em \(day). São de um evento só: num evento novo, o acerto deve ser um pouco menor.")
+            : tr("Medida com \(photos) em \(day). Cada evento ainda tem poucas fotos: num evento novo, o acerto deve ser um pouco menor.")
     }
 
-    /// Relatório completo em texto (só números, sem fotos) para compartilhar.
-    var text: String {
+    /// Relatório completo em texto (só números, sem fotos), para quem cuida do
+    /// app: por isso não acompanha o idioma.
+    var technicalText: String {
         var lines: [String] = []
-        lines.append("Relatório de aprendizado do PhotoEditor — \(createdAt.formatted(.dateTime.day().month().year().hour().minute().locale(Format.portuguese)))")
+        lines.append("Relatório de aprendizado do PhotoEditor — \(createdAt.formatted(.dateTime.day().month().year().hour().minute().locale(Format.locale)))")
         lines.append("Exemplos: \(exampleCount) · avaliados: \(evaluatedCount) · partes: \(folds)\(groupedByEvent ? " (separadas por evento, \(eventCount) eventos)" : "") · medida: \(isOutdated ? "uma etapa" : "resultado final")")
         if unrecognizedPresetCount > 0 { lines.append("Fotos sem preset reconhecido: \(unrecognizedPresetCount)") }
         lines.append("Melhor método: \(bestMethod.label)")
@@ -676,12 +714,12 @@ public extension CullingCalibration.Lesson {
     var text: String {
         switch kind {
         case let .focus(camera, offset):
-            let name = camera.isEmpty ? "câmera sem nome" : camera
+            let name = camera.isEmpty ? tr("câmera sem nome") : camera
             return offset < 0
-                ? "Foco da \(name): mais tolerante, pelas suas revisões"
-                : "Foco da \(name): mais exigente, pelas suas revisões"
+                ? tr("Foco da \(name): mais tolerante, pelas suas revisões")
+                : tr("Foco da \(name): mais exigente, pelas suas revisões")
         case let .rescuedOften(reason, rescued, total):
-            return "Você salvou \(rescued) de \(total) fotos rejeitadas por \(reason.label.lowercased())"
+            return tr("Você salvou \(rescued) de \(total) fotos rejeitadas por \(reason.label.lowercased())")
         }
     }
 
@@ -735,19 +773,19 @@ public enum Remaining {
 public extension RecencyPreference {
     var label: String {
         switch self {
-        case .off: return "Não"
-        case .light: return "Pouco (1 ano)"
-        case .medium: return "Médio (6 meses)"
-        case .strong: return "Muito (3 meses)"
+        case .off: return tr("Não")
+        case .light: return tr("Pouco (1 ano)")
+        case .medium: return tr("Médio (6 meses)")
+        case .strong: return tr("Muito (3 meses)")
         }
     }
 
     var explanation: String {
         switch self {
-        case .off: return "Todas as edições valem igual, antigas e novas."
-        case .light: return "Uma edição de 1 ano atrás vale metade de uma de hoje. Nenhuma deixa de contar."
-        case .medium: return "Uma edição de 6 meses atrás vale metade de uma de hoje. Nenhuma deixa de contar."
-        case .strong: return "Uma edição de 3 meses atrás vale metade de uma de hoje: o seu jeito de agora manda."
+        case .off: return tr("Todas as edições valem igual, antigas e novas.")
+        case .light: return tr("Uma edição de 1 ano atrás vale metade de uma de hoje. Nenhuma deixa de contar.")
+        case .medium: return tr("Uma edição de 6 meses atrás vale metade de uma de hoje. Nenhuma deixa de contar.")
+        case .strong: return tr("Uma edição de 3 meses atrás vale metade de uma de hoje: o seu jeito de agora manda.")
         }
     }
 }
@@ -755,15 +793,15 @@ public extension RecencyPreference {
 public extension CroppingMode {
     var label: String {
         switch self {
-        case .off: return "Não mexer"
-        case .frame: return "Enquadrar como nas suas fotos"
+        case .off: return tr("Não mexer")
+        case .frame: return tr("Enquadrar como nas suas fotos")
         }
     }
 
     var explanation: String {
         switch self {
-        case .off: return "O recorte fica como saiu da câmera. O app nunca gira nem endireita as fotos."
-        case .frame: return "Repete o recorte que você fez nas fotos parecidas: a pessoa no mesmo lugar e do mesmo tamanho (ex.: dentro do painel, sem a borda do fundo). Nunca gira nem mexe na perspectiva."
+        case .off: return tr("O recorte fica como saiu da câmera. O app nunca gira nem endireita as fotos.")
+        case .frame: return tr("Repete o recorte que você fez nas fotos parecidas: a pessoa no mesmo lugar e do mesmo tamanho (ex.: dentro do painel, sem a borda do fundo). Nunca gira nem mexe na perspectiva.")
         }
     }
 }
@@ -771,17 +809,17 @@ public extension CroppingMode {
 public extension StyleIntensity {
     var label: String {
         switch self {
-        case .natural: return "Natural"
-        case .balanced: return "Equilibrada"
-        case .full: return "Completa"
+        case .natural: return tr("Natural")
+        case .balanced: return tr("Equilibrada")
+        case .full: return tr("Completa")
         }
     }
 
     var explanation: String {
         switch self {
-        case .natural: return "Metade do visual do perfil (contraste, cor, curva, textura). Exposição e balanço de branco continuam certos."
-        case .balanced: return "Três quartos do visual do perfil. Exposição e balanço de branco continuam certos."
-        case .full: return "O visual do perfil inteiro, como nas suas edições."
+        case .natural: return tr("Metade do visual do perfil (contraste, cor, curva, textura). Exposição e balanço de branco continuam certos.")
+        case .balanced: return tr("Três quartos do visual do perfil. Exposição e balanço de branco continuam certos.")
+        case .full: return tr("O visual do perfil inteiro, como nas suas edições.")
         }
     }
 }
@@ -790,13 +828,13 @@ public extension JobProgress {
     /// O que está acontecendo, em uma linha.
     var title: String {
         switch phase {
-        case .scanning: return "Procurando fotos…"
-        case .copying: return "Copiando \(Format.number(min(completed + 1, max(total, 1)))) de \(Format.number(total))"
-        case .analyzing: return "Analisando \(Format.number(completed)) de \(Format.number(total))"
-        case .refining: return "Conferindo rajadas: \(Format.number(completed)) de \(Format.number(total))"
-        case .deciding: return "Selecionando e escolhendo ajustes…"
-        case .writing: return "Gravando ajustes: \(Format.number(completed)) de \(Format.number(total))"
-        case .done: return "Pronto"
+        case .scanning: return tr("Procurando fotos…")
+        case .copying: return tr("Copiando \(Format.number(min(completed + 1, max(total, 1)))) de \(Format.number(total))")
+        case .analyzing: return tr("Analisando \(Format.number(completed)) de \(Format.number(total))")
+        case .refining: return tr("Conferindo rajadas: \(Format.number(completed)) de \(Format.number(total))")
+        case .deciding: return tr("Selecionando e escolhendo ajustes…")
+        case .writing: return tr("Gravando ajustes: \(Format.number(completed)) de \(Format.number(total))")
+        case .done: return tr("Pronto")
         case let .failed(reason): return reason
         }
     }
@@ -804,14 +842,14 @@ public extension JobProgress {
     /// Uma palavra, para onde o espaço é pequeno.
     var phaseName: String {
         switch phase {
-        case .scanning: return "Lendo"
-        case .copying: return "Copiando"
-        case .analyzing: return "Analisando"
-        case .refining: return "Conferindo"
-        case .deciding: return "Selecionando"
-        case .writing: return "Gravando"
-        case .done: return "Pronto"
-        case .failed: return "Interrompido"
+        case .scanning: return tr("Lendo")
+        case .copying: return tr("Copiando")
+        case .analyzing: return tr("Analisando")
+        case .refining: return tr("Conferindo")
+        case .deciding: return tr("Selecionando")
+        case .writing: return tr("Gravando")
+        case .done: return tr("Pronto")
+        case .failed: return tr("Interrompido")
         }
     }
 }
@@ -824,18 +862,18 @@ public extension DecisionSummary {
         let list = reasons.count == 1
             ? reasons[0].key
             : reasons.map { "\($0.key) (\(Format.number($0.value)))" }.joined(separator: ", ")
-        return "\(Format.photos(failed)) não \(failed == 1 ? "abriu" : "abriram"): \(list)"
+        return failed == 1 ? tr("1 foto não abriu: \(list)") : tr("\(Format.photos(failed)) não abriram: \(list)")
     }
 }
 
 public extension DataProblem {
     /// O que aconteceu com o arquivo, para o aviso.
     var text: String {
-        if let restoredFrom { return "\(what): voltou da cópia de segurança de \(Format.shortDay(restoredFrom))." }
+        if let restoredFrom { return tr("\(what): voltou da cópia de segurança de \(Format.shortDay(restoredFrom)).") }
         switch (recovered ?? 0, lost ?? 0) {
-        case (0, _): return "\(what): não deu para recuperar."
-        case let (saved, 0): return "\(what): recuperado (\(Format.number(saved)))."
-        case let (saved, lost): return "\(what): \(Format.number(saved)) recuperados e \(Format.number(lost)) perdidos."
+        case (0, _): return tr("\(what): não deu para recuperar.")
+        case let (saved, 0): return tr("\(what): recuperado (\(Format.number(saved))).")
+        case let (saved, lost): return tr("\(what): \(Format.number(saved)) recuperados e \(Format.number(lost)) perdidos.")
         }
     }
 }
@@ -844,25 +882,26 @@ public extension SelectionLearningState {
     /// O que o app aprendeu com as suas revisões, e quanto ele acerta.
     /// - Parameter changedHere: fotos do evento em que ele decidiu diferente das regras.
     static func text(_ state: SelectionLearningState?, changedHere: Int = 0) -> String {
-        if state?.training == true, state?.outcome == nil { return "Aprendendo com as suas revisões…" }
+        if state?.training == true, state?.outcome == nil { return tr("Aprendendo com as suas revisões…") }
         switch state?.outcome {
         case let .trained(model)?:
-            var text = "Aprendeu com \(Format.photos(model.labels)) revisadas: acerta \(Format.percent(model.accuracy)) das suas escolhas (só com as regras, \(Format.percent(model.rulesAccuracy)))."
+            var text = tr("Aprendeu com \(Format.photos(model.labels)) revisadas: acerta \(Format.percent(model.accuracy)) das suas escolhas (só com as regras, \(Format.percent(model.rulesAccuracy))).")
             if let lost = model.lostGood, let rulesLost = model.rulesLostGood, Format.percent(lost) != Format.percent(rulesLost) {
-                text += " Das fotos que você mantém, deixaria de fora \(Format.percent(lost)) (as regras, \(Format.percent(rulesLost)))."
+                text += tr(" Das fotos que você mantém, deixaria de fora \(Format.percent(lost)) (as regras, \(Format.percent(rulesLost))).")
             }
-            return changedHere == 0 ? text : text + " Neste evento, decidiu \(Format.photos(changedHere)) diferente das regras."
+            return changedHere == 0 ? text : text + tr(" Neste evento, decidiu \(Format.photos(changedHere)) diferente das regras.")
         case let .notBetter(labels, accuracy, rules)?:
             let numbers = accuracy < rules ? " (\(Format.percent(accuracy)) contra \(Format.percent(rules)))" : ""
-            return "Com \(Format.photos(labels)) revisadas, ainda não escolhe melhor que as regras\(numbers). Por enquanto valem as regras."
+            return tr("Com \(Format.photos(labels)) revisadas, ainda não escolhe melhor que as regras\(numbers). Por enquanto valem as regras.")
         case let .notEnough(labels, kept, rejected)?:
             let missing = max(SelectionLearning.minimumLabels - labels, 0)
-            if missing > 0 { return "Revise mais \(Format.photos(missing)) para o app começar a aprender o seu critério. Até lá valem as regras." }
-            let (name, count) = kept < rejected ? ("mantidas", kept) : ("rejeitadas", rejected)
-            let needed = max(SelectionLearning.minimumPerClass - count, 1)
-            return "Para aprender, faltam mais \(Format.photos(needed)) \(name) nas suas revisões. Até lá valem as regras."
+            if missing > 0 { return tr("Revise mais \(Format.photos(missing)) para o app começar a aprender o seu critério. Até lá valem as regras.") }
+            let needed = Format.photos(max(SelectionLearning.minimumPerClass - min(kept, rejected), 1))
+            return kept < rejected
+                ? tr("Para aprender, faltam mais \(needed) mantidas nas suas revisões. Até lá valem as regras.")
+                : tr("Para aprender, faltam mais \(needed) rejeitadas nas suas revisões. Até lá valem as regras.")
         case nil:
-            return "Revise as fotos para o app aprender o seu critério. Até lá valem as regras."
+            return tr("Revise as fotos para o app aprender o seu critério. Até lá valem as regras.")
         }
     }
 }

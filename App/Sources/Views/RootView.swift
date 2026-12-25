@@ -238,15 +238,17 @@ private struct SessionRow: View {
 
     var body: some View {
         Label {
-            Text(session.eventName.isEmpty ? "Sem nome" : session.eventName)
+            Text(name)
                 .lineLimit(1)
         } icon: {
             Image(systemName: symbol)
         }
         .badge(badge)
         .help(help)
-        .accessibilityLabel("\(session.eventName.isEmpty ? "Sem nome" : session.eventName), \(help)")
+        .accessibilityLabel(name + ", " + help)
     }
+
+    private var name: String { session.eventName.isEmpty ? tr("Sem nome") : session.eventName }
 
     private var isRunning: Bool { progress?.isRunning == true }
 
@@ -277,18 +279,18 @@ private struct SessionRow: View {
 enum SessionStatusText {
     static func detail(_ session: ImportSession) -> String {
         switch session.status {
-        case .paused: return "Pausado, \(left(session))"
-        case .failed: return "Parou no meio, \(left(session))"
+        case .paused: return tr("Pausado, \(left(session))")
+        case .failed: return tr("Parou no meio, \(left(session))")
         default:
-            if session.isConcluded { return "Concluído · \(Format.kept(session.summary.kept))" }
+            if session.isConcluded { return tr("Concluído · \(Format.kept(session.summary.kept))") }
             return "\(Format.kept(session.summary.kept)) · \(Format.rejected(session.summary.rejected))"
         }
     }
 
     private static func left(_ session: ImportSession) -> String {
         let waiting = session.summary.waiting
-        if waiting == 0 { return "falta terminar" }
-        return waiting == 1 ? "falta 1 foto" : "faltam \(Format.photos(waiting))"
+        if waiting == 0 { return tr("falta terminar") }
+        return waiting == 1 ? tr("falta 1 foto") : tr("faltam \(Format.photos(waiting))")
     }
 }
 
@@ -350,11 +352,11 @@ struct BackgroundWorkHUD: View {
 
     private var profileName: String {
         let id = model.training?.profileID ?? model.learning?.profileID
-        return id.flatMap { model.profile($0)?.name } ?? "perfil"
+        return id.flatMap { model.profile($0)?.name } ?? tr("perfil")
     }
 
     private var title: String {
-        model.training != nil ? "Treinando \(profileName)" : "Lendo exemplos de \(profileName)"
+        model.training != nil ? tr("Treinando \(profileName)") : tr("Lendo exemplos de \(profileName)")
     }
 
     private var fraction: Double {
@@ -370,7 +372,7 @@ struct BackgroundWorkHUD: View {
             parts.append(Format.percent(training.fraction))
             if let left = Remaining.estimate(fraction: training.fraction, startedAt: training.startedAt, now: now) { parts.append(left) }
         } else if let learning = model.learning {
-            parts.append(learning.total > 0 ? "\(Format.number(learning.completed)) de \(Format.photos(learning.total))" : "Procurando fotos")
+            parts.append(learning.total > 0 ? tr("\(Format.number(learning.completed)) de \(Format.photos(learning.total))") : tr("Procurando fotos"))
             if let left = Remaining.estimate(fraction: fraction, startedAt: learning.startedAt, now: now) { parts.append(left) }
         }
         return parts.joined(separator: " · ")

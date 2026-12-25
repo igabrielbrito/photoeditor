@@ -54,9 +54,9 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
         // Em cultos muita gente fecha os olhos orando/adorando: só marca, não rejeita.
         culling.eyesClosed = .flag
         return Profile(
-            name: "Cultos e eventos",
+            name: tr("Cultos e eventos"),
             symbol: "music.mic",
-            eventNamePrefix: "Culto",
+            eventNamePrefix: tr("Culto"),
             culling: culling
         )
     }
@@ -68,7 +68,7 @@ public struct Profile: Identifiable, Equatable, Codable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = c.value(.id, or: UUID())
-        name = c.value(.name, or: "Perfil")
+        name = c.value(.name, or: tr("Perfil"))
         symbol = c.value(.symbol, or: "camera.aperture")
         eventNamePrefix = c.value(.eventNamePrefix, or: "")
         importing = c.value(.importing, or: ImportSettings())

@@ -30,8 +30,8 @@ public struct LightroomPreset: Identifiable, Equatable, Hashable, Codable, Senda
 
         public var description: String {
             switch self {
-            case .noDescription: return "O arquivo não parece ser um preset do Lightroom"
-            case let .notADevelopPreset(type): return "Arquivo do tipo \"\(type)\" não é um preset de revelação"
+            case .noDescription: return tr("O arquivo não parece ser um preset do Lightroom")
+            case let .notADevelopPreset(type): return tr("Um arquivo do tipo “\(type)” não é um preset de edição")
             }
         }
     }
@@ -50,7 +50,7 @@ public struct LightroomPreset: Identifiable, Equatable, Hashable, Codable, Senda
         let name = description.attribute("crs:Name")
             ?? description.child("crs:Name")?.altText
             ?? fileName.map { URL(fileURLWithPath: $0).deletingPathExtension().lastPathComponent }
-            ?? "Preset sem nome"
+            ?? tr("Preset sem nome")
         let group = description.attribute("crs:Group") ?? description.child("crs:Group")?.altText
         let uuid = description.attribute("crs:UUID") ?? description.child("crs:UUID")?.text
         let settings = DevelopSettings(description: description).removingPresetMetadata()

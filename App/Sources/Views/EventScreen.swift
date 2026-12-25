@@ -209,15 +209,15 @@ enum Redo: CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .plan: return "Só a seleção e a edição"
-        case .analysis: return "Tudo, desde a análise"
+        case .plan: return tr("Só a seleção e a edição")
+        case .analysis: return tr("Tudo, desde a análise")
         }
     }
 
     var detail: String {
         switch self {
-        case .plan: return "Usa a análise que já existe, com o perfil como está agora. É rápido."
-        case .analysis: return "Lê cada foto outra vez (foco, rostos, luz e cena). Leva o mesmo tempo da primeira vez."
+        case .plan: return tr("Usa a análise que já existe, com o perfil como está agora. É rápido.")
+        case .analysis: return tr("Lê cada foto outra vez (foco, rostos, luz e cena). Leva o mesmo tempo da primeira vez.")
         }
     }
 }
@@ -257,7 +257,7 @@ struct RedoSheet: View {
                         Text(edited == 1 ? "Atualizar também a foto que você editou no Lightroom" : "Atualizar também as \(Format.photos(edited)) que você editou no Lightroom")
                         Text(replacesEdits
                              ? "As suas edições ficam guardadas aqui e voltam com ⌘Z."
-                             : "\(edited == 1 ? "Ela fica" : "Elas ficam") como \(edited == 1 ? "está" : "estão").")
+                             : (edited == 1 ? "Ela fica como está." : "Elas ficam como estão."))
                     }
                 }
             }
@@ -265,7 +265,7 @@ struct RedoSheet: View {
         .formStyle(.grouped)
         .fixedSize(horizontal: false, vertical: true)
         .frame(width: 460)
-        .navigationTitle("Refazer \(session.eventName.isEmpty ? "o evento" : session.eventName)")
+        .navigationTitle(session.eventName.isEmpty ? "Refazer o Evento" : "Refazer \(session.eventName)")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("Cancelar") { dismiss() }

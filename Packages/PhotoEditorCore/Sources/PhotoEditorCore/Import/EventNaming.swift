@@ -2,26 +2,30 @@ import Foundation
 
 /// Sugestões de nome de evento e de pasta.
 public enum EventNaming {
-    static let weekdays = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"]
-
-    public static func weekdayName(for date: Date, calendar: Calendar = .current) -> String {
-        let index = calendar.component(.weekday, from: date) - 1
-        return weekdays[max(0, min(6, index))]
+    /// Os dias (de domingo a sábado) e as partes do dia. Não passam pela tradução
+    /// do app: o nome sugerido fala o idioma dos eventos que a pessoa já tem.
+    private static func words(_ language: AppLanguage) -> (weekdays: [String], periods: [String]) {
+        switch language {
+        case .portuguese: (["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"], ["Manhã", "Tarde", "Noite"])
+        case .english: (["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"], ["Morning", "Afternoon", "Evening"])
+        }
     }
 
-    public static func periodName(for date: Date, calendar: Calendar = .current) -> String {
-        let hour = calendar.component(.hour, from: date)
-        switch hour {
-        case 5..<12: return "Manhã"
-        case 12..<18: return "Tarde"
-        default: return "Noite"
+    /// O idioma de um nome como "Culto Domingo Noite". nil = o nome não diz.
+    public static func language(of name: String) -> AppLanguage? {
+        let parts = Set(name.lowercased().split(separator: " ").map(String.init))
+        return AppLanguage.allCases.first { language in
+            let words = words(language)
+            return (words.weekdays + words.periods).contains { parts.contains($0.lowercased()) }
         }
     }
 
     /// Ex.: prefixo "Culto" num domingo às 19h → "Culto Domingo Noite".
-    public static func suggestedName(prefix: String, date: Date, calendar: Calendar = .current) -> String {
-        let parts = [prefix.trimmingCharacters(in: .whitespaces), weekdayName(for: date, calendar: calendar), periodName(for: date, calendar: calendar)]
-        return parts.filter { !$0.isEmpty }.joined(separator: " ")
+    public static func suggestedName(prefix: String, date: Date, language: AppLanguage = .current, calendar: Calendar = .current) -> String {
+        let words = words(language), hour = calendar.component(.hour, from: date)
+        let weekday = words.weekdays[max(0, min(6, calendar.component(.weekday, from: date) - 1))]
+        let period = words.periods[(5..<12).contains(hour) ? 0 : (12..<18).contains(hour) ? 1 : 2]
+        return [prefix.trimmingCharacters(in: .whitespaces), weekday, period].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// Ex.: "2026-11-23 Culto Domingo Noite".

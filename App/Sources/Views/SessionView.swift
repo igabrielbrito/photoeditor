@@ -101,7 +101,7 @@ struct SessionView: View {
     }
 
     private func name(_ session: ImportSession) -> String {
-        session.eventName.isEmpty ? "Sem nome" : session.eventName
+        session.eventName.isEmpty ? tr("Sem nome") : session.eventName
     }
 
     private func subtitle(_ session: ImportSession) -> String {
@@ -110,9 +110,9 @@ struct SessionView: View {
         if summary.decided == 0 {
             if summary.photos > 0 { parts.append(Format.photos(summary.photos)) }
         } else if summary.toReview == 0 {
-            parts.append(summary.decided == 1 ? "1 foto revisada" : "todas as \(Format.photos(summary.decided)) revisadas")
+            parts.append(summary.decided == 1 ? tr("1 foto revisada") : tr("todas as \(Format.photos(summary.decided)) revisadas"))
         } else {
-            parts.append("\(Format.number(summary.reviewed)) de \(Format.number(summary.decided)) revisadas")
+            parts.append(tr("\(Format.number(summary.reviewed)) de \(Format.number(summary.decided)) revisadas"))
         }
         return parts.joined(separator: " · ")
     }
@@ -145,6 +145,11 @@ struct SessionView: View {
         }
     }
 
+    private func failure(_ count: Int, reason: String?) -> String {
+        let text = count == 1 ? tr("1 foto não abriu na análise.") : tr("\(Format.photos(count)) não abriram na análise.")
+        return reason.map { text + " " + tr("Motivo: \($0).") } ?? text
+    }
+
     /// Nenhuma foto analisada ainda: diz por quê e o que fazer.
     private func stopped(_ session: ImportSession) -> some View {
         let summary = session.summary
@@ -152,9 +157,11 @@ struct SessionView: View {
             Label(session.status == .failed ? "A importação parou" : (summary.waiting > 0 ? "Importação pausada" : "Sem fotos analisadas"), systemImage: summary.waiting > 0 ? "pause.circle" : "photo.on.rectangle")
         } description: {
             if summary.waiting > 0 {
-                Text("\(Format.photos(summary.waiting)) já \(summary.waiting == 1 ? "está" : "estão") no Mac, esperando a análise. Dá para continuar de onde parou.")
+                Text(summary.waiting == 1
+                     ? "1 foto já está no Mac, esperando a análise. Dá para continuar de onde parou."
+                     : "\(Format.photos(summary.waiting)) já estão no Mac, esperando a análise. Dá para continuar de onde parou.")
             } else if summary.failed > 0 {
-                Text("\(Format.photos(summary.failed)) não \(summary.failed == 1 ? "abriu" : "abriram") na análise. \(session.photos.compactMap(\.error).first.map { "Motivo: \($0)." } ?? "")")
+                Text(failure(summary.failed, reason: session.photos.compactMap(\.error).first))
             } else {
                 Text("A pasta deste evento não tem fotos RAW.")
             }

@@ -67,18 +67,18 @@ public struct LiveAnalysis: Equatable, Sendable {
         switch event {
         case let .copying(fileName, speed):
             copySpeed = speed ?? copySpeed
-            show(ActivityLine(symbol: "sdcard", text: "Copiando \(fileName)"), now: now)
+            show(ActivityLine(symbol: "sdcard", text: tr("Copiando \(fileName)")), now: now)
 
         case let .analysisStarted(total, examples, method, presetName):
             exampleCount = examples
             self.method = method
             self.total = total
             if examples > 0 {
-                show(ActivityLine(symbol: "sparkles", text: "Comparando \(Format.photos(total)) com \(Format.photos(examples)) que você já editou"), now: now, force: true)
+                show(ActivityLine(symbol: "sparkles", text: tr("Comparando \(Format.photos(total)) com \(Format.photos(examples)) que você já editou")), now: now, force: true)
             } else if let presetName {
-                show(ActivityLine(symbol: "camera.filters", text: "Preparando \(Format.photos(total)) com o preset \(presetName)"), now: now, force: true)
+                show(ActivityLine(symbol: "camera.filters", text: tr("Preparando \(Format.photos(total)) com o preset \(presetName)")), now: now, force: true)
             } else {
-                show(ActivityLine(symbol: "sparkle.magnifyingglass", text: "Analisando \(Format.photos(total))"), now: now, force: true)
+                show(ActivityLine(symbol: "sparkle.magnifyingglass", text: tr("Analisando \(Format.photos(total))")), now: now, force: true)
             }
 
         case let .analyzed(activity):
@@ -103,21 +103,21 @@ public struct LiveAnalysis: Equatable, Sendable {
 
         case let .refining(total):
             pulses += 1
-            show(ActivityLine(symbol: "scope", text: "Conferindo o foco de \(Format.photos(total)) de rajadas em resolução máxima", tone: .positive), now: now, force: true)
+            show(ActivityLine(symbol: "scope", text: tr("Conferindo o foco de \(Format.photos(total)) de rajadas em resolução máxima"), tone: .positive), now: now, force: true)
 
         case let .decided(summary):
             self.summary = summary
             pulses += 1
             var parts: [String] = []
-            if summary.sequences > 0 { parts.append(summary.sequences == 1 ? "1 sequência" : "\(Format.number(summary.sequences)) sequências") }
-            if summary.rejected > 0 { parts.append("\(Format.number(summary.rejected)) para rejeitar") }
-            if summary.monochrome > 0 { parts.append("\(Format.number(summary.monochrome)) em P&B") }
-            if summary.suggestions > 0 { parts.append("\(Format.number(summary.suggestions)) com outra versão") }
-            let text = parts.isEmpty ? "Escolhendo a melhor de cada sequência" : "Encontrou " + parts.joined(separator: " · ")
+            if summary.sequences > 0 { parts.append(summary.sequences == 1 ? tr("1 sequência") : tr("\(Format.number(summary.sequences)) sequências")) }
+            if summary.rejected > 0 { parts.append(tr("\(Format.number(summary.rejected)) para rejeitar")) }
+            if summary.monochrome > 0 { parts.append(tr("\(Format.number(summary.monochrome)) em P&B")) }
+            if summary.suggestions > 0 { parts.append(tr("\(Format.number(summary.suggestions)) com outra versão")) }
+            let text = parts.isEmpty ? tr("Escolhendo a melhor de cada sequência") : tr("Encontrou \(parts.joined(separator: " · "))")
             show(ActivityLine(symbol: "square.stack.3d.up", text: text, tone: .positive), now: now, force: true)
 
         case .writing:
-            show(ActivityLine(symbol: "square.and.pencil", text: "Gravando os ajustes e as estrelas para o Lightroom"), now: now, force: true)
+            show(ActivityLine(symbol: "square.and.pencil", text: tr("Gravando os ajustes e as estrelas para o Lightroom")), now: now, force: true)
         }
     }
 
@@ -129,34 +129,34 @@ public struct LiveAnalysis: Equatable, Sendable {
 
     private func line(for activity: PhotoActivity) -> ActivityLine {
         if activity.likelyBlurry {
-            return ActivityLine(symbol: "camera.metering.unknown", text: "\(activity.id) parece tremida", tone: .attention)
+            return ActivityLine(symbol: "camera.metering.unknown", text: tr("\(activity.id) parece tremida"), tone: .attention)
         }
         if activity.overexposed {
-            return ActivityLine(symbol: "sun.max", text: "\(activity.id) está estourada", tone: .attention)
+            return ActivityLine(symbol: "sun.max", text: tr("\(activity.id) está estourada"), tone: .attention)
         }
         if activity.scene == .backstage {
             let equipment = activity.equipment.map { " (\(SceneClassifier.equipmentName($0)))" } ?? ""
-            let action = activity.monochrome ? "preto e branco" : (activity.suggestion ? "sugestão de P&B" : "colorida")
-            return ActivityLine(symbol: SceneCategory.backstage.symbol, text: "\(activity.id) → bastidores\(equipment) · \(action)", tone: .positive)
+            let action = activity.monochrome ? tr("preto e branco") : (activity.suggestion ? tr("sugestão de P&B") : tr("colorida"))
+            return ActivityLine(symbol: SceneCategory.backstage.symbol, text: tr("\(activity.id) → bastidores\(equipment) · \(action)"), tone: .positive)
         }
         var parts: [String] = []
         if let presetName = activity.presetName { parts.append(activity.monochrome ? "\(presetName) (P&B)" : presetName) }
-        if let reference = activity.reference { parts.append("parecida com \(reference)") }
+        if let reference = activity.reference { parts.append(tr("parecida com \(reference)")) }
         if activity.subjectExposure, let exposure = activity.exposure {
-            parts.append("exposição pelo rosto \(Format.exposure(exposure))")
+            parts.append(tr("exposição pelo rosto \(Format.exposure(exposure))"))
         }
-        if activity.protectedBlacks { parts.append("pretos protegidos") }
-        if activity.suggestion, !activity.monochrome { parts.append("vale testar outra versão") }
-        if activity.smiling { parts.append("sorriso") }
-        if activity.handsRaised { parts.append("mãos levantadas") }
-        if activity.denoise { parts.append("Denoise sugerido") }
+        if activity.protectedBlacks { parts.append(tr("pretos protegidos")) }
+        if activity.suggestion, !activity.monochrome { parts.append(tr("vale testar outra versão")) }
+        if activity.smiling { parts.append(tr("sorriso")) }
+        if activity.handsRaised { parts.append(tr("mãos levantadas")) }
+        if activity.denoise { parts.append(tr("Denoise sugerido")) }
         if parts.isEmpty, let exposure = activity.exposure, abs(exposure) >= 0.05 {
-            parts.append("exposição \(Format.exposure(exposure))")
+            parts.append(tr("exposição \(Format.exposure(exposure))"))
         }
         if parts.isEmpty, activity.faces > 0 {
-            parts.append(activity.faces == 1 ? "1 rosto" : "\(activity.faces) rostos")
+            parts.append(activity.faces == 1 ? tr("1 rosto") : tr("\(activity.faces) rostos"))
         }
-        let detail = parts.isEmpty ? "analisada" : parts.prefix(2).joined(separator: " · ")
+        let detail = parts.isEmpty ? tr("analisada") : parts.prefix(2).joined(separator: " · ")
         return ActivityLine(symbol: "sparkle", text: "\(activity.id) → \(detail)")
     }
 
@@ -166,11 +166,11 @@ public struct LiveAnalysis: Equatable, Sendable {
     public func counter(_ progress: JobProgress) -> (number: Int, caption: String)? {
         switch progress.phase {
         case .scanning, .done, .failed: return nil
-        case .copying: return (progress.completed, "de \(Format.photos(progress.total)) \(progress.total == 1 ? "copiada" : "copiadas")")
-        case .analyzing: return (progress.completed, "de \(Format.photos(progress.total)) \(progress.total == 1 ? "analisada" : "analisadas")")
+        case .copying: return (progress.completed, progress.total == 1 ? tr("de 1 foto copiada") : tr("de \(Format.photos(progress.total)) copiadas"))
+        case .analyzing: return (progress.completed, progress.total == 1 ? tr("de 1 foto analisada") : tr("de \(Format.photos(progress.total)) analisadas"))
         case .refining, .deciding, .writing:
             let number = max(total, analyzed, progress.phase == .writing ? progress.total : 0)
-            return (number, number == 1 ? "foto analisada" : "fotos analisadas")
+            return (number, number == 1 ? tr("foto analisada") : tr("fotos analisadas"))
         }
     }
 

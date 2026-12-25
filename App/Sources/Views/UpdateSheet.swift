@@ -42,12 +42,12 @@ struct UpdateSheet: View {
 
     private var title: String {
         switch updater.state {
-        case .idle, .checking: return "Procurando atualizações…"
-        case .upToDate: return "O app está atualizado"
-        case let .available(release): return "\(AppInfo.displayName) \(release.version) disponível"
-        case .downloading: return "Baixando a versão nova…"
-        case .installing: return "Instalando…"
-        case .failed: return "Não foi possível atualizar"
+        case .idle, .checking: return tr("Procurando atualizações…")
+        case .upToDate: return tr("O app está atualizado")
+        case let .available(release): return tr("\(AppInfo.displayName) \(release.version) disponível")
+        case .downloading: return tr("Baixando a versão nova…")
+        case .installing: return tr("Instalando…")
+        case .failed: return tr("Não foi possível atualizar")
         }
     }
 

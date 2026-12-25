@@ -87,7 +87,9 @@ struct EditPanel: View {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(edited == 1 ? "1 foto que você editou no Lightroom" : "\(Format.photos(edited)) que você editou no Lightroom")
-                        Text("\(edited == 1 ? "Fica como está" : "Ficam como estão"). Se atualizar, a sua edição fica guardada e volta com ⌘Z.")
+                        Text(edited == 1
+                             ? "Fica como está. Se atualizar, a sua edição fica guardada e volta com ⌘Z."
+                             : "Ficam como estão. Se atualizar, a sua edição fica guardada e volta com ⌘Z.")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -129,6 +131,6 @@ struct EditPanel: View {
 
     private func summary(_ session: ImportSession) -> String {
         let planned = session.summary.planned
-        return planned == 0 ? "Só as estrelas" : "\(Format.photos(planned)) com pré-edição"
+        return planned == 0 ? tr("Só as estrelas") : tr("\(Format.photos(planned)) com pré-edição")
     }
 }

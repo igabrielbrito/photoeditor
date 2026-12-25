@@ -28,9 +28,9 @@ public enum PhotoCommand: CaseIterable, Sendable {
             case .right: return "→"
             case .up: return "↑"
             case .down: return "↓"
-            case .returnKey: return "Return"
-            case .space: return "Espaço"
-            case .escape: return "Esc"
+            case .returnKey: return tr("Return")
+            case .space: return tr("Espaço")
+            case .escape: return tr("Esc")
             case let .letter(letter): return letter.uppercased()
             }
         }
@@ -64,38 +64,38 @@ public enum PhotoCommand: CaseIterable, Sendable {
     /// "Manter"
     public var label: String {
         switch self {
-        case .keep: return "Manter"
-        case .reject: return "Rejeitar"
-        case .accept: return "Aceitar a decisão do app"
-        case .automatic: return "Voltar à decisão do app"
-        case .previous: return "Foto anterior, sem decidir"
-        case .next: return "Próxima foto, sem decidir"
-        case .open: return "Abrir a foto grande (ou só as escolhidas)"
-        case .deselect: return "Ficar com uma foto só"
-        case .closeUp: return "Ver o rosto de perto, enquanto segura"
-        case .edited: return "Ver com a edição, enquanto segura"
-        case .undo: return "Desfazer"
-        case .shortcuts: return "Mostrar os atalhos"
-        case .finish: return "Fechar a revisão"
+        case .keep: return tr("Manter")
+        case .reject: return tr("Rejeitar")
+        case .accept: return tr("Aceitar a decisão do app")
+        case .automatic: return tr("Voltar à decisão do app")
+        case .previous: return tr("Foto anterior, sem decidir")
+        case .next: return tr("Próxima foto, sem decidir")
+        case .open: return tr("Abrir a foto grande (ou só as escolhidas)")
+        case .deselect: return tr("Ficar com uma foto só")
+        case .closeUp: return tr("Ver o rosto de perto, enquanto segura")
+        case .edited: return tr("Ver com a edição, enquanto segura")
+        case .undo: return tr("Desfazer")
+        case .shortcuts: return tr("Mostrar os atalhos")
+        case .finish: return tr("Fechar a revisão")
         }
     }
 
     /// "mantém"
     public var verb: String {
         switch self {
-        case .keep: return "mantém"
-        case .reject: return "rejeita"
-        case .accept: return "aceita a do app"
-        case .automatic: return "volta à decisão do app"
-        case .previous: return "volta uma foto"
-        case .next: return "avança sem decidir"
-        case .open: return "abre a foto grande"
-        case .deselect: return "fica com uma foto só"
-        case .closeUp: return "mostra o rosto de perto"
-        case .edited: return "mostra a edição"
-        case .undo: return "desfaz"
-        case .shortcuts: return "mostra os atalhos"
-        case .finish: return "fecha"
+        case .keep: return tr("mantém")
+        case .reject: return tr("rejeita")
+        case .accept: return tr("aceita a do app")
+        case .automatic: return tr("volta à decisão do app")
+        case .previous: return tr("volta uma foto")
+        case .next: return tr("avança sem decidir")
+        case .open: return tr("abre a foto grande")
+        case .deselect: return tr("fica com uma foto só")
+        case .closeUp: return tr("mostra o rosto de perto")
+        case .edited: return tr("mostra a edição")
+        case .undo: return tr("desfaz")
+        case .shortcuts: return tr("mostra os atalhos")
+        case .finish: return tr("fecha")
         }
     }
 
@@ -106,7 +106,7 @@ public enum PhotoCommand: CaseIterable, Sendable {
 
     /// "→ ou P"
     public func keysText(in place: Place) -> String {
-        keys(in: place).map(\.label).joined(separator: " ou ")
+        Format.list(keys(in: place).map(\.label), or: true)
     }
 
     /// "→ mantém", com a tecla principal.
@@ -116,8 +116,6 @@ public enum PhotoCommand: CaseIterable, Sendable {
 
     /// "P mantém, X rejeita e U volta à decisão do app."
     public static func sentence(_ commands: [PhotoCommand], in place: Place) -> String {
-        let hints = commands.map { $0.hint(in: place) }
-        guard let last = hints.last, hints.count > 1 else { return hints.first.map { $0 + "." } ?? "" }
-        return hints.dropLast().joined(separator: ", ") + " e " + last + "."
+        commands.isEmpty ? "" : Format.list(commands.map { $0.hint(in: place) }) + "."
     }
 }

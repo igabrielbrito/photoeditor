@@ -7,10 +7,10 @@ import PhotoEditorCore
 public extension SessionPhoto {
     /// Uma ou duas palavras, para baixo da miniatura.
     var note: String? {
-        if error != nil { return "Não abriu" }
+        if error != nil { return tr("Não abriu") }
         guard let decision = effectiveDecision else { return nil }
         if verdict == .reject { return decision.rejectReasons.first?.label }
-        if decision.isHighlight { return "Destaque" }
+        if decision.isHighlight { return tr("Destaque") }
         // Você manteve: a dúvida do app não importa mais.
         if override == nil, decision.isOnlyOfMoment { return Self.onlyOfMoment }
         if override == nil, let flag = decision.flags.first { return flag.label }
@@ -22,52 +22,53 @@ public extension SessionPhoto {
     var reasonText: String? {
         guard let decision = effectiveDecision else { return nil }
         if verdict == .reject {
-            guard !decision.rejectReasons.isEmpty else { return override == nil ? nil : "Escolha sua" }
+            guard !decision.rejectReasons.isEmpty else { return override == nil ? nil : tr("Escolha sua") }
             return Self.list(decision.rejectReasons.map(\.label))
         }
         if decision.isOnlyOfMoment {
             guard !decision.flags.isEmpty else { return Self.onlyOfMoment }
-            return Self.list(decision.flags.map(\.label)) + ", mas é a única do momento"
+            return tr("\(Self.list(decision.flags.map(\.label))), mas é a única do momento")
         }
         if !decision.flags.isEmpty { return Self.list(decision.flags.map(\.label)) }
-        if decision.isHighlight { return "Entre as melhores do evento" }
-        return decision.isSequencePick ? "Melhor da sequência" : nil
+        if decision.isHighlight { return tr("Entre as melhores do evento") }
+        return decision.isSequencePick ? tr("Melhor da sequência") : nil
     }
 
-    private static var onlyOfMoment: String { "Única do momento" }
+    private static var onlyOfMoment: String { tr("Única do momento") }
 
     /// O que está decidido e por quem: "Mantida pelo app", "Rejeitada por você".
     var verdictText: String {
-        guard isDecided else { return "Ainda não escolhida" }
-        return (verdict == .keep ? "Mantida " : "Rejeitada ") + (isReviewedByHand ? "por você" : "pelo app")
+        guard isDecided else { return tr("Ainda não escolhida") }
+        if verdict == .keep { return isReviewedByHand ? tr("Mantida por você") : tr("Mantida pelo app") }
+        return isReviewedByHand ? tr("Rejeitada por você") : tr("Rejeitada pelo app")
     }
 
     /// De quem é a decisão: "Sua, travada".
     var decisionText: String {
-        if override != nil { return isReviewedByHand ? "Sua, travada" : "Do app, travada" }
-        guard isDecided else { return "Ainda não escolhida" }
-        return decision?.changedByLearning == true ? "Do app, pelo seu critério" : "Do app"
+        if override != nil { return isReviewedByHand ? tr("Sua, travada") : tr("Do app, travada") }
+        guard isDecided else { return tr("Ainda não escolhida") }
+        return decision?.changedByLearning == true ? tr("Do app, pelo seu critério") : tr("Do app")
     }
 
     /// Para o leitor de tela: "IMG_4200, rejeitada, foco no fundo, revisada por você".
     var spokenDescription: String {
         var parts = [baseName]
         if let error {
-            parts.append("não abriu: \(error)")
+            parts.append(tr("não abriu: \(error)"))
             return parts.joined(separator: ", ")
         }
         guard analysis != nil else {
-            parts.append("esperando a análise")
+            parts.append(tr("esperando a análise"))
             return parts.joined(separator: ", ")
         }
         guard isDecided else {
-            parts.append("esperando a seleção")
+            parts.append(tr("esperando a seleção"))
             return parts.joined(separator: ", ")
         }
-        parts.append(verdict == .keep ? "mantida" : "rejeitada")
+        parts.append(verdict == .keep ? tr("mantida") : tr("rejeitada"))
         if let reasonText { parts.append(Self.lowercasedFirst(reasonText)) }
-        if override != nil { parts.append(isReviewedByHand ? "revisada por você" : "revisada em conjunto") }
-        if plan?.isMonochrome == true, verdict == .keep { parts.append("edição em preto e branco") }
+        if override != nil { parts.append(isReviewedByHand ? tr("revisada por você") : tr("revisada em conjunto")) }
+        if plan?.isMonochrome == true, verdict == .keep { parts.append(tr("edição em preto e branco")) }
         return parts.joined(separator: ", ")
     }
 
@@ -79,10 +80,7 @@ public extension SessionPhoto {
 
     /// "A", "A e b", "A, b e c"
     private static func list(_ names: [String]) -> String {
-        guard let first = names.first else { return "" }
-        let rest = names.dropFirst().map(lowercasedFirst)
-        guard let last = rest.last else { return first }
-        return ([first] + rest.dropLast()).joined(separator: ", ") + " e " + last
+        Format.list(names.prefix(1) + names.dropFirst().map(lowercasedFirst))
     }
 
     private static func lowercasedFirst(_ text: String) -> String {
@@ -107,10 +105,10 @@ public extension SessionPhoto {
     /// - Parameter presetName: o nome do preset do plano, se ele ainda existir no perfil.
     func editFacts(presetName: String?) -> [PhotoFact] {
         guard let plan, plan.source != .none else { return [] }
-        var facts = [PhotoFact("Preset", presetName ?? (plan.presetID == nil ? "Nenhum" : "Não está mais no perfil"))]
-        if plan.isMonochrome { facts.append(PhotoFact("Cor", "Preto e branco")) }
-        if let exposure = plan.settings.double("Exposure2012") { facts.append(PhotoFact("Luz", Format.exposure(exposure))) }
-        if let temperature = plan.settings.double("Temperature") { facts.append(PhotoFact("Temperatura", Format.kelvin(temperature))) }
+        var facts = [PhotoFact(tr("Preset"), presetName ?? (plan.presetID == nil ? tr("Nenhum") : tr("Não está mais no perfil")))]
+        if plan.isMonochrome { facts.append(PhotoFact(tr("Cor"), tr("Preto e branco"))) }
+        if let exposure = plan.settings.double("Exposure2012") { facts.append(PhotoFact(tr("Luz"), Format.exposure(exposure))) }
+        if let temperature = plan.settings.double("Temperature") { facts.append(PhotoFact(tr("Temperatura"), Format.kelvin(temperature))) }
         return facts
     }
 
@@ -119,7 +117,7 @@ public extension SessionPhoto {
         guard let analysis else { return nil }
         var parts: [String] = []
         if let shutter = analysis.shutterSeconds { parts.append(Format.shutter(shutter)) }
-        if let aperture = analysis.aperture { parts.append("f/" + Format.decimal(aperture, digits: 1).replacingOccurrences(of: ",0", with: "")) }
+        if let aperture = analysis.aperture { parts.append("f/" + Format.shortDecimal(aperture)) }
         if let iso = analysis.iso { parts.append("ISO \(Format.number(Int(iso.rounded())))") }
         if let focal = analysis.focalLength { parts.append("\(Int(focal.rounded())) mm") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

@@ -39,7 +39,7 @@ struct ProfileStylePart: View {
             }
             TextField("Início do nome dos eventos", text: $profile.eventNamePrefix, prompt: Text("Culto"))
         } footer: {
-            Text("O app sugere o resto do nome pela data das fotos: \(EventNaming.suggestedName(prefix: profile.eventNamePrefix, date: Date())).")
+            Text("O app sugere o resto do nome pela data das fotos: \(EventNaming.suggestedName(prefix: profile.eventNamePrefix, date: Date(), language: model.sessions.namesLanguage)).")
         }
     }
 
@@ -87,7 +87,7 @@ struct ProfileStylePart: View {
                 Text("Escolhe o preset e os ajustes de cada foto nova pelo que você fez nas parecidas.")
             }
             LabeledContent("Fotos de exemplo") {
-                Text(examples < profile.editing.minimumExamples ? "\(Format.number(examples)) de \(Format.number(profile.editing.minimumExamples)) para começar" : Format.number(examples))
+                Text(examples < profile.editing.minimumExamples ? tr("\(Format.number(examples)) de \(Format.number(profile.editing.minimumExamples)) para começar") : Format.number(examples))
                     .monospacedDigit()
             }
             HStack {
@@ -142,11 +142,11 @@ struct ProfileStylePart: View {
     }
 
     private static let symbols: [Symbol] = [
-        Symbol(id: "music.mic", label: "Culto ou show"), Symbol(id: "person.2", label: "Casal"),
-        Symbol(id: "camera.aperture", label: "Geral"), Symbol(id: "heart", label: "Casamento"),
-        Symbol(id: "leaf", label: "Natureza"), Symbol(id: "building.2", label: "Cidade"),
-        Symbol(id: "airplane", label: "Viagem"), Symbol(id: "sparkles", label: "Evento"),
-        Symbol(id: "person.crop.square", label: "Retrato"), Symbol(id: "figure.2.and.child.holdinghands", label: "Família")
+        Symbol(id: "music.mic", label: tr("Culto ou show")), Symbol(id: "person.2", label: tr("Casal")),
+        Symbol(id: "camera.aperture", label: tr("Geral")), Symbol(id: "heart", label: tr("Casamento")),
+        Symbol(id: "leaf", label: tr("Natureza")), Symbol(id: "building.2", label: tr("Cidade")),
+        Symbol(id: "airplane", label: tr("Viagem")), Symbol(id: "sparkles", label: tr("Evento")),
+        Symbol(id: "person.crop.square", label: tr("Retrato")), Symbol(id: "figure.2.and.child.holdinghands", label: tr("Família"))
     ]
 }
 
@@ -169,7 +169,7 @@ private struct ProfilePrecisionSection: View {
                 }
                 if let exposure = best.exposureError {
                     LabeledContent("Erro médio na exposição") {
-                        Text("\(Format.decimal(exposure)) EV\(report.baseline.exposureError.map { " (só com o preset: \(Format.decimal($0)) EV)" } ?? "")")
+                        Text("\(Format.decimal(exposure)) EV\(report.baseline.exposureError.map { tr(" (só com o preset: \(Format.decimal($0)) EV)") } ?? "")")
                             .monospacedDigit()
                     }
                 }
@@ -196,7 +196,7 @@ private struct ProfilePrecisionSection: View {
                 if let report {
                     Button("Copiar Relatório") {
                         NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(report.text, forType: .string)
+                        NSPasteboard.general.setString(report.technicalText, forType: .string)
                     }
                     .help("Só números, sem fotos")
                 }
@@ -259,7 +259,7 @@ private struct ProfilePrecisionSection: View {
         if let corrections = report.corrections, !corrections.isEmpty {
             DisclosureGroup("Ajustes corrigidos pela câmera, lente e luz") {
                 ForEach(corrections, id: \.key) { correction in
-                    LabeledContent(AdjustmentName.label(correction.key), value: "erro \(Format.percent(correction.improvement)) menor")
+                    LabeledContent(AdjustmentName.label(correction.key), value: tr("erro \(Format.percent(correction.improvement)) menor"))
                 }
             }
         }
@@ -285,7 +285,7 @@ private struct ProfilePrecisionSection: View {
         if !report.perPreset.isEmpty {
             DisclosureGroup("Por preset") {
                 ForEach(report.perPreset, id: \.presetID) { item in
-                    LabeledContent(item.name, value: "\(Format.percent(item.accuracy)) de \(Format.number(item.count))")
+                    LabeledContent(item.name, value: tr("\(Format.percent(item.accuracy)) de \(Format.number(item.count))"))
                 }
             }
         }
@@ -302,8 +302,8 @@ private struct ProfilePrecisionSection: View {
     static func summary(_ metrics: LearningMetrics) -> String {
         let errors = [metrics.exposureError.map { "\(Format.decimal($0)) EV" }, metrics.temperatureError.map { "\(Format.number(Int($0.rounded()))) K" }].compactMap { $0 }
         return [
-            metrics.presetAccuracy.map { "preset certo em \(Format.percent($0))" },
-            errors.isEmpty ? nil : "erro de \(errors.joined(separator: " e "))"
+            metrics.presetAccuracy.map { tr("preset certo em \(Format.percent($0))") },
+            errors.isEmpty ? nil : tr("erro de \(Format.list(errors))")
         ].compactMap { $0 }.joined(separator: " · ")
     }
 }
@@ -413,9 +413,14 @@ struct ProfileSelectionPart: View {
                     }
             } label: {
                 Text("Aprendido com as suas revisões")
-                Text("\(Format.photos(result.reviewed)) \(result.reviewed == 1 ? "revisada" : "revisadas")\(result.rescued > 0 ? ", \(Format.number(result.rescued)) que o app tinha rejeitado e você manteve" : "")")
+                Text(reviewed(result.reviewed, rescued: result.rescued))
             }
         }
+    }
+
+    private func reviewed(_ count: Int, rescued: Int) -> String {
+        let photos = count == 1 ? tr("1 foto revisada") : tr("\(Format.photos(count)) revisadas")
+        return rescued == 0 ? photos : tr("\(photos), \(Format.number(rescued)) que o app tinha rejeitado e você manteve")
     }
 }
 
@@ -565,7 +570,7 @@ struct ProfileEditingPart: View {
     private var monochromePresets: [LightroomPreset] { presets.filter(Monochrome.isMonochrome) }
 
     private var automaticMonochromeName: String {
-        Monochrome.preferredPreset(presets: presets, examples: [], configuredID: nil)?.name ?? "botão P&B do Lightroom"
+        Monochrome.preferredPreset(presets: presets, examples: [], configuredID: nil)?.name ?? tr("botão P&B do Lightroom")
     }
 }
 
@@ -627,6 +632,6 @@ struct ProfileLightroomPart: View {
     }
 
     private static func stars(_ count: Int) -> String {
-        "\(String(repeating: "★", count: count))  \(count == 1 ? "1 estrela" : "\(count) estrelas")"
+        String(repeating: "★", count: count) + "  " + (count == 1 ? tr("1 estrela") : tr("\(count) estrelas"))
     }
 }

@@ -144,15 +144,19 @@ public extension Format {
     /// "certo", "1 min 30 s adiantado", "2 h 5 min atrasado"
     /// - Parameter difference: quanto somar ao relógio (negativo = adiantado).
     static func clock(_ difference: Double) -> String {
-        guard difference.magnitude >= 0.5 else { return "certo" }
-        return "\(span(difference.magnitude)) \(difference < 0 ? "adiantado" : "atrasado")"
+        guard difference.magnitude >= 0.5 else { return tr("certo") }
+        let span = span(difference.magnitude)
+        return difference < 0 ? tr("\(span) adiantado") : tr("\(span) atrasado")
     }
+
+    /// O mesmo texto sem quebrar no fim da linha ("34" numa, "s" na outra).
+    static func unbroken(_ text: String) -> String { text.replacingOccurrences(of: " ", with: "\u{a0}") }
 
     /// "45 s", "1 min 30 s", "2 h 5 min", "3 dias 4 h"
     static func span(_ seconds: Double) -> String {
         let total = Int(seconds.magnitude.rounded())
         let days = total / 86_400, hours = total % 86_400 / 3600, minutes = total % 3600 / 60, rest = total % 60
-        if days > 0 { return "\(days == 1 ? "1 dia" : "\(number(days)) dias")\(hours > 0 ? " \(hours) h" : "")" }
+        if days > 0 { return (days == 1 ? tr("1 dia") : tr("\(number(days)) dias")) + (hours > 0 ? " \(hours) h" : "") }
         if hours > 0 { return "\(hours) h\(minutes > 0 ? " \(minutes) min" : "")\(rest > 0 ? " \(rest) s" : "")" }
         if minutes > 0 { return "\(minutes) min\(rest > 0 ? " \(rest) s" : "")" }
         return "\(rest) s"

@@ -29,7 +29,7 @@ public struct EventAnalysis: Sendable {
         self.host = host
     }
 
-    static let tooSlow = "demorou demais para responder"
+    static let tooSlow = tr("demorou demais para responder")
 
     @discardableResult
     public func run() async throws -> SidecarBatch.Report {

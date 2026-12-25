@@ -84,7 +84,7 @@ extension AppModel {
         let isThere = FileManager.default.fileExists(atPath: session.folderPath)
         noteFolder(of: session.id, isGone: !isThere)
         if !isThere {
-            alert = AppAlert(title: "Pasta do evento não encontrada", message: "A pasta \(session.folderURL.lastPathComponent) foi movida ou apagada, ou está num disco que não está conectado.")
+            alert = AppAlert(title: tr("Pasta do evento não encontrada"), message: tr("A pasta \(session.folderURL.lastPathComponent) foi movida ou apagada, ou está num disco que não está conectado."))
         }
         return isThere
     }

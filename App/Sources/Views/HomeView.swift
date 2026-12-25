@@ -182,7 +182,7 @@ private struct SetupSection: View {
         case .examples:
             model.chooseExamples(for: setup.profileID)
         case .folder:
-            guard let folder = Finder.chooseFolder(title: "Onde criar as pastas de evento?", startingAt: model.preferences.destinationRoot).first else { return }
+            guard let folder = Finder.chooseFolder(title: tr("Onde criar as pastas de evento?"), startingAt: model.preferences.destinationRoot).first else { return }
             model.preferences.destinationRootPath = folder.path
         }
     }
@@ -266,10 +266,10 @@ private struct CardRow: View {
 
     /// O que ainda falta importar.
     private func summary(_ contents: SourceContents) -> String {
-        guard contents.photos > 0 else { return "Nenhuma foto RAW" }
-        guard contents.newPhotos > 0 else { return "Todas as \(Format.photos(contents.photos)) já foram importadas" }
-        var parts = [Format.photos(contents.newPhotos) + (contents.importedPhotos > 0 ? " para importar" : ""), Format.size(contents.newBytes)]
-        if let newest = contents.lastDate { parts.append("última foto \(Format.relative(newest))") }
+        guard contents.photos > 0 else { return tr("Nenhuma foto RAW") }
+        guard contents.newPhotos > 0 else { return tr("Todas as \(Format.photos(contents.photos)) já foram importadas") }
+        var parts = [Format.photos(contents.newPhotos) + (contents.importedPhotos > 0 ? tr(" para importar") : ""), Format.size(contents.newBytes)]
+        if let newest = contents.lastDate { parts.append(tr("última foto \(Format.relative(newest))")) }
         return parts.joined(separator: " · ")
     }
 
@@ -277,9 +277,9 @@ private struct CardRow: View {
     private func previousSummary(_ contents: SourceContents) -> String? {
         guard contents.importedPhotos > 0 else { return nil }
         var names = contents.imported.prefix(2).map(\.eventName).joined(separator: ", ")
-        if contents.imported.count > 2 { names += " e mais \(contents.imported.count - 2)" }
+        if contents.imported.count > 2 { names += tr(" e mais \(contents.imported.count - 2)") }
         guard contents.newPhotos > 0 else { return names }
-        return contents.importedPhotos == 1 ? "1 foto já está em \(names)" : "\(Format.photos(contents.importedPhotos)) já estão em \(names)"
+        return contents.importedPhotos == 1 ? tr("1 foto já está em \(names)") : tr("\(Format.photos(contents.importedPhotos)) já estão em \(names)")
     }
 }
 
@@ -307,7 +307,7 @@ private struct SessionTile: View {
                         }
                     }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(session.eventName.isEmpty ? "Sem nome" : session.eventName)
+                    Text(session.eventName.isEmpty ? tr("Sem nome") : session.eventName)
                         .font(.headline)
                         .lineLimit(1)
                     // Numa linha só, os números de um evento grande não cabem.

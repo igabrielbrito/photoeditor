@@ -133,7 +133,7 @@ struct AnalysisStage: View {
         var parts: [String] = []
         if let remaining = progress.remainingSeconds() { parts.append(Format.duration(remaining)) }
         if progress.phase == .analyzing, live.rate > 0.2 {
-            parts.append("\(Format.decimal(live.rate, digits: 1)) fotos/s")
+            parts.append(tr("\(Format.decimal(live.rate, digits: 1)) fotos/s"))
         } else if progress.phase == .copying, let speed = live.copySpeed {
             parts.append(Format.speed(speed))
         }
@@ -180,22 +180,22 @@ struct AnalysisStage: View {
                 // tamanho mínimo fica previsível para a janela.
                 VStack(spacing: 8) {
                     HStack(spacing: 10) {
-                        StatChip(symbol: "person.2", value: live.faces, label: live.faces == 1 ? "rosto" : "rostos")
-                        StatChip(symbol: "camera.metering.unknown", value: live.likelyBlurry, label: live.likelyBlurry == 1 ? "parece tremida" : "parecem tremidas")
+                        StatChip(symbol: "person.2", value: live.faces, label: live.faces == 1 ? tr("rosto") : tr("rostos"))
+                        StatChip(symbol: "camera.metering.unknown", value: live.likelyBlurry, label: live.likelyBlurry == 1 ? tr("parece tremida") : tr("parecem tremidas"))
                         if live.monochrome > 0 {
-                            StatChip(symbol: "circle.lefthalf.filled", value: live.monochrome, label: "em P&B")
+                            StatChip(symbol: "circle.lefthalf.filled", value: live.monochrome, label: tr("em P&B"))
                         }
                         if live.suggestions > 0 {
-                            StatChip(symbol: "rectangle.2.swap", value: live.suggestions, label: "com outra versão")
+                            StatChip(symbol: "rectangle.2.swap", value: live.suggestions, label: tr("com outra versão"))
                         }
                     }
                     if live.denoise > 0 || live.exampleCount > 0 {
                         HStack(spacing: 10) {
                             if live.denoise > 0 {
-                                StatChip(symbol: "wand.and.sparkles", value: live.denoise, label: "Denoise sugerido")
+                                StatChip(symbol: "wand.and.sparkles", value: live.denoise, label: tr("Denoise sugerido"))
                             }
                             if live.exampleCount > 0 {
-                                StatChip(symbol: "sparkles", value: live.exampleCount, label: "fotos suas de referência")
+                                StatChip(symbol: "sparkles", value: live.exampleCount, label: tr("fotos suas de referência"))
                             }
                         }
                     }
@@ -270,16 +270,16 @@ struct AnalysisStage: View {
                     .monospacedDigit()
                 HStack(spacing: 10) {
                     if summary.sequences > 0 {
-                        StatChip(symbol: "square.on.square", value: summary.sequences, label: summary.sequences == 1 ? "sequência" : "sequências")
+                        StatChip(symbol: "square.on.square", value: summary.sequences, label: summary.sequences == 1 ? tr("sequência") : tr("sequências"))
                     }
                     if summary.monochrome > 0 {
-                        StatChip(symbol: "circle.lefthalf.filled", value: summary.monochrome, label: "em P&B")
+                        StatChip(symbol: "circle.lefthalf.filled", value: summary.monochrome, label: tr("em P&B"))
                     }
                     if summary.suggestions > 0 {
-                        StatChip(symbol: "rectangle.2.swap", value: summary.suggestions, label: "com outra versão")
+                        StatChip(symbol: "rectangle.2.swap", value: summary.suggestions, label: tr("com outra versão"))
                     }
                     if summary.denoiseSuggested > 0 {
-                        StatChip(symbol: "wand.and.sparkles", value: summary.denoiseSuggested, label: "Denoise sugerido")
+                        StatChip(symbol: "wand.and.sparkles", value: summary.denoiseSuggested, label: tr("Denoise sugerido"))
                     }
                 }
                 if let failures = summary.failureText {

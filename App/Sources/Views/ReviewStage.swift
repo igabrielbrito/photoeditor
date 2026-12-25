@@ -271,7 +271,7 @@ struct ReviewStage: View {
         var details: [String] = []
         if let date = photo.takenAt { details.append(Format.exactTime(date)) }
         if let name = photo.analysis.flatMap(photographer) { details.append(name) }
-        if photo.plan?.isMonochrome == true { details.append("edição em P&B") }
+        if photo.plan?.isMonochrome == true { details.append(tr("edição em P&B")) }
         return HStack(spacing: 7) {
             Text(photo.id).fontWeight(.semibold)
             Text(details.joined(separator: " · "))
@@ -329,7 +329,7 @@ struct ReviewStage: View {
     private var hints: some View {
         let commands: [PhotoCommand] = [.keep, .reject, .accept, .closeUp, .edited, .undo]
         let keys = commands.map { $0.hint(in: .review) }
-        return Text((keys + [mouseGestures ? "ponteiro para os lados também decide" : "arraste a foto para os lados"]).joined(separator: "  ·  "))
+        return Text((keys + [mouseGestures ? tr("ponteiro para os lados também decide") : tr("arraste a foto para os lados")]).joined(separator: "  ·  "))
             .font(.caption)
             .foregroundStyle(Color.white.opacity(0.75))
             .lineLimit(1)
@@ -433,7 +433,7 @@ private struct EditedPhoto: View {
     /// No lugar da foto, se ela não abrir (disco desconectado, por exemplo).
     let thumbnail: URL
     @State private var image: NSImage?
-    @State private var note = "Preparando a prévia da edição…"
+    @State private var note = tr("Preparando a prévia da edição…")
 
     var body: some View {
         ZStack {
@@ -458,15 +458,15 @@ private struct EditedPhoto: View {
         .allowsHitTesting(false)
         .task {
             guard let edit = await model.editPreview(of: photo, in: event), !edit.isNeutral else {
-                note = "Esta foto não tem pré-edição."
+                note = tr("Esta foto não tem pré-edição.")
                 return
             }
             guard let source = await PreviewCache.shared.load(url) ?? NSImage(contentsOf: thumbnail), let result = await EditRenderer.image(source, with: edit) else {
-                note = "Não deu para montar a prévia desta foto."
+                note = tr("Não deu para montar a prévia desta foto.")
                 return
             }
             image = result
-            note = "Prévia aproximada da edição. No Lightroom ela fica um pouco diferente."
+            note = tr("Prévia aproximada da edição. No Lightroom ela fica um pouco diferente.")
         }
     }
 }

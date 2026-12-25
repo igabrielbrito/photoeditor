@@ -85,7 +85,7 @@ extension AppModel {
         await reloadKnowledge(of: profileID)
         if case let .failure(error) = saved {
             // Você apagou o perfil enquanto isso: não há o que avisar.
-            if profile(profileID) != nil { alert = AppAlert(title: "Não foi possível guardar os exemplos", message: error.localizedDescription) }
+            if profile(profileID) != nil { alert = AppAlert(title: tr("Não foi possível guardar os exemplos"), message: error.localizedDescription) }
             return
         }
         let total = exampleCounts[profileID] ?? 0
@@ -110,35 +110,46 @@ extension AppModel {
         // As suas correções valem para o resto do mesmo evento: refaz a
         // pré-edição das fotos que você ainda não editou.
         if let id = request.event, !examples.isEmpty {
-            let replanned = replan(id, name: "Aprender com as Correções") { [weak self] report in
+            let replanned = replan(id, name: tr("Aprender com as Correções")) { [weak self] report in
                 var text = summary
-                if report.written > 0 { text += "\n\nCom isso, \(Format.photos(report.written)) deste evento que você ainda não editou \(report.written == 1 ? "foi atualizada" : "foram atualizadas")." }
-                self?.alert = AppAlert(title: "Aprendizado concluído", message: text)
+                if report.written > 0 {
+                    text += "\n\n" + (report.written == 1
+                        ? tr("Com isso, 1 foto deste evento que você ainda não editou foi atualizada.")
+                        : tr("Com isso, \(Format.photos(report.written)) deste evento que você ainda não editou foram atualizadas."))
+                }
+                self?.alert = AppAlert(title: tr("Aprendizado concluído"), message: text)
             }
             if replanned { return }
         }
-        alert = AppAlert(title: "Aprendizado concluído", message: summary)
+        alert = AppAlert(title: tr("Aprendizado concluído"), message: summary)
     }
 
     private static func summary(of result: LearningPipeline.Result, pairs: [(app: DevelopSettings, appPresetID: String?, final: DevelopSettings, finalPresetID: String?)], scope: LearningScope?, profile: (name: String, total: Int), trains: Bool) -> String {
-        func were(_ count: Int, _ one: String, _ many: String) -> String { "\(Format.photos(count)) \(count == 1 ? one : many)" }
         var parts: [String] = []
         if result.examples.isEmpty {
-            parts.append("Nenhuma foto com edição sua foi encontrada.")
+            parts.append(tr("Nenhuma foto com edição sua foi encontrada."))
         } else {
-            let place = scope == nil ? "(o perfil agora tem \(Format.number(profile.total)))" : "deste evento"
-            parts.append("\(were(result.examples.count, "virou exemplo", "viraram exemplo")) \(place).")
+            let count = result.examples.count, photos = Format.photos(count)
+            if scope == nil {
+                let total = Format.number(profile.total)
+                parts.append(count == 1 ? tr("1 foto virou exemplo (o perfil agora tem \(total)).") : tr("\(photos) viraram exemplo (o perfil agora tem \(total))."))
+            } else {
+                parts.append(count == 1 ? tr("1 foto virou exemplo deste evento.") : tr("\(photos) viraram exemplo deste evento."))
+            }
             let recognized = result.examples.filter { $0.presetID != nil }.count
-            parts.append("Preset reconhecido em \(Format.number(recognized)).")
+            parts.append(tr("Preset reconhecido em \(Format.number(recognized))."))
         }
-        if result.withDenoise > 0 { parts.append("Denoise usado em \(Format.number(result.withDenoise)).") }
-        if result.skippedUnedited > 0 { parts.append("\(were(result.skippedUnedited, "sem edição sua ficou de fora", "sem edição sua ficaram de fora")).") }
-        if result.skippedRejected > 0 { parts.append("\(were(result.skippedRejected, "rejeitada ficou de fora", "rejeitadas ficaram de fora")).") }
-        if result.failed > 0 { parts.append("\(were(result.failed, "não abriu", "não abriram")).") }
+        if result.withDenoise > 0 { parts.append(tr("Denoise usado em \(Format.number(result.withDenoise)).")) }
+        func add(_ count: Int, one: String, many: (String) -> String) {
+            if count > 0 { parts.append(count == 1 ? one : many(Format.photos(count))) }
+        }
+        add(result.skippedUnedited, one: tr("1 foto sem edição sua ficou de fora."), many: { tr("\($0) sem edição sua ficaram de fora.") })
+        add(result.skippedRejected, one: tr("1 foto rejeitada ficou de fora."), many: { tr("\($0) rejeitadas ficaram de fora.") })
+        add(result.failed, one: tr("1 foto não abriu."), many: { tr("\($0) não abriram.") })
         var text = parts.joined(separator: " ")
         if !pairs.isEmpty { text += "\n\n" + CorrectionSummary.compute(pairs).text }
-        if trains { text += "\n\nO perfil está sendo treinado em segundo plano." }
-        if scope == .pending, !result.examples.isEmpty { text += "\n\nPor enquanto, isso vale só para este evento. Daqui a alguns dias, o app pergunta se vale também para o perfil \(profile.name)." }
+        if trains { text += tr("\n\nO perfil está sendo treinado em segundo plano.") }
+        if scope == .pending, !result.examples.isEmpty { text += tr("\n\nPor enquanto, isso vale só para este evento. Daqui a alguns dias, o app pergunta se vale também para o perfil \(profile.name).") }
         return text
     }
 }
@@ -149,7 +160,7 @@ public extension AppModel {
     /// Calibra a comparação, treina o modelo e mede a precisão com as suas fotos.
     func train(profileID: UUID, announce: Bool = true) {
         guard training == nil, profile(profileID) != nil else { return }
-        training = TrainingState(profileID: profileID, stage: "Preparando", fraction: 0)
+        training = TrainingState(profileID: profileID, stage: tr("Preparando"), fraction: 0)
         Task { await trainNow(profileID: profileID, announce: announce) }
     }
 }
@@ -166,7 +177,7 @@ extension AppModel {
         guard let profile = profile(profileID) else { return }
         guard examples.count >= LearningTrainer.minimumExamples else {
             if announce {
-                alert = AppAlert(title: "Poucos exemplos", message: "Para treinar são necessárias pelo menos \(LearningTrainer.minimumExamples) fotos editadas por você. Este perfil tem \(examples.count).")
+                alert = AppAlert(title: tr("Poucos exemplos"), message: tr("Para treinar são necessárias pelo menos \(LearningTrainer.minimumExamples) fotos editadas por você. Este perfil tem \(examples.count)."))
             }
             if hasTraining(profileID) {
                 // As correções que tinham treinado o perfil não valem mais para ele.
@@ -213,9 +224,9 @@ extension AppModel {
         guard let report = outcome?.report else { return }
         log.write("treino pronto em \(Int(Date().timeIntervalSince(started))) s")
         if announce {
-            alert = AppAlert(title: "Treino concluído", message: report.shortSummary)
+            alert = AppAlert(title: tr("Treino concluído"), message: report.shortSummary)
         } else if notify {
-            mac.notify(title: "Perfil \(updated.name) atualizado", body: report.shortSummary)
+            mac.notify(title: tr("Perfil \(updated.name) atualizado"), body: report.shortSummary)
         }
     }
 }

@@ -88,44 +88,53 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     public var text: String {
         switch self {
         case .openingLightroom:
-            return "Gravando os últimos ajustes antes de abrir o Lightroom…"
+            return tr("Gravando os últimos ajustes antes de abrir o Lightroom…")
         case let .reopeningLightroom(waitsForYou):
             return waitsForYou
-                ? "O Lightroom não fechou. Feche ele, e o app abre de novo neste evento."
-                : "Fechando o Lightroom para ele ler os ajustes novos…"
+                ? tr("O Lightroom não fechou. Feche ele, e o app abre de novo neste evento.")
+                : tr("Fechando o Lightroom para ele ler os ajustes novos…")
         case let .stopped(left):
-            guard left > 0 else { return "A importação parou antes do fim. Falta terminar a seleção e a edição." }
-            return "A importação parou antes do fim. \(left == 1 ? "Falta" : "Faltam") \(Format.photos(left))."
+            switch left {
+            case ..<1: return tr("A importação parou antes do fim. Falta terminar a seleção e a edição.")
+            case 1: return tr("A importação parou antes do fim. Falta 1 foto.")
+            default: return tr("A importação parou antes do fim. Faltam \(Format.photos(left)).")
+            }
         case .onCard:
-            return "As fotos deste evento estão num cartão, e o app não grava nele. Copie para o Mac para ter os ajustes no Lightroom."
+            return tr("As fotos deste evento estão num cartão, e o app não grava nele. Copie para o Mac para ter os ajustes no Lightroom.")
         case .folderGone:
-            return "A pasta deste evento não está no lugar. O que você mudar aqui é gravado quando ela voltar."
+            return tr("A pasta deste evento não está no lugar. O que você mudar aqui é gravado quando ela voltar.")
         case let .criterion(offer):
-            return "Pelo que você revisou, \(Self.changes(offer))."
+            return tr("Pelo que você revisou, \(Self.changes(offer)).")
         case .reopenLightroom:
-            return "Reabra o Lightroom para ver os ajustes novos."
+            return tr("Reabra o Lightroom para ver os ajustes novos.")
         case let .downloading(count):
-            return "Baixando \(Format.photos(count)) do iCloud…"
+            return tr("Baixando \(Format.photos(count)) do iCloud…")
         case let .onlyInCloud(count):
-            return "\(Format.photos(count)) \(count == 1 ? "está só" : "estão só") no iCloud, e o Lightroom espera o download para mostrar."
+            return count == 1
+                ? tr("1 foto está só no iCloud, e o Lightroom espera o download para mostrar.")
+                : tr("\(Format.photos(count)) estão só no iCloud, e o Lightroom espera o download para mostrar.")
         case let .missingFiles(files):
-            return files.count == 1 ? "1 foto do cartão não foi copiada." : "\(Format.photos(files.count)) do cartão não foram copiadas."
+            return files.count == 1 ? tr("1 foto do cartão não foi copiada.") : tr("\(Format.photos(files.count)) do cartão não foram copiadas.")
         case let .failed(count):
-            return count == 1 ? "1 foto não abriu e ficou sem análise." : "\(Format.photos(count)) não abriram e ficaram sem análise."
+            return count == 1 ? tr("1 foto não abriu e ficou sem análise.") : tr("\(Format.photos(count)) não abriram e ficaram sem análise.")
         case let .clocks(gap):
-            return "As horas das câmeras não combinam: \(Self.hours(gap.main, with: gap.other)), \(Self.hours(gap.other, with: gap.main))."
+            return tr("As horas das câmeras não combinam: \(Self.hours(gap.main, with: gap.other)), \(Self.hours(gap.other, with: gap.main)).")
         case let .presetLens(count):
-            return "\(Format.photos(count)) ainda \(count == 1 ? "usa" : "usam") a correção da lente do preset, e não a da lente da foto."
+            return count == 1
+                ? tr("1 foto ainda usa a correção da lente do preset, e não a da lente da foto.")
+                : tr("\(Format.photos(count)) ainda usam a correção da lente do preset, e não a da lente da foto.")
         case let .lightroomEdits(count):
-            return "Você editou \(Format.photos(count)) no Lightroom. O app pode aprender com \(count == 1 ? "ela" : "elas")."
+            return count == 1
+                ? tr("Você editou 1 foto no Lightroom. O app pode aprender com ela.")
+                : tr("Você editou \(Format.photos(count)) no Lightroom. O app pode aprender com elas.")
         case let .lesson(lesson):
-            return "O que você ensinou aqui ainda vale só para este evento, e não para o perfil \(lesson.profileName)."
+            return tr("O que você ensinou aqui ainda vale só para este evento, e não para o perfil \(lesson.profileName).")
         case let .outdated(count):
-            return count == 1 ? "1 foto foi analisada por uma versão antiga do app." : "\(Format.photos(count)) foram analisadas por uma versão antiga do app."
+            return count == 1 ? tr("1 foto foi analisada por uma versão antiga do app.") : tr("\(Format.photos(count)) foram analisadas por uma versão antiga do app.")
         case let .concluded(version):
-            return "Evento concluído \(Format.moment(version.date))."
+            return tr("Evento concluído \(Format.moment(version.date)).")
         case let .reopened(version):
-            return "Você está editando um evento concluído \(Format.moment(version.date))."
+            return tr("Você está editando um evento concluído \(Format.moment(version.date)).")
         }
     }
 
@@ -133,21 +142,21 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     public var action: String? {
         switch self {
         case .openingLightroom, .downloading, .folderGone: return nil
-        case let .reopeningLightroom(waitsForYou): return waitsForYou ? "Cancelar" : nil
-        case .clocks: return "Acertar…"
-        case .stopped: return "Continuar"
-        case .onCard: return "Copiar para o Mac…"
-        case .criterion: return "Aplicar"
-        case .reopenLightroom: return "Reabrir"
-        case .onlyInCloud: return "Manter neste Mac"
-        case .missingFiles: return "Ver Quais"
-        case .failed: return "Tentar de Novo"
-        case .presetLens: return "Corrigir"
-        case .lightroomEdits: return "Aprender"
-        case .lesson: return "Decidir…"
-        case .outdated: return "Analisar de Novo"
-        case .concluded: return "Editar"
-        case .reopened: return "Concluir de Novo"
+        case let .reopeningLightroom(waitsForYou): return waitsForYou ? tr("Cancelar") : nil
+        case .clocks: return tr("Acertar…")
+        case .stopped: return tr("Continuar")
+        case .onCard: return tr("Copiar para o Mac…")
+        case .criterion: return tr("Aplicar")
+        case .reopenLightroom: return tr("Reabrir")
+        case .onlyInCloud: return tr("Manter neste Mac")
+        case .missingFiles: return tr("Ver Quais")
+        case .failed: return tr("Tentar de Novo")
+        case .presetLens: return tr("Corrigir")
+        case .lightroomEdits: return tr("Aprender")
+        case .lesson: return tr("Decidir…")
+        case .outdated: return tr("Analisar de Novo")
+        case .concluded: return tr("Editar")
+        case .reopened: return tr("Concluir de Novo")
         }
     }
 
@@ -155,9 +164,9 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     /// voltou a editar, deixa como estava.
     public var dismissal: String? {
         switch self {
-        case .criterion: return "Agora Não"
-        case .missingFiles, .clocks: return "Entendi"
-        case .reopened: return "Voltar à Versão Concluída"
+        case .criterion: return tr("Agora Não")
+        case .missingFiles, .clocks: return tr("Entendi")
+        case .reopened: return tr("Voltar à Versão Concluída")
         default: return nil
         }
     }
@@ -165,37 +174,40 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     /// Mais sobre o aviso, ao parar o ponteiro nele.
     public var help: String {
         switch self {
-        case .reopenLightroom: return "O Lightroom só lê o que mudou aqui quando é aberto de novo. Reabrir fecha o Lightroom (como o ⌘Q) e abre de novo neste evento."
-        case .criterion: return "As fotos que você já revisou não mudam, e dá para desfazer com ⌘Z."
-        case .onlyInCloud: return "Baixa as fotos e não deixa o macOS tirá-las do Mac enquanto você trabalha."
-        case .presetLens: return "O Lightroom passa a escolher a correção pela lente de cada foto. O resto da edição não muda."
-        case .lightroomEdits: return "Nas próximas fotos parecidas, o app chega mais perto do seu resultado."
+        case .reopenLightroom: return tr("O Lightroom só lê o que mudou aqui quando é aberto de novo. Reabrir fecha o Lightroom (como o ⌘Q) e abre de novo neste evento.")
+        case .criterion: return tr("As fotos que você já revisou não mudam, e dá para desfazer com ⌘Z.")
+        case .onlyInCloud: return tr("Baixa as fotos e não deixa o macOS tirá-las do Mac enquanto você trabalha.")
+        case .presetLens: return tr("O Lightroom passa a escolher a correção pela lente de cada foto. O resto da edição não muda.")
+        case .lightroomEdits: return tr("Nas próximas fotos parecidas, o app chega mais perto do seu resultado.")
         case let .lesson(lesson): return lesson.text
-        case .outdated: return "Analisa só essas fotos e refaz a seleção e a edição. O que você decidiu e editou continua."
-        case .failed: return "As fotos continuam na pasta do evento."
-        case let .folderGone(path): return "Ela foi movida ou apagada, ou está num disco que não está conectado. O app procurou em \(path)."
-        case .clocks: return "Se o relógio de uma delas estiver errado, as fotos do mesmo momento ficam longe umas das outras. Acertar muda só a ordem aqui no app."
-        case let .concluded(version): return "Ficaram \(Format.kept(version.kept)) de \(Format.photos(version.photos)). Para mudar alguma coisa, o app pergunta antes."
-        case let .reopened(version): return "A versão concluída, com \(Format.kept(version.kept)), continua guardada."
+        case .outdated: return tr("Analisa só essas fotos e refaz a seleção e a edição. O que você decidiu e editou continua.")
+        case .failed: return tr("As fotos continuam na pasta do evento.")
+        case let .folderGone(path): return tr("Ela foi movida ou apagada, ou está num disco que não está conectado. O app procurou em \(path).")
+        case .clocks: return tr("Se o relógio de uma delas estiver errado, as fotos do mesmo momento ficam longe umas das outras. Acertar muda só a ordem aqui no app.")
+        case let .concluded(version): return tr("Ficaram \(Format.kept(version.kept)) de \(Format.photos(version.photos)). Para mudar alguma coisa, o app pergunta antes.")
+        case let .reopened(version): return tr("A versão concluída, com \(Format.kept(version.kept)), continua guardada.")
         default: return text
         }
     }
 
     /// "Canon R50 das 06:10 às 08:55" (com o dia, quando não é o mesmo)
     private static func hours(_ camera: CameraCount, with other: CameraCount) -> String {
-        let name = camera.identity.model.map(CameraNames.displayName) ?? "câmera sem nome"
+        let name = camera.identity.model.map(CameraNames.displayName) ?? tr("câmera sem nome")
         guard let first = camera.first, let last = camera.last else { return name }
         let sameDay = other.first.map { Calendar.current.isDate($0, inSameDayAs: first) } ?? true
-        return "\(name) das \(Format.time(first)) às \(Format.time(last))" + (sameDay ? "" : " de \(Format.shortDay(first))")
+        let from = Format.time(first), to = Format.time(last)
+        return sameDay ? tr("\(name) das \(from) às \(to)") : tr("\(name) das \(from) às \(to) de \(Format.shortDay(first))")
     }
 
     /// "14 das 120 fotos que faltam mudariam: 10 rejeitadas e 4 mantidas"
     private static func changes(_ offer: CriterionOffer) -> String {
-        let few = offer.changes == 1
         var parts: [String] = []
         if offer.toReject > 0 { parts.append(Format.rejected(offer.toReject)) }
         if offer.toKeep > 0 { parts.append(Format.kept(offer.toKeep)) }
-        return "\(Format.number(offer.changes)) das \(Format.photos(offer.remaining)) que faltam \(few ? "mudaria" : "mudariam"): \(parts.joined(separator: " e "))"
+        let remaining = Format.photos(offer.remaining), list = Format.list(parts)
+        return offer.changes == 1
+            ? tr("1 das \(remaining) que faltam mudaria: \(list)")
+            : tr("\(Format.number(offer.changes)) das \(remaining) que faltam mudariam: \(list)")
     }
 }
 

@@ -5,6 +5,8 @@ cartão, ele copia, pré-seleciona e pré-edita. Você abre o Lightroom com tudo
 pronto e só dá o toque final.
 
 Tudo roda **no próprio Mac, sem internet** (funciona no meio de um retiro).
+Em português e em inglês: segue o idioma do Mac, ou o que você escolher em
+Ajustes › Geral.
 
 ## Como funciona
 

@@ -54,20 +54,20 @@ public extension AppModel {
                 log.write("trouxe \(report.copied) itens de outro canal (\(report.failed.count) não vieram)")
                 let missing = report.failed.count
                 alert = AppAlert(
-                    title: missing == 0 ? "Tudo o que estava no Dev está aqui"
-                        : missing == 1 ? "Um item não veio do Dev" : "\(Format.number(missing)) itens não vieram do Dev",
-                    message: (missing == 0 ? "Perfis, eventos e o que o app aprendeu foram copiados." : "O resto está aqui. O que não veio continua no PhotoEditor Dev.")
-                        + "\n\nDaqui para a frente, use só este app nesses eventos: o que você fizer em um não aparece no outro."
+                    title: missing == 0 ? tr("Tudo o que estava no Dev está aqui")
+                        : missing == 1 ? tr("Um item não veio do Dev") : tr("\(Format.number(missing)) itens não vieram do Dev"),
+                    message: (missing == 0 ? tr("Perfis, eventos e o que o app aprendeu foram copiados.") : tr("O resto está aqui. O que não veio continua no PhotoEditor Dev."))
+                        + tr("\n\nDaqui para a frente, use só este app nesses eventos: o que você fizer em um não aparece no outro.")
                 )
                 open()
             case let .failure(error):
                 log.write("não trouxe os dados de outro canal: \(error.localizedDescription)")
                 alert = AppAlert(
-                    title: "Não deu para trazer os seus dados do Dev",
-                    message: "\(error.localizedDescription)\n\nNada mudou: eles continuam no PhotoEditor Dev. Sem eles, este app começa do zero.",
+                    title: tr("Não deu para trazer os seus dados do Dev"),
+                    message: tr("\(error.localizedDescription)\n\nNada mudou: eles continuam no PhotoEditor Dev. Sem eles, este app começa do zero."),
                     buttons: [
-                        AppAlert.Button("Tentar de Novo", role: .main) { self.bringData(handover, isOtherOpen: isOtherOpen, then: open) },
-                        AppAlert.Button("Abrir sem Eles") { open() }
+                        AppAlert.Button(tr("Tentar de Novo"), role: .main) { self.bringData(handover, isOtherOpen: isOtherOpen, then: open) },
+                        AppAlert.Button(tr("Abrir sem Eles")) { open() }
                     ]
                 )
             }

@@ -210,8 +210,8 @@ public enum XMPParseError: Error, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .empty: return "Arquivo XMP vazio"
-        case let .malformed(reason, offset): return "XMP inválido (\(reason), posição \(offset))"
+        case .empty: return tr("Arquivo XMP vazio")
+        case let .malformed(reason, offset): return tr("XMP inválido (\(reason), posição \(offset))")
         }
     }
 }
@@ -261,7 +261,7 @@ public struct XMPParser {
             } else if bytes[index] == UInt8(ascii: "<") {
                 return try parseElement()
             } else {
-                throw XMPParseError.malformed("conteúdo antes do elemento raiz", offset: index)
+                throw XMPParseError.malformed(tr("conteúdo antes do elemento raiz"), offset: index)
             }
         }
     }
@@ -269,13 +269,13 @@ public struct XMPParser {
     private mutating func parseElement() throws -> XMPNode {
         try expect("<")
         let name = readName()
-        guard !name.isEmpty else { throw XMPParseError.malformed("nome de elemento vazio", offset: index) }
+        guard !name.isEmpty else { throw XMPParseError.malformed(tr("nome de elemento vazio"), offset: index) }
         var node = XMPNode(name)
 
         // Atributos
         while true {
             skipWhitespace()
-            guard index < bytes.count else { throw XMPParseError.malformed("fim inesperado em <\(name)>", offset: index) }
+            guard index < bytes.count else { throw XMPParseError.malformed(tr("fim inesperado em <\(name)>"), offset: index) }
             if starts(with: "/>") {
                 index += 2
                 return node
@@ -285,19 +285,19 @@ public struct XMPParser {
                 break
             }
             let attributeName = readName()
-            guard !attributeName.isEmpty else { throw XMPParseError.malformed("atributo inválido em <\(name)>", offset: index) }
+            guard !attributeName.isEmpty else { throw XMPParseError.malformed(tr("atributo inválido em <\(name)>"), offset: index) }
             skipWhitespace()
             try expect("=")
             skipWhitespace()
-            guard index < bytes.count else { throw XMPParseError.malformed("fim inesperado", offset: index) }
+            guard index < bytes.count else { throw XMPParseError.malformed(tr("fim inesperado"), offset: index) }
             let quote = bytes[index]
             guard quote == UInt8(ascii: "\"") || quote == UInt8(ascii: "'") else {
-                throw XMPParseError.malformed("valor sem aspas em \(attributeName)", offset: index)
+                throw XMPParseError.malformed(tr("valor sem aspas em \(attributeName)"), offset: index)
             }
             index += 1
             let start = index
             while index < bytes.count, bytes[index] != quote { index += 1 }
-            guard index < bytes.count else { throw XMPParseError.malformed("aspas não fechadas", offset: start) }
+            guard index < bytes.count else { throw XMPParseError.malformed(tr("aspas não fechadas"), offset: start) }
             let raw = String(decoding: bytes[start..<index], as: UTF8.self)
             index += 1
             node.attributes.append(XMPAttribute(attributeName, XMLEscaping.unescape(raw)))
@@ -306,12 +306,12 @@ public struct XMPParser {
         // Conteúdo
         var text = ""
         while true {
-            guard index < bytes.count else { throw XMPParseError.malformed("elemento <\(name)> não fechado", offset: index) }
+            guard index < bytes.count else { throw XMPParseError.malformed(tr("elemento <\(name)> não fechado"), offset: index) }
             if starts(with: "</") {
                 index += 2
                 let closing = readName()
                 guard closing == name else {
-                    throw XMPParseError.malformed("esperado </\(name)>, encontrado </\(closing)>", offset: index)
+                    throw XMPParseError.malformed(tr("esperado </\(name)>, encontrado </\(closing)>"), offset: index)
                 }
                 skipWhitespace()
                 try expect(">")
@@ -368,11 +368,11 @@ public struct XMPParser {
             }
             index += 1
         }
-        throw XMPParseError.malformed("esperado \(literal)", offset: start)
+        throw XMPParseError.malformed(tr("esperado \(literal)"), offset: start)
     }
 
     private mutating func expect(_ literal: String) throws {
-        guard starts(with: literal) else { throw XMPParseError.malformed("esperado \(literal)", offset: index) }
+        guard starts(with: literal) else { throw XMPParseError.malformed(tr("esperado \(literal)"), offset: index) }
         index += literal.utf8.count
     }
 

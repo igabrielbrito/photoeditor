@@ -102,7 +102,7 @@ public struct ImportLedger: Codable, Equatable, Sendable {
         let backup = safety?.latestBackup(ofFile: url.lastPathComponent)
         let restored = backup.flatMap { try? DataCoding.decoder().decode(ImportLedger.self, from: $0.data) }
         let kept = safety?.setAside(url)
-        safety?.report(DataProblem(what: "Registro de fotos importadas", recovered: restored?.entries.count ?? 0, lost: restored == nil ? 1 : 0, restoredFrom: restored == nil ? nil : backup?.date, keptAt: kept))
+        safety?.report(DataProblem(what: tr("Registro de fotos importadas"), recovered: restored?.entries.count ?? 0, lost: restored == nil ? 1 : 0, restoredFrom: restored == nil ? nil : backup?.date, keptAt: kept))
         if let restored { try? restored.save(to: url) }
         return restored ?? ImportLedger()
     }

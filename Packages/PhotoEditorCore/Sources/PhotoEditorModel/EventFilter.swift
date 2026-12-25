@@ -8,9 +8,9 @@ public struct EventFilter: Equatable, Sendable {
 
         public var label: String {
             switch self {
-            case .all: return "Todas"
-            case .kept: return "Mantidas"
-            case .rejected: return "Rejeitadas"
+            case .all: return tr("Todas")
+            case .kept: return tr("Mantidas")
+            case .rejected: return tr("Rejeitadas")
             }
         }
 
@@ -29,9 +29,9 @@ public struct EventFilter: Equatable, Sendable {
 
         public var label: String {
             switch self {
-            case .suggestions: return "Com outra versão para testar"
-            case .review: return "Vale conferir a edição"
-            case .monochrome: return "Em preto e branco"
+            case .suggestions: return tr("Com outra versão para testar")
+            case .review: return tr("Vale conferir a edição")
+            case .monochrome: return tr("Em preto e branco")
             }
         }
 
@@ -107,10 +107,10 @@ public struct EventFilter: Equatable, Sendable {
     /// O filtro em palavras: "as que faltam revisar, repetidas".
     public var narrowing: String? {
         var parts: [String] = []
-        if onlyToReview { parts.append("as que faltam revisar") }
-        if onlyOfMoment { parts.append("as únicas do momento") }
-        if onlyHighlights { parts.append("os destaques") }
-        if camera != nil { parts.append("as de um fotógrafo") }
+        if onlyToReview { parts.append(tr("as que faltam revisar")) }
+        if onlyOfMoment { parts.append(tr("as únicas do momento")) }
+        if onlyHighlights { parts.append(tr("os destaques")) }
+        if camera != nil { parts.append(tr("as de um fotógrafo")) }
         if let reason { parts.append(reason.pluralLabel.lowercased()) }
         if let edit { parts.append(edit.label.lowercased()) }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")

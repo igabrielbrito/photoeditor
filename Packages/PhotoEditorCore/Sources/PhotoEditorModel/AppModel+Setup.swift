@@ -27,9 +27,9 @@ public struct Setup: Equatable, Sendable {
 
     public func title(_ step: Step) -> String {
         switch step {
-        case .presets: return "Seus presets"
-        case .examples: return "Fotos que você já editou"
-        case .folder: return "Onde guardar os eventos"
+        case .presets: return tr("Seus presets")
+        case .examples: return tr("Fotos que você já editou")
+        case .folder: return tr("Onde guardar os eventos")
         }
     }
 
@@ -38,15 +38,15 @@ public struct Setup: Equatable, Sendable {
         switch step {
         case .presets:
             return presets == 0
-                ? "Os que você usa no Lightroom. O app escolhe um para cada foto."
+                ? tr("Os que você usa no Lightroom. O app escolhe um para cada foto.")
                 : Format.presets(presets)
         case .examples:
             if let learning {
-                return learning.total == 0 ? "Procurando fotos…" : "\(Format.number(learning.completed)) de \(Format.photos(learning.total))"
+                return learning.total == 0 ? tr("Procurando fotos…") : tr("\(Format.number(learning.completed)) de \(Format.photos(learning.total))")
             }
             return examples == 0
-                ? "Uma pasta de fotos editadas no Lightroom. O app aprende o seu jeito com elas."
-                : "\(Format.photos(examples)) de exemplo"
+                ? tr("Uma pasta de fotos editadas no Lightroom. O app aprende o seu jeito com elas.")
+                : tr("\(Format.photos(examples)) de exemplo")
         case .folder:
             return folder
         }
@@ -55,9 +55,9 @@ public struct Setup: Equatable, Sendable {
     /// O texto do botão do passo.
     public func action(_ step: Step) -> String {
         switch step {
-        case .presets: return presets == 0 ? "Escolher Presets…" : "Adicionar Mais…"
-        case .examples: return examples == 0 ? "Escolher Pasta…" : "Adicionar Mais…"
-        case .folder: return "Mudar…"
+        case .presets: return presets == 0 ? tr("Escolher Presets…") : tr("Adicionar Mais…")
+        case .examples: return examples == 0 ? tr("Escolher Pasta…") : tr("Adicionar Mais…")
+        case .folder: return tr("Mudar…")
         }
     }
 }

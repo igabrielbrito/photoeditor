@@ -42,7 +42,7 @@ struct ConcludeSheet: View {
 
             Form {
                 Section {
-                    LabeledContent("Mantidas", value: "\(Format.number(summary.kept)) de \(Format.photos(summary.photos))")
+                    LabeledContent("Mantidas", value: tr("\(Format.number(summary.kept)) de \(Format.photos(summary.photos))"))
                     if summary.highlights > 0 { LabeledContent("Destaques", value: Format.number(summary.highlights)) }
                     if summary.toReview > 0 {
                         LabeledContent {
@@ -142,7 +142,7 @@ struct VersionItems: View {
                     Button {
                         Task { await model.returnToVersion(version.id, of: session.id) }
                     } label: {
-                        Label("\(Format.sentenceStart(Format.moment(version.date))), \(Format.kept(version.kept))", systemImage: isCurrent(version) ? "checkmark" : "clock.arrow.circlepath")
+                        Label("\(Format.momentTitle(version.date)), \(Format.kept(version.kept))", systemImage: isCurrent(version) ? "checkmark" : "clock.arrow.circlepath")
                     }
                     .disabled(isCurrent(version) || model.isBusy(session.id))
                 }

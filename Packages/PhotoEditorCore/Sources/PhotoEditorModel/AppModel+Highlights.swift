@@ -25,7 +25,7 @@ public extension AppModel {
         let changing = Set(session.photos.filter { $0.isHighlight != chosen.contains($0.id) }.map(\.id))
         let before = changeHighlights(changing, in: id) { $0.highlight = chosen.contains($0.id) }
         guard !before.isEmpty else { return }
-        record(UndoStep(name: "Marcar Destaques", event: id, weight: 1 + before.count / 20, change: .highlights(before.map(PhotoHighlight.init))))
+        record(UndoStep(name: tr("Marcar Destaques"), event: id, weight: 1 + before.count / 20, change: .highlights(before.map(PhotoHighlight.init))))
     }
 
     /// Marca (ou tira) o destaque de algumas fotos.
@@ -35,7 +35,7 @@ public extension AppModel {
         let ids = Set(photoIDs), changing = Set(session.photos.filter { ids.contains($0.id) && $0.verdict == .keep && $0.isHighlight != isHighlight }.map(\.id))
         let before = changeHighlights(changing, in: id) { $0.highlight = isHighlight }
         guard !before.isEmpty else { return }
-        record(UndoStep(name: isHighlight ? "Marcar Destaque" : "Tirar Destaque", event: id, weight: 1 + before.count / 20, change: .highlights(before.map(PhotoHighlight.init))))
+        record(UndoStep(name: isHighlight ? tr("Marcar Destaque") : tr("Tirar Destaque"), event: id, weight: 1 + before.count / 20, change: .highlights(before.map(PhotoHighlight.init))))
     }
 }
 

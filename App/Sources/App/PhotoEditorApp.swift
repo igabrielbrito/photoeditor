@@ -99,11 +99,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard !Updater.shared.isRelaunching, !AppInfo.isDemo, let left = AppModel.shared.photosLeftToCopy else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = "Encerrar no meio da cópia?"
-        alert.informativeText = (left > 0 ? "\(Format.photos(left)) ainda não \(left == 1 ? "foi copiada" : "foram copiadas")." : "As fotos ainda estão sendo copiadas.")
-            + " Elas continuam no cartão, e dá para importar o resto depois."
-        alert.addButton(withTitle: "Continuar Copiando")
-        alert.addButton(withTitle: "Encerrar").hasDestructiveAction = true
+        alert.messageText = tr("Encerrar no meio da cópia?")
+        switch left {
+        case ..<1: alert.informativeText = tr("As fotos ainda estão sendo copiadas. Elas continuam no cartão, e dá para importar o resto depois.")
+        case 1: alert.informativeText = tr("1 foto ainda não foi copiada. Ela continua no cartão, e dá para importar depois.")
+        default: alert.informativeText = tr("\(Format.photos(left)) ainda não foram copiadas. Elas continuam no cartão, e dá para importar o resto depois.")
+        }
+        alert.addButton(withTitle: tr("Continuar Copiando"))
+        alert.addButton(withTitle: tr("Encerrar")).hasDestructiveAction = true
         NSApp.activate()
         return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
     }
@@ -280,7 +283,7 @@ struct MenuBarLabel: View {
     var body: some View {
         let running = model.jobs.values.contains(where: \.isRunning)
         Image(systemName: running ? "camera.aperture" : "camera")
-            .accessibilityLabel(running ? "\(AppInfo.displayName), trabalhando" : AppInfo.displayName)
+            .accessibilityLabel(running ? tr("\(AppInfo.displayName), trabalhando") : AppInfo.displayName)
     }
 }
 

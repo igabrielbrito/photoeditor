@@ -99,14 +99,16 @@ struct ImportSheet: View {
                         Text("Novo evento").tag(UUID?.none)
                         Divider()
                         ForEach(model.appendableSessions.prefix(8)) { session in
-                            Text("Adicionar a \(session.eventName.isEmpty ? "evento sem nome" : session.eventName) · \(Format.shortDay(session.eventDate))").tag(Optional(session.id))
+                            Text(session.eventName.isEmpty
+                                 ? "Adicionar ao evento sem nome · \(Format.shortDay(session.eventDate))"
+                                 : "Adicionar a \(session.eventName) · \(Format.shortDay(session.eventDate))").tag(Optional(session.id))
                         }
                     }
                 }
                 if value.target == nil {
                     TextField("Nome", text: draft.eventName, prompt: Text(value.name))
                     DatePicker("Data", selection: Binding(get: { value.eventDate }, set: { draft.wrappedValue.setDate($0) }), displayedComponents: .date)
-                        .environment(\.locale, Format.portuguese)
+                        .environment(\.locale, Format.locale)
                     Picker("Perfil", selection: Binding(get: { value.profile.id }, set: { id in
                         if let profile = model.profile(id) { draft.wrappedValue.use(profile) }
                     })) {
@@ -197,24 +199,24 @@ struct ImportSheet: View {
     }
 
     private func whereItGoes(_ draft: ImportDraft) -> String {
-        if let target = draft.target { return "Vai para \(target.folderURL.lastPathComponent)" }
-        guard draft.copies else { return "O app só acrescenta os arquivos de ajuste (.xmp) nesta pasta." }
-        return "Vai para \(destination.name) › \(EventNaming.folderName(eventName: draft.name, date: draft.eventDate))"
+        if let target = draft.target { return tr("Vai para \(target.folderURL.lastPathComponent)") }
+        guard draft.copies else { return tr("O app só acrescenta os arquivos de ajuste (.xmp) nesta pasta.") }
+        return tr("Vai para \(destination.name) › \(EventNaming.folderName(eventName: draft.name, date: draft.eventDate))")
     }
 
     // MARK: - Nome repetido
 
     private var conflictTitle: String {
-        if case .event = conflict { return "Já existe um evento com este nome nesta data" }
-        return "A pasta deste evento já existe"
+        if case .event = conflict { return tr("Já existe um evento com este nome nesta data") }
+        return tr("A pasta deste evento já existe")
     }
 
     private func conflictMessage(_ conflict: EventDestination) -> String {
         let other = draft.map { model.anotherFolder(eventName: $0.name, date: $0.eventDate).lastPathComponent } ?? ""
         if case let .event(id, _) = conflict, let event = model.session(id) {
-            return "“\(event.eventName)” já tem \(Format.photos(event.summary.photos)). As fotos novas podem entrar nele ou ir para outra pasta, “\(other)”."
+            return tr("“\(event.eventName)” já tem \(Format.photos(event.summary.photos)). As fotos novas podem entrar nele ou ir para outra pasta, “\(other)”.")
         }
-        return "“\(conflict.folder.lastPathComponent)” tem arquivos que não são de um evento do app. As fotos podem ir para outra pasta, “\(other)”."
+        return tr("“\(conflict.folder.lastPathComponent)” tem arquivos que não são de um evento do app. As fotos podem ir para outra pasta, “\(other)”.")
     }
 
     // MARK: - Ações
@@ -239,7 +241,7 @@ struct ImportSheet: View {
     private func checkDestination() async {
         let folder = destinationFolder
         if AppInfo.isDemo {
-            destination = Destination(name: "Imagens › PhotoEditor", freeSpace: 112_000_000_000)
+            destination = Destination(name: tr("Imagens › PhotoEditor"), freeSpace: 112_000_000_000)
             return
         }
         destination = await Task.detached(priority: .userInitiated) {
@@ -341,7 +343,7 @@ private struct ImportOptions: View {
                     ForEach(FocusLevel.allCases, id: \.self) { Text($0.label).tag($0) }
                 } label: {
                     Text("Foco")
-                    Text(draft.options.culling.focusLevel == .off ? "Não confere o foco, e a análise fica bem mais rápida." : draft.options.culling.focusLevel.explanation)
+                    Text(draft.options.culling.focusLevel == .off ? tr("Não confere o foco, e a análise fica bem mais rápida.") : draft.options.culling.focusLevel.explanation)
                 }
                 Picker("Olhos fechados", selection: $draft.options.culling.eyesClosed) {
                     ForEach(RuleAction.allCases, id: \.self) { Text($0.label).tag($0) }
@@ -384,7 +386,7 @@ private struct ImportOptions: View {
             if draft.copies {
                 LabeledContent("Salvar em") {
                     FolderButton(path: preferences.destinationRootPath) {
-                        if let url = Finder.chooseFolder(title: "Onde criar as pastas de evento?", startingAt: preferences.destinationRoot).first {
+                        if let url = Finder.chooseFolder(title: tr("Onde criar as pastas de evento?"), startingAt: preferences.destinationRoot).first {
                             preferences.destinationRootPath = url.path
                         }
                     }
@@ -399,7 +401,7 @@ private struct ImportOptions: View {
             }
             if draft.createsExportFolder {
                 LabeledContent("Exportar para") {
-                    FolderButton(path: preferences.exportRootPath ?? "Escolher…") { chooseExportRoot() }
+                    FolderButton(path: preferences.exportRootPath ?? tr("Escolher…")) { chooseExportRoot() }
                 }
             }
             if draft.request.isCard {
@@ -413,8 +415,8 @@ private struct ImportOptions: View {
 
     private func chooseExportRoot() {
         if let url = Finder.chooseFolder(
-            title: "Onde criar as pastas de exportação?",
-            message: "Com o Google Drive para computador, escolha a pasta compartilhada da equipe: o que você exportar do Lightroom para lá sobe sozinho."
+            title: tr("Onde criar as pastas de exportação?"),
+            message: tr("Com o Google Drive para computador, escolha a pasta compartilhada da equipe: o que você exportar do Lightroom para lá sobe sozinho.")
         ).first {
             preferences.exportRootPath = url.path
         } else if preferences.exportRootPath == nil {

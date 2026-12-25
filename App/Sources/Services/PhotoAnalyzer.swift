@@ -9,7 +9,7 @@ import Vision
 enum AnalyzerError: LocalizedError {
     case unreadable
 
-    var errorDescription: String? { "arquivo com defeito, ou de um tipo que o macOS não lê" }
+    var errorDescription: String? { tr("arquivo com defeito, ou de um tipo que o macOS não lê") }
 }
 
 /// Analisa uma foto inteiramente no Mac, sem internet: metadados, prévia,

@@ -16,9 +16,9 @@ extension AppModel {
     /// "Importar Pasta…": escolhe a pasta e abre a importação.
     func requestImportFromFolder() {
         guard let folder = Finder.chooseFolder(
-            title: "Escolher pasta com fotos",
-            message: "Escolha uma pasta com fotos RAW. O app pode copiar as fotos para uma pasta de evento ou trabalhar na própria pasta.",
-            prompt: "Continuar"
+            title: tr("Escolher pasta com fotos"),
+            message: tr("Escolha uma pasta com fotos RAW. O app pode copiar as fotos para uma pasta de evento ou trabalhar na própria pasta."),
+            prompt: tr("Continuar")
         ).first else { return }
         requestImport(folder: folder)
     }
@@ -26,9 +26,9 @@ extension AppModel {
     /// Escolhe presets do Lightroom (arquivos ou pastas) para o perfil.
     func choosePresets(for profileID: UUID, startingAt folder: URL? = nil) {
         let urls = Finder.chooseFolder(
-            title: "Importar presets",
-            message: "Escolha arquivos .xmp de presets ou pastas com eles.",
-            prompt: "Importar",
+            title: tr("Importar presets"),
+            message: tr("Escolha arquivos .xmp de presets ou pastas com eles."),
+            prompt: tr("Importar"),
             startingAt: folder,
             allowFiles: true,
             allowMultiple: true,
@@ -41,9 +41,9 @@ extension AppModel {
     /// Escolhe uma pasta de fotos editadas para o perfil aprender.
     func chooseExamples(for profileID: UUID) {
         guard let folder = Finder.chooseFolder(
-            title: "Fotos editadas",
-            message: "Escolha uma pasta exportada do Lightroom com “Original + Configurações” (RAW + XMP), ou a pasta de um evento já editado na aba Local.",
-            prompt: "Aprender"
+            title: tr("Fotos editadas"),
+            message: tr("Escolha uma pasta exportada do Lightroom com “Original + Configurações” (RAW + XMP), ou a pasta de um evento já editado na aba Local."),
+            prompt: tr("Aprender")
         ).first else { return }
         learn(fromFolder: folder, profileID: profileID)
     }
@@ -51,8 +51,8 @@ extension AppModel {
     /// "Salvar Diagnóstico…": pergunta onde salvar o arquivo.
     func chooseWhereToSaveDiagnostics() {
         guard let file = Finder.saveFile(
-            title: "Salvar Diagnóstico",
-            message: "O arquivo leva o registro do app e as versões. Não leva fotos, nomes de eventos nem de pessoas.",
+            title: tr("Salvar Diagnóstico"),
+            message: tr("O arquivo leva o registro do app e as versões. Não leva fotos, nomes de eventos nem de pessoas."),
             name: diagnosticsName,
             type: .zip
         ) else { return }

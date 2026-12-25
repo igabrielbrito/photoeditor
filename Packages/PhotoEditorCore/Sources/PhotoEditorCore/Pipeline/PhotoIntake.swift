@@ -152,7 +152,7 @@ public struct PhotoIntake: Sendable {
                 failure = CopyFailure.classify(error, sourceIsThere: fileManager.fileExists(atPath: source.folder.path), destinationIsThere: fileManager.fileExists(atPath: folder.path))
                 environment.log("cópia: falhou (\(String(describing: failure)))")
             case .timedOut:
-                failure = hangs.record(timedOut: true) ? .stop(CopyFailure.sourceHanging) : .file("o cartão demorou demais para responder")
+                failure = hangs.record(timedOut: true) ? .stop(CopyFailure.sourceHanging) : .file(tr("o cartão demorou demais para responder"))
                 environment.log("cópia: o leitor parou de responder")
             case .cancelled:
                 await checkpoint()

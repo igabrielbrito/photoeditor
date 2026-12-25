@@ -66,6 +66,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: As telas do app compilam?
         run: bash scripts/confere_tipos.sh
+      - name: Todos os textos estão nos dois idiomas?
+        run: bash scripts/textos.sh
       - name: O CHANGELOG.md conta o que mudou nesta versão?
         # O texto da release sai dele, e o app mostra ao oferecer a atualização.
         if: "!inputs.quick"

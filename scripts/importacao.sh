@@ -83,7 +83,7 @@ closed() {
 part() {
   local name="$1" card="$2" end="$3" seen
   seen=$([[ -f "$NOTES" ]] && wc -l < "$NOTES" | tr -d ' ')
-  open -n -F --stderr "$WORK/$name.err" "$APP" --args --import-test "$WORK/teste" --hands "$WORK/maos"
+  open -n -F --stderr "$WORK/$name.err" "$APP" --args -AppleLanguages "(pt-BR)" --import-test "$WORK/teste" --hands "$WORK/maos"
   if [[ -n "$card" ]]; then
     await "pode ligar o cartão" 60 "${seen:-0}" || problem "$name: o app não chegou a pedir o cartão"
     hdiutil attach -quiet "$card" || problem "$name: o cartão não montou"

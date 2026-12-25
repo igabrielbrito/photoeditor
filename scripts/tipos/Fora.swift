@@ -58,6 +58,7 @@ enum Volume {
     static func closeOlderCopies() {}
     static func checkAtLaunch(_ model: AppModel) {}
     static func register(_ app: URL) {}
+    static func reopen(_ model: AppModel) {}
 }
 enum ICloud { static func contains(_ url: URL) -> Bool { false } }
 

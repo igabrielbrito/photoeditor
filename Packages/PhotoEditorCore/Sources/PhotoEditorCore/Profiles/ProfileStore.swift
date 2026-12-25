@@ -90,9 +90,9 @@ public final class ProfileStore: @unchecked Sendable {
         let backup = safety?.latestBackup(of: "\(id.uuidString)/profile.json")
         var restored = backup.flatMap { try? decoder.decode(Profile.self, from: $0.data) }
         restored?.id = id
-        let profile = restored ?? Profile(id: id, name: "Perfil recuperado")
+        let profile = restored ?? Profile(id: id, name: tr("Perfil recuperado"))
         let kept = hadFile ? safety?.setAside(url) : nil
-        safety?.report(DataProblem(what: "Perfil \(profile.name)", recovered: restored == nil ? 0 : 1, lost: restored == nil ? 1 : 0, restoredFrom: restored == nil ? nil : backup?.date, keptAt: kept))
+        safety?.report(DataProblem(what: tr("Perfil \(profile.name)"), recovered: restored == nil ? 0 : 1, lost: restored == nil ? 1 : 0, restoredFrom: restored == nil ? nil : backup?.date, keptAt: kept))
         try? save(profile)
         return profile
     }
@@ -162,7 +162,7 @@ public final class ProfileStore: @unchecked Sendable {
         try write(encoder.encode(value), name, for: id)
     }
 
-    private func name(of id: UUID) -> String { read(Profile.self, "profile.json", for: id)?.name ?? "sem nome" }
+    private func name(of id: UUID) -> String { read(Profile.self, "profile.json", for: id)?.name ?? tr("sem nome") }
 
     // MARK: - Presets
 
@@ -252,7 +252,7 @@ public final class ProfileStore: @unchecked Sendable {
                 examples += missing
             }
             let kept = safety?.setAside(url)
-            safety?.report(DataProblem(what: "Exemplos do perfil \(name(of: id))", recovered: examples.count, lost: result.lost, restoredFrom: from, keptAt: kept))
+            safety?.report(DataProblem(what: tr("Exemplos do perfil \(name(of: id))"), recovered: examples.count, lost: result.lost, restoredFrom: from, keptAt: kept))
             // Só grava por cima se o original ficou guardado.
             if safety == nil || kept != nil { try? saveExamples(examples, for: id) }
         }
@@ -411,7 +411,7 @@ public final class ProfileStore: @unchecked Sendable {
         let backup = safety?.latestBackup(of: "\(id.uuidString)/Reviews/\(url.lastPathComponent)")
         let restored = backup.flatMap { try? Self.makeDecoder().decode(EventReviews.self, from: $0.data) }
         let kept = safety?.setAside(url)
-        safety?.report(DataProblem(what: "Revisões de um evento do perfil \(name(of: id))", recovered: restored?.photos.count ?? 0, lost: restored == nil ? 1 : 0, restoredFrom: restored == nil ? nil : backup?.date, keptAt: kept))
+        safety?.report(DataProblem(what: tr("Revisões de um evento do perfil \(name(of: id))"), recovered: restored?.photos.count ?? 0, lost: restored == nil ? 1 : 0, restoredFrom: restored == nil ? nil : backup?.date, keptAt: kept))
         if let restored { try? saveReviews(restored, for: id) }
         return restored
     }

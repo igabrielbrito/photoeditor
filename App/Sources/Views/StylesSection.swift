@@ -28,7 +28,7 @@ struct StylesSection: View {
                     }
                 }
                 Button("Adicionar Estilo", systemImage: "plus") {
-                    profile.styleBook.styles.append(PhotoStyle(name: "Novo estilo"))
+                    profile.styleBook.styles.append(PhotoStyle(name: tr("Novo estilo")))
                 }
                 if !cameras.isEmpty {
                     ForEach(cameras) { camera in
@@ -91,11 +91,11 @@ struct StylesSection: View {
 
     private func assignedSummary(_ id: UUID) -> String {
         let count = cameras.filter { book.styleID(for: $0.identity) == id }.reduce(0) { $0 + $1.count }
-        return count > 0 ? Format.photos(count) : "Sem fotos"
+        return count > 0 ? Format.photos(count) : tr("Sem fotos")
     }
 
     private func cameraName(_ camera: CameraIdentity) -> String {
-        var name = camera.model ?? "Câmera"
+        var name = camera.model ?? tr("Câmera")
         if let serial = camera.serial { name += " · nº …\(serial.suffix(4))" }
         return name
     }

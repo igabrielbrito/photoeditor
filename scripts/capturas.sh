@@ -18,11 +18,14 @@ OUT="$(cd "$OUT" && pwd)"
 # Sem a janela "fechou inesperadamente" do macOS por cima das próximas telas.
 defaults write com.apple.CrashReporter DialogType none
 
+# Em português, mesmo com o Mac do GitHub em inglês.
+LANGUAGE="(pt-BR)"
+
 shoot() {
   local name=$1; shift
   local png="$OUT/$name.png" ready="" pid=""
   # Abre pelo LaunchServices (como um clique no Finder).
-  open -n "$APP" --args --demo "$@" --snapshot "$png"
+  open -n "$APP" --args -AppleLanguages "$LANGUAGE" --demo "$@" --snapshot "$png"
   for _ in $(seq 1 60); do
     if [[ -f "$png.ready" ]]; then ready=1; break; fi
     sleep 0.5
@@ -56,7 +59,9 @@ screen() { swift "$HERE/tela.swift" "$1" "$2" || echo "::warning::A tela não mu
 
 main=(home session review import)
 if [[ -n "$FEW" ]]; then
-  for name in "${main[@]}" timeline clocks progress profiles settings; do shoot "$name" --screen "$name" $(slow "$name"); done
+  for name in "${main[@]}" timeline lanes clocks picks report report-all conclude concluded edit progress profiles settings settings-review; do shoot "$name" --screen "$name" $(slow "$name"); done
+  LANGUAGE="(en)"
+  for name in session settings; do shoot "$name-en" --screen "$name"; done
   exit 0
 fi
 
@@ -69,6 +74,11 @@ for name in home lesson first session timeline lanes several selection edit ligh
 done
 shoot home-dark --screen home --appearance dark
 shoot timeline-dark --screen timeline --appearance dark
+
+# Em inglês.
+LANGUAGE="(en)"
+for name in "${main[@]}" timeline selection edit clocks report conclude settings; do shoot "$name-en" --screen "$name"; done
+LANGUAGE="(pt-BR)"
 
 # Perto do tamanho do MacBook Pro 14" e uma tela grande.
 screen 1600 900
@@ -99,7 +109,7 @@ done
 # E no Dock de verdade, em cada aparência.
 defaults write com.apple.dock persistent-apps -array
 defaults write com.apple.dock tilesize -int 128
-open -n "$APP" --args --demo --screen home
+open -n "$APP" --args -AppleLanguages "(pt-BR)" --demo --screen home
 sleep 3
 for look in RegularLight RegularDark ClearLight ClearDark TintedLight TintedDark; do
   defaults write -g AppleIconAppearanceTheme "$look"

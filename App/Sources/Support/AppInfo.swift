@@ -37,6 +37,11 @@ enum AppInfo {
         isDevelopmentBuild ? "\(version) (build \(build)) · Dev" : "\(version) (build \(build))"
     }
 
+    /// Os idiomas do Mac, do preferido para o último, sem a escolha feita só para este app.
+    static var macLanguages: [String] {
+        UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleLanguages"] as? [String] ?? Locale.preferredLanguages
+    }
+
     // MARK: - Modo demonstração (capturas de tela e testes de interface)
 
     // Os comandos de teste só existem no canal Dev (`DEMO` em project.yml).

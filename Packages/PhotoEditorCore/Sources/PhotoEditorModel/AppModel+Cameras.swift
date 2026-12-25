@@ -33,7 +33,7 @@ public extension AppModel {
     /// mesmo modelo, "Canon EOS 6D (…1234)".
     static func cameraName(_ camera: CameraIdentity, among others: [CameraIdentity]) -> String {
         if let owner = camera.owner?.trimmingCharacters(in: .whitespacesAndNewlines), !owner.isEmpty { return owner }
-        guard let model = camera.model else { return "Câmera sem nome" }
+        guard let model = camera.model else { return tr("Câmera sem nome") }
         let name = CameraNames.displayName(model)
         guard others.contains(where: { $0.primaryKey != camera.primaryKey && $0.model == model }), let serial = camera.serial else { return name }
         return "\(name) (…\(serial.suffix(4)))"
@@ -48,7 +48,7 @@ public extension AppModel {
         let before = session.clocks
         guard before != clocks.filter({ $0.value != 0 }) else { return }
         applyClocks(clocks, to: id)
-        record(UndoStep(name: "Acertar Relógios", event: id, change: .clocks(before)))
+        record(UndoStep(name: tr("Acertar Relógios"), event: id, change: .clocks(before)))
     }
 
     /// Compara as fotos de duas câmeras do evento e diz quanto o relógio de uma

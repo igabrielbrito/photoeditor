@@ -78,9 +78,9 @@ struct EditingDefaults: Equatable, Sendable {
     /// O que muda em relação ao perfil, em poucas palavras.
     func differences(from profile: EditingDefaults) -> [String] {
         var parts: [String] = []
-        if intensity != profile.intensity { parts.append("intensidade \(intensity.label.lowercased())") }
-        if cropping != profile.cropping { parts.append("recorte: \(cropping.label.lowercased())") }
-        if allowMonochrome != profile.allowMonochrome { parts.append(allowMonochrome ? "com P&B" : "sem P&B") }
+        if intensity != profile.intensity { parts.append(tr("intensidade \(intensity.label.lowercased())")) }
+        if cropping != profile.cropping { parts.append(tr("recorte: \(cropping.label.lowercased())")) }
+        if allowMonochrome != profile.allowMonochrome { parts.append(allowMonochrome ? tr("com P&B") : tr("sem P&B")) }
         return parts
     }
 }
@@ -127,7 +127,7 @@ public extension AppModel {
         let rules = cullingSettings(for: session)
         let lesson = EventLesson(
             id: id,
-            eventName: session.eventName.isEmpty ? "Sem nome" : session.eventName,
+            eventName: session.eventName.isEmpty ? tr("Sem nome") : session.eventName,
             profileName: profile.name,
             isPending: session.learningScope == .pending,
             reviews: session.learningScope == .profile ? 0 : session.photos.reduce(0) { $0 + ($1.isReviewedByHand ? 1 : 0) },
@@ -231,7 +231,7 @@ extension AppModel {
         }
         log.write("\(ActivityLog.label(id)): \(parts.isEmpty ? "vale só no evento" : "vale para o perfil")")
         guard let work = apply(answer, to: id) else { return }
-        record(UndoStep(name: parts.isEmpty ? "Usar Só Neste Evento" : "Usar no Perfil", event: id, change: .lesson(answer.reversed)))
+        record(UndoStep(name: parts.isEmpty ? tr("Usar Só Neste Evento") : tr("Usar no Perfil"), event: id, change: .lesson(answer.reversed)))
         if !parts.isEmpty { flashWorkGlow() }
         await work.value
     }
@@ -275,32 +275,31 @@ extension AppModel {
 // MARK: - Textos
 
 public extension EventLesson {
-    var question: String { "Usar “\(eventName)” no perfil \(profileName)?" }
+    var question: String { tr("Usar “\(eventName)” no perfil \(profileName)?") }
 
     /// "Nele você revisou 312 fotos, editou 40 no Lightroom e mudou os ajustes (foco mínimo). Por enquanto, isso vale só para ele."
     var text: String {
         var done: [String] = []
-        if reviews > 0 { done.append("revisou \(Format.photos(reviews))") }
-        if corrections > 0 { done.append("editou \(reviews > 0 ? Format.number(corrections) : Format.photos(corrections)) no Lightroom") }
+        if reviews > 0 { done.append(tr("revisou \(Format.photos(reviews))")) }
+        if corrections > 0 { done.append(tr("editou \(reviews > 0 ? Format.number(corrections) : Format.photos(corrections)) no Lightroom")) }
         let changes = selection + editing
-        if !changes.isEmpty { done.append("mudou os ajustes (\(Self.list(changes, limit: 2)))") }
-        let sentence = done.count > 1 ? done.dropLast().joined(separator: ", ") + " e " + (done.last ?? "") : done.first ?? ""
-        return "Nele você \(sentence). Por enquanto, isso vale só para ele."
+        if !changes.isEmpty { done.append(tr("mudou os ajustes (\(Self.list(changes, limit: 2)))")) }
+        return tr("Nele você \(Format.list(done)). Por enquanto, isso vale só para ele.")
     }
 
     func title(_ part: Part) -> String {
         switch part {
-        case .reviews: return "O que você manteve e rejeitou"
-        case .corrections: return "O que você editou no Lightroom"
-        case .selection: return "As regras da seleção"
-        case .editing: return "Os ajustes da edição"
+        case .reviews: return tr("O que você manteve e rejeitou")
+        case .corrections: return tr("O que você editou no Lightroom")
+        case .selection: return tr("As regras da seleção")
+        case .editing: return tr("Os ajustes da edição")
         }
     }
 
     func detail(_ part: Part) -> String {
         switch part {
-        case .reviews: return "\(Format.photos(reviews)). O app escolhe mais parecido com você."
-        case .corrections: return "\(Format.photos(corrections)). O app chega mais perto do seu resultado."
+        case .reviews: return tr("\(Format.photos(reviews)). O app escolhe mais parecido com você.")
+        case .corrections: return tr("\(Format.photos(corrections)). O app chega mais perto do seu resultado.")
         case .selection: return Self.sentence(selection)
         case .editing: return Self.sentence(editing)
         }
@@ -314,7 +313,7 @@ public extension EventLesson {
     /// "foco mínimo, sem P&B e mais 2"
     private static func list(_ parts: [String], limit: Int) -> String {
         let hidden = parts.count - limit
-        return parts.prefix(limit).joined(separator: ", ") + (hidden > 0 ? " e mais \(hidden)" : "")
+        return parts.prefix(limit).joined(separator: ", ") + (hidden > 0 ? tr(" e mais \(hidden)") : "")
     }
 }
 
@@ -322,16 +321,16 @@ public extension CullingSettings {
     /// O que estas regras têm de diferente das do perfil, em poucas palavras.
     func differences(from profile: CullingSettings) -> [String] {
         var parts: [String] = []
-        if focusLevel != profile.focusLevel { parts.append("foco \(focusLevel.label.lowercased())") }
+        if focusLevel != profile.focusLevel { parts.append(tr("foco \(focusLevel.label.lowercased())")) }
         for rule in SelectionRule.allCases where self[keyPath: rule.setting] != profile[keyPath: rule.setting] {
             parts.append("\(rule.label.lowercased()): \(self[keyPath: rule.setting].label.lowercased())")
         }
-        if rigor != profile.rigor { parts.append("rigor \(rigor.label.lowercased())") }
-        if keepPerSequence != profile.keepPerSequence { parts.append("\(Format.photos(keepPerSequence)) por sequência") }
-        if focusTarget != profile.focusTarget { parts.append("foco conferido \(focusTarget.label.lowercased())") }
-        if focusPerCamera != profile.focusPerCamera { parts.append(focusPerCamera ? "cada câmera à parte" : "câmeras comparadas entre si") }
-        if keepOnePerMoment != profile.keepOnePerMoment { parts.append(keepOnePerMoment ? "nenhum momento sem foto" : "momentos podem ficar sem foto") }
-        if useLearning != profile.useLearning { parts.append(useLearning ? "com o seu critério" : "sem o seu critério") }
+        if rigor != profile.rigor { parts.append(tr("rigor \(rigor.label.lowercased())")) }
+        if keepPerSequence != profile.keepPerSequence { parts.append(tr("\(Format.photos(keepPerSequence)) por sequência")) }
+        if focusTarget != profile.focusTarget { parts.append(tr("foco conferido \(focusTarget.label.lowercased())")) }
+        if focusPerCamera != profile.focusPerCamera { parts.append(focusPerCamera ? tr("cada câmera à parte") : tr("câmeras comparadas entre si")) }
+        if keepOnePerMoment != profile.keepOnePerMoment { parts.append(keepOnePerMoment ? tr("nenhum momento sem foto") : tr("momentos podem ficar sem foto")) }
+        if useLearning != profile.useLearning { parts.append(useLearning ? tr("com o seu critério") : tr("sem o seu critério")) }
         return parts
     }
 }

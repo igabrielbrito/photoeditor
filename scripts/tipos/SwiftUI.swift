@@ -76,7 +76,8 @@ public struct Text: _Leaf, Equatable {
     public init(_ key: LocalizedStringKey, tableName: String? = nil, bundle: Bundle? = nil, comment: StaticString? = nil) {}
     public init(verbatim content: String) {}
     @_disfavoredOverload public init<S: StringProtocol>(_ content: S) {}
-    public init(_ content: AttributedString) {}
+    // Um texto entre aspas é sempre o traduzido, como no SwiftUI de verdade.
+    @_disfavoredOverload public init(_ content: AttributedString) {}
     public init(_ date: Date, style: DateStyle) {}
     public init(_ image: Image) {}
     public struct DateStyle: Sendable { public static let time = DateStyle(), date = DateStyle(), relative = DateStyle(), timer = DateStyle(), offset = DateStyle() }

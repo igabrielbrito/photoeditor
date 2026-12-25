@@ -23,6 +23,9 @@ public struct ImportDraft: Equatable, Sendable {
     public var keepsDownloaded = true
     /// O nome que o app sugeriu: enquanto você não escreve outro, ele acompanha a data e o perfil.
     private var suggestedName = ""
+    /// O idioma dos eventos que já existem: "Culto Domingo Noite" continua assim
+    /// com o app em inglês.
+    private var namesLanguage = AppLanguage.current
 
     public init(request: ImportRequest, profile: Profile, quickAnalysis: Bool = false) {
         self.request = request
@@ -55,6 +58,7 @@ public struct ImportDraft: Equatable, Sendable {
     public mutating func read(_ contents: SourceContents, events: [ImportSession], now: Date = Date()) {
         self.contents = contents
         if let date = contents.eventDate { eventDate = date }
+        namesLanguage = events.namesLanguage
         suggestName()
         if request.isCard, contents.newPhotos > 0, let recent = contents.imported.first, now.timeIntervalSince(recent.importedAt) < 12 * 3600 {
             target = events.first { $0.folderPath == recent.folderPath }
@@ -63,7 +67,7 @@ public struct ImportDraft: Equatable, Sendable {
 
     private mutating func suggestName() {
         let isUntouched = eventName.isEmpty || eventName == suggestedName
-        suggestedName = request.isCard ? EventNaming.suggestedName(prefix: profile.eventNamePrefix, date: eventDate) : request.title
+        suggestedName = request.isCard ? EventNaming.suggestedName(prefix: profile.eventNamePrefix, date: eventDate, language: namesLanguage) : request.title
         if isUntouched { eventName = suggestedName }
     }
 
@@ -84,27 +88,31 @@ public struct ImportDraft: Equatable, Sendable {
     }
 
     public var title: String {
-        guard let photos, let contents else { return "Lendo \(request.title)…" }
-        if photos > 0 { return "Importar \(Format.photos(photos))" }
-        return contents.photos == 0 ? "Nenhuma foto RAW" : "Nenhuma foto nova"
+        guard let photos, let contents else { return tr("Lendo \(request.title)…") }
+        if photos > 0 { return tr("Importar \(Format.photos(photos))") }
+        return contents.photos == 0 ? tr("Nenhuma foto RAW") : tr("Nenhuma foto nova")
     }
 
     /// Uma linha embaixo do título: de onde vem, quanto ocupa e se cabe.
     public func detail(freeSpace: Int64?) -> String {
-        guard let photos, let bytesToCopy, let contents else { return "Vendo o que ainda não foi importado" }
+        guard let photos, let bytesToCopy, let contents else { return tr("Vendo o que ainda não foi importado") }
         guard photos > 0 else {
-            if contents.photos == 0 { return "\(request.title) não tem fotos RAW (CR2, CR3 e outras)." }
-            let events = contents.imported.map(\.eventName).filter { !$0.isEmpty }
-            return "\(contents.photos == 1 ? "A foto de" : "As \(Format.photos(contents.photos)) de") \(request.title) já \(contents.photos == 1 ? "foi importada" : "foram importadas")\(events.isEmpty ? "" : " em \(events.joined(separator: ", "))")."
+            if contents.photos == 0 { return tr("\(request.title) não tem fotos RAW (CR2, CR3 e outras).") }
+            let events = contents.imported.map(\.eventName).filter { !$0.isEmpty }.joined(separator: ", ")
+            guard contents.photos > 1 else {
+                return events.isEmpty ? tr("A foto de \(request.title) já foi importada.") : tr("A foto de \(request.title) já foi importada em \(events).")
+            }
+            let photos = Format.photos(contents.photos)
+            return events.isEmpty ? tr("As \(photos) de \(request.title) já foram importadas.") : tr("As \(photos) de \(request.title) já foram importadas em \(events).")
         }
-        guard bytesToCopy > 0 else { return "\(request.title) · as fotos ficam onde estão" }
+        guard bytesToCopy > 0 else { return tr("\(request.title) · as fotos ficam onde estão") }
         let size = Format.size(bytesToCopy)
         switch CopySpace.check(needed: bytesToCopy, available: freeSpace) {
         case .fits:
             guard let freeSpace else { return "\(request.title) · \(size)" }
-            return "\(request.title) · \(size) · cabe neste Mac (\(Format.size(freeSpace)) livres)"
-        case let .tight(remaining): return "\(request.title) · \(size) · cabe, mas sobram só \(Format.size(remaining))"
-        case let .missing(bytes): return "\(request.title) · \(size) · não cabe: libere mais \(Format.size(bytes))"
+            return tr("\(request.title) · \(size) · cabe neste Mac (\(Format.size(freeSpace)) livres)")
+        case let .tight(remaining): return tr("\(request.title) · \(size) · cabe, mas sobram só \(Format.size(remaining))")
+        case let .missing(bytes): return tr("\(request.title) · \(size) · não cabe: libere mais \(Format.size(bytes))")
         }
     }
 
@@ -121,21 +129,22 @@ public struct ImportDraft: Equatable, Sendable {
     /// O que este evento tem de diferente do perfil ("Como no perfil" = nada).
     public var optionsSummary: String {
         var parts: [String] = []
-        if options.culling.enabled != profile.culling.enabled { parts.append(options.culling.enabled ? "com seleção" : "sem seleção") }
-        if options.editingEnabled != profile.editing.enabled { parts.append(options.editingEnabled ? "com pré-edição" : "sem pré-edição") }
+        if options.culling.enabled != profile.culling.enabled { parts.append(options.culling.enabled ? tr("com seleção") : tr("sem seleção")) }
+        if options.editingEnabled != profile.editing.enabled { parts.append(options.editingEnabled ? tr("com pré-edição") : tr("sem pré-edição")) }
         if options.editingEnabled {
-            if let style = profile.styleBook.styles.first(where: { $0.id == options.styleOverride }) { parts.append("estilo \(style.name)") }
+            if let style = profile.styleBook.styles.first(where: { $0.id == options.styleOverride }) { parts.append(tr("estilo \(style.name)")) }
             parts += EditingDefaults(intensity: options.intensity, cropping: options.cropping, allowMonochrome: options.allowMonochrome)
                 .differences(from: EditingDefaults(profile.editing))
         }
         if options.culling.enabled {
             parts += options.culling.differences(from: profile.culling)
         }
-        if options.quickAnalysis { parts.append("análise rápida") }
-        guard let first = parts.first else { return "Como no perfil" }
+        if options.quickAnalysis { parts.append(tr("análise rápida")) }
+        guard let first = parts.first else { return tr("Como no perfil") }
         let shown = [first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst().prefix(1)
         let hidden = parts.count - shown.count
-        return shown.joined(separator: " · ") + (hidden > 0 ? " e mais \(hidden)" : "")
+        let text = shown.joined(separator: " · ")
+        return hidden > 0 ? tr("\(text) e mais \(hidden)") : text
     }
 
     /// Tira as mudanças deste evento.
@@ -184,5 +193,12 @@ public extension AppModel {
         preferences.createExportFolder = draft.createsExportFolder
         if draft.request.isCard { preferences.ejectAfterImport = draft.ejects }
         return startImport(draft.order(folder: folder, exportRoot: preferences.exportRoot, joining: event))
+    }
+}
+
+public extension Sequence where Element == ImportSession {
+    /// O idioma do evento mais novo que diz o dia no nome; sem nenhum, o do app.
+    var namesLanguage: AppLanguage {
+        sorted { $0.eventDate > $1.eventDate }.lazy.compactMap { EventNaming.language(of: $0.eventName) }.first ?? .current
     }
 }

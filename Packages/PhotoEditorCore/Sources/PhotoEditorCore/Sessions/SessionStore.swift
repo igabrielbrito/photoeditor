@@ -108,7 +108,7 @@ public final class SessionStore: @unchecked Sendable {
         let recovered = decodeHeader(previous)
         guard fileManager.fileExists(atPath: url.path) || recovered == nil else { return recovered }
         let kept = safety?.setAside(url)
-        safety?.report(DataProblem(what: recovered.map { "Evento \($0.eventName)" } ?? "Evento \(folder.lastPathComponent)", recovered: recovered == nil ? 0 : 1, lost: recovered == nil ? 1 : 0, keptAt: kept))
+        safety?.report(DataProblem(what: recovered.map { tr("Evento \($0.eventName)") } ?? tr("Evento \(folder.lastPathComponent)"), recovered: recovered == nil ? 0 : 1, lost: recovered == nil ? 1 : 0, keptAt: kept))
         return recovered
     }
 
@@ -212,7 +212,7 @@ public final class SessionStore: @unchecked Sendable {
         known.order = order
 
         if lost > 0 || lostWork {
-            safety?.report(DataProblem(what: "Fotos do evento \(name)", recovered: known.photos.count, lost: lost, keptAt: damaged))
+            safety?.report(DataProblem(what: tr("Fotos do evento \(name)"), recovered: known.photos.count, lost: lost, keptAt: damaged))
         }
         return known
     }
@@ -235,7 +235,7 @@ public final class SessionStore: @unchecked Sendable {
         let previous = decode(folder.appendingPathComponent("choices-previous.json"))
         guard fileManager.fileExists(atPath: url.path) else { return previous.map { ($0, true) } }
         let kept = safety?.setAside(url)
-        safety?.report(DataProblem(what: "Escolhas do evento \(eventName)", recovered: previous?.count ?? 0, lost: previous == nil ? 1 : 0, keptAt: kept))
+        safety?.report(DataProblem(what: tr("Escolhas do evento \(eventName)"), recovered: previous?.count ?? 0, lost: previous == nil ? 1 : 0, keptAt: kept))
         return (previous ?? [:], true)
     }
 
@@ -519,7 +519,7 @@ public final class SessionStore: @unchecked Sendable {
         guard let data = try? Data(contentsOf: url) else { return nil }
         guard var session = try? DataCoding.decoder().decode(ImportSession.self, from: data) else {
             let kept = safety?.setAside(url)
-            safety?.report(DataProblem(what: "Evento \(id.uuidString)", recovered: 0, lost: 1, keptAt: kept))
+            safety?.report(DataProblem(what: tr("Evento \(id.uuidString)"), recovered: 0, lost: 1, keptAt: kept))
             return nil
         }
         if isLate, let current = load(id), !current.photos.isEmpty || session.photos.isEmpty {

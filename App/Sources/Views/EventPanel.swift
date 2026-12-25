@@ -12,9 +12,9 @@ struct EventPanel: View {
 
         var label: String {
             switch self {
-            case .photo: return "Foto"
-            case .selection: return "Seleção"
-            case .editing: return "Edição"
+            case .photo: return tr("Foto")
+            case .selection: return tr("Seleção")
+            case .editing: return tr("Edição")
             }
         }
     }
@@ -176,7 +176,7 @@ private struct PhotoPanel: View {
     private var edit: some View {
         if isEditedInLightroom {
             Section {
-                LabeledContent("Edição", value: "Sua, no Lightroom")
+                LabeledContent("Edição", value: tr("Sua, no Lightroom"))
             } footer: {
                 Text("O app não mexe nesta foto.")
             }
@@ -267,7 +267,7 @@ private struct SeveralPhotosPanel: View {
                 VerdictPicker(verdict: group.verdict) { model.setVerdict($0, for: photos.map(\.id), in: session.id) }
                 LabeledContent("Mantidas", value: Format.number(group.kept))
                 LabeledContent("Rejeitadas", value: Format.number(group.rejected))
-                LabeledContent("Revisadas", value: "\(Format.number(group.reviewed)) de \(Format.number(group.count))")
+                LabeledContent("Revisadas", value: tr("\(Format.number(group.reviewed)) de \(Format.number(group.count))"))
                 if group.reviewed > 0 {
                     Button("Voltar às decisões do app") { model.setVerdict(nil, for: photos.map(\.id), in: session.id) }
                         .buttonStyle(.link)
@@ -370,7 +370,7 @@ private struct PhotoDetails: View {
             Section("Expressão do rosto maior") {
                 let expression = ExpressionScorer.assess(face, typicalOpenness: nil, thresholds: .forRigor(.balanced))
                 LabeledContent("Olhos", value: eyes(face, expression))
-                if face.smile != nil { LabeledContent("Sorriso", value: expression.smiling ? "Sim" : "Não") }
+                if face.smile != nil { LabeledContent("Sorriso", value: expression.smiling ? tr("Sim") : tr("Não")) }
                 if face.mouthOpenness != nil { LabeledContent("Boca", value: mouth(face, expression)) }
                 if let quality = face.captureQuality { LabeledContent("Qualidade do rosto", value: Format.percent(quality)) }
                 if face.isProfile {
@@ -397,7 +397,7 @@ private struct PhotoDetails: View {
         Section("Medições") {
             if let decision = photo.decision, let focus = decision.focus {
                 LabeledContent(focusLabel(analysis)) {
-                    Text(decision.focusThreshold.map { "\(Format.percent(focus)) (mínimo \(Format.percent($0)))" } ?? Format.percent(focus))
+                    Text(decision.focusThreshold.map { tr("\(Format.percent(focus)) (mínimo \(Format.percent($0)))") } ?? Format.percent(focus))
                         .monospacedDigit()
                 }
             }
@@ -413,36 +413,36 @@ private struct PhotoDetails: View {
                 }
             }
             if let aesthetic = analysis.aestheticScore { LabeledContent("Nota estética", value: Format.decimal(aesthetic)) }
-            if let score = photo.decision?.score { LabeledContent("Nota no evento", value: "\(Int((score * 100).rounded())) de 100") }
+            if let score = photo.decision?.score { LabeledContent("Nota no evento", value: tr("\(Int((score * 100).rounded())) de 100")) }
         }
     }
 
     private func focusLabel(_ analysis: PhotoAnalysis) -> String {
         switch model.cullingSettings(for: session).focusTarget {
-        case .eyes: return analysis.prominentFaces().contains { $0.eyeFocus != nil } ? "Foco no olho" : "Foco no rosto"
-        case .face: return "Foco no rosto"
-        case .photo: return "Foco"
+        case .eyes: return analysis.prominentFaces().contains { $0.eyeFocus != nil } ? tr("Foco no olho") : tr("Foco no rosto")
+        case .face: return tr("Foco no rosto")
+        case .photo: return tr("Foco")
         }
     }
 
     private func description(of color: ColorStats) -> String {
-        if color.isNearlyMonochrome { return "Quase sem cor" }
+        if color.isNearlyMonochrome { return tr("Quase sem cor") }
         if color.strangeColorScore >= 0.45 {
-            if let hue = color.dominantHue, color.strongColorFraction > 0.15 { return "Estranha (luz \(Format.hueName(hue)))" }
-            return "Estranha (pele fora do tom)"
+            if let hue = color.dominantHue, color.strongColorFraction > 0.15 { return tr("Estranha (luz \(Format.hueName(hue)))") }
+            return tr("Estranha (pele fora do tom)")
         }
-        if let hue = color.dominantHue, color.strongColorFraction > 0.2 { return "Luz \(Format.hueName(hue)) forte" }
-        return color.saturation > 0.3 ? "Saturada" : "Natural"
+        if let hue = color.dominantHue, color.strongColorFraction > 0.2 { return tr("Luz \(Format.hueName(hue)) forte") }
+        return color.saturation > 0.3 ? tr("Saturada") : tr("Natural")
     }
 
     private func eyes(_ face: FaceInfo, _ expression: ExpressionAssessment) -> String {
-        guard let openness = face.eyeOpenness else { return "Não deu para medir" }
-        if openness < CullingThresholds.forRigor(.balanced).closedEyeOpenness { return "Fechados" }
-        return expression.halfBlink ? "Semicerrados" : "Abertos"
+        guard let openness = face.eyeOpenness else { return tr("Não deu para medir") }
+        if openness < CullingThresholds.forRigor(.balanced).closedEyeOpenness { return tr("Fechados") }
+        return expression.halfBlink ? tr("Semicerrados") : tr("Abertos")
     }
 
     private func mouth(_ face: FaceInfo, _ expression: ExpressionAssessment) -> String {
-        if expression.awkwardMouth { return "Torta, no meio de uma palavra" }
-        return (face.mouthOpenness ?? 0) > 0.18 ? "Aberta" : "Fechada"
+        if expression.awkwardMouth { return tr("Torta, no meio de uma palavra") }
+        return (face.mouthOpenness ?? 0) > 0.18 ? tr("Aberta") : tr("Fechada")
     }
 }

@@ -98,7 +98,7 @@ public extension AppModel {
                 try await self?.mac.eject(card.volume)
                 self?.refreshCards(announce: false)
             } catch {
-                self?.alert = AppAlert(title: "Não foi possível ejetar \(card.name)", message: error.localizedDescription)
+                self?.alert = AppAlert(title: tr("Não foi possível ejetar \(card.name)"), message: error.localizedDescription)
             }
         }
     }
@@ -294,7 +294,7 @@ public extension AppModel {
 extension AppModel {
     private func begin(_ id: UUID) {
         if running.isEmpty {
-            mac.keepAwake(display: preferences.keepDisplayAwake && power.onAC && glowPolicy.enabled, reason: "Importando e analisando fotos")
+            mac.keepAwake(display: preferences.keepDisplayAwake && power.onAC && glowPolicy.enabled, reason: tr("Importando e analisando fotos"))
         }
         if running[id] == nil {
             running[id] = EventWork()
@@ -365,7 +365,7 @@ extension AppModel {
                     running[id]?.failure = error.localizedDescription
                 } else {
                     // As outras fotos do evento continuam.
-                    alert = AppAlert(title: "O cartão não foi copiado", message: error.localizedDescription)
+                    alert = AppAlert(title: tr("O cartão não foi copiado"), message: error.localizedDescription)
                 }
                 if case .noPhotos? = error as? JobError { unfinishedCopies[id]?.removeAll { $0.id == order.id } }
             }
@@ -376,16 +376,16 @@ extension AppModel {
     /// O que dizer quando a cópia termina sem todas as fotos.
     nonisolated static func missingPhotos(_ result: PhotoIntake.Result) -> AppAlert {
         let missing = result.missing, isOne = missing.count == 1
-        let title = isOne ? "1 foto não foi copiada" : "\(Format.photos(missing.count)) não foram copiadas"
+        let title = isOne ? tr("1 foto não foi copiada") : tr("\(Format.photos(missing.count)) não foram copiadas")
         if let reason = result.interruption {
-            return AppAlert(title: title, message: "\(reason) Conecte o cartão de novo e clique em Importar: o app copia só o que falta. As fotos que chegaram já estão sendo analisadas.")
+            return AppAlert(title: title, message: tr("\(reason) Conecte o cartão de novo e clique em Importar: o app copia só o que falta. As fotos que chegaram já estão sendo analisadas."))
         }
         var list = missing.prefix(3).map { "\($0.name): \($0.reason)" }
-        if missing.count > 3 { list.append("e mais \(Format.number(missing.count - 3))") }
-        return AppAlert(
-            title: title,
-            message: list.joined(separator: "\n") + "\n\nAntes de formatar o cartão, veja se dá para salvar \(isOne ? "esta foto" : "estas fotos") de outro jeito. As outras já estão no Mac, e a análise continua."
-        )
+        if missing.count > 3 { list.append(tr("e mais \(Format.number(missing.count - 3))")) }
+        let advice = isOne
+            ? tr("Antes de formatar o cartão, veja se dá para salvar esta foto de outro jeito. As outras já estão no Mac, e a análise continua.")
+            : tr("Antes de formatar o cartão, veja se dá para salvar estas fotos de outro jeito. As outras já estão no Mac, e a análise continua.")
+        return AppAlert(title: title, message: list.joined(separator: "\n") + "\n\n" + advice)
     }
 
     /// A cópia foi conferida: o cartão já pode sair, mesmo com a análise no meio.
@@ -396,7 +396,7 @@ extension AppModel {
                 self?.log.write("cartão ejetado depois da cópia")
                 self?.refreshCards(announce: false)
             } catch {
-                self?.alert = AppAlert(title: "A cópia terminou, mas o cartão não foi ejetado", message: "\(error.localizedDescription)\n\nAs fotos já estão no Mac. Ejete o cartão pelo app ou pelo Finder antes de tirar.")
+                self?.alert = AppAlert(title: tr("A cópia terminou, mas o cartão não foi ejetado"), message: tr("\(error.localizedDescription)\n\nAs fotos já estão no Mac. Ejete o cartão pelo app ou pelo Finder antes de tirar."))
             }
         }
     }
@@ -473,8 +473,8 @@ extension AppModel {
                 running[id]?.failure = error.localizedDescription
                 if case .hanging? = error as? JobError {
                     alert = AppAlert(
-                        title: "A análise parou",
-                        message: "O macOS parou de responder em várias fotos seguidas. O que já foi analisado está guardado.\n\nReinicie o Mac e clique em Continuar. Se acontecer de novo, use Ajuda > Salvar Diagnóstico."
+                        title: tr("A análise parou"),
+                        message: tr("O macOS parou de responder em várias fotos seguidas. O que já foi analisado está guardado.\n\nReinicie o Mac e clique em Continuar. Se acontecer de novo, use Ajuda > Salvar Diagnóstico.")
                     )
                 }
             }
@@ -521,7 +521,7 @@ extension AppModel {
             live[id] = nil
             unfinishedCopies[id] = nil
             dropEvent(id)
-            if let failure = work.failure { alert = AppAlert(title: "A importação não começou", message: failure) }
+            if let failure = work.failure { alert = AppAlert(title: tr("A importação não começou"), message: failure) }
             return
         }
         let isComplete = !work.isPaused && work.failure == nil
@@ -542,8 +542,8 @@ extension AppModel {
         guard let session = session(id) else { return }
         log.write("\(ActivityLog.label(id)): pronto, \(session.summary.kept) mantidas, \(session.summary.rejected) rejeitadas, \(session.summary.failed) com erro")
         var body = "\(Format.kept(session.summary.kept)), \(Format.rejected(session.summary.rejected))."
-        if session.summary.failed > 0 { body += " \(Format.photos(session.summary.failed)) com erro." }
-        mac.notify(title: "\(session.eventName) está pronto", body: body + " Já pode abrir no Lightroom.")
+        if session.summary.failed > 0 { body += tr(" \(Format.photos(session.summary.failed)) com erro.") }
+        mac.notify(title: tr("\(session.eventName) está pronto"), body: body + tr(" Já pode abrir no Lightroom."))
         checkLightroomEdits(id)
         // Você revisou enquanto o app analisava: o seu critério pode mudar as que faltam.
         Task { await offerCriterion(id) }

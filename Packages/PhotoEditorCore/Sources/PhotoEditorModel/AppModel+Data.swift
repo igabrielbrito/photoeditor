@@ -24,9 +24,9 @@ public extension AppModel {
                 return nil
             }
             if let error {
-                self?.alert = AppAlert(title: "Não foi possível exportar", message: error)
+                self?.alert = AppAlert(title: tr("Não foi possível exportar"), message: error)
             } else {
-                self?.alert = AppAlert(title: "Exportado", message: "Os seus perfis, com presets, exemplos e revisões, estão em “\(target.lastPathComponent)”.")
+                self?.alert = AppAlert(title: tr("Exportado"), message: tr("Os seus perfis, com presets, exemplos e revisões, estão em “\(target.lastPathComponent)”."))
             }
         }
     }
@@ -40,7 +40,7 @@ public extension AppModel {
     /// Traz de volta os perfis de uma cópia. Os de agora vão para uma cópia antes.
     func restoreProfiles(from backup: URL) {
         guard learning == nil, training == nil else {
-            alert = AppAlert(title: "O app está aprendendo", message: "Espere terminar para restaurar uma cópia.")
+            alert = AppAlert(title: tr("O app está aprendendo"), message: tr("Espere terminar para restaurar uma cópia."))
             return
         }
         let safety = safety, store = profileStore
@@ -49,15 +49,15 @@ public extension AppModel {
             guard let self else { return }
             switch outcome {
             case let .failure(error):
-                self.alert = AppAlert(title: "Não foi possível restaurar", message: error.localizedDescription)
+                self.alert = AppAlert(title: tr("Não foi possível restaurar"), message: error.localizedDescription)
             case let .success(found) where found.isEmpty:
-                self.alert = AppAlert(title: "Não é uma cópia do app", message: "Escolha uma pasta exportada em Ajustes ou uma das cópias automáticas.")
+                self.alert = AppAlert(title: tr("Não é uma cópia do app"), message: tr("Escolha uma pasta exportada em Ajustes ou uma das cópias automáticas."))
             case let .success(found):
                 store.releaseCaches()
                 self.profiles = await Disk.run { store.loadAll() }
                 for profile in self.profiles { self.loadKnowledge(of: profile.id) }
                 Task { await self.profilesCameBack(found.map(\.id)) }
-                self.alert = AppAlert(title: "Cópia restaurada", message: found.count == 1 ? "O perfil “\(found[0].name)” voltou ao que era." : "\(found.count) perfis voltaram ao que eram.")
+                self.alert = AppAlert(title: tr("Cópia restaurada"), message: found.count == 1 ? tr("O perfil “\(found[0].name)” voltou ao que era.") : tr("\(found.count) perfis voltaram ao que eram."))
             }
         }
     }
@@ -75,7 +75,7 @@ public extension AppModel {
     // MARK: - Diagnóstico
 
     /// Nome sugerido para o arquivo do diagnóstico.
-    var diagnosticsName: String { "Diagnóstico \(place.name) \(Self.day.string(from: Date())).zip" }
+    var diagnosticsName: String { tr("Diagnóstico \(place.name) \(Self.day.string(from: Date())).zip") }
 
     /// Junta o registro, as versões e os relatórios de travas num arquivo .zip.
     /// Não leva fotos, nomes de eventos nem de pessoas.
@@ -104,9 +104,9 @@ public extension AppModel {
                 }
             }
             if let error {
-                self?.alert = AppAlert(title: "Não foi possível salvar o diagnóstico", message: error)
+                self?.alert = AppAlert(title: tr("Não foi possível salvar o diagnóstico"), message: error)
             } else {
-                self?.alert = AppAlert(title: "Diagnóstico salvo", message: "O arquivo “\(file.lastPathComponent)” não leva fotos nem nomes. Nada foi enviado: mande para quem cuida do app.")
+                self?.alert = AppAlert(title: tr("Diagnóstico salvo"), message: tr("O arquivo “\(file.lastPathComponent)” não leva fotos nem nomes. Nada foi enviado: mande para quem cuida do app."))
             }
         }
     }

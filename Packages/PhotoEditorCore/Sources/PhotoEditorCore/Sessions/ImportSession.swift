@@ -179,7 +179,7 @@ extension ImportSession: Codable {
         let created: Date = c.value(.createdAt, or: Date())
         self.init(
             id: try c.decode(UUID.self, forKey: .id),
-            eventName: c.value(.eventName, or: "Evento"),
+            eventName: c.value(.eventName, or: tr("Evento")),
             folderPath: try c.decode(String.self, forKey: .folderPath),
             profileID: c.value(.profileID, or: UUID()),
             createdAt: created,

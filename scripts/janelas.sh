@@ -18,7 +18,7 @@ failed=0
 for name in "${screens[@]}"; do
   notes="$OUT/$name.txt"
   start=$(date "+%Y-%m-%d %H:%M:%S")
-  open -n --stderr "$OUT/$name.err" "$APP" --args --demo --screen "$name" --window-test "$notes" \
+  open -n --stderr "$OUT/$name.err" "$APP" --args -AppleLanguages "(pt-BR)" --demo --screen "$name" --window-test "$notes" \
     -NSViewLayoutFeedbackLoopDebuggingThreshold 100
   sleep 2
   for _ in $(seq 1 180); do

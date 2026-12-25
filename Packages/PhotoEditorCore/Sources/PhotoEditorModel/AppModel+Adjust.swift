@@ -55,11 +55,13 @@ public extension AppModel {
     /// ficam, e as fotos editadas no Lightroom só mudam se você pedir.
     func reprocess(_ id: UUID, replacingEdits: Bool = false) {
         guard canEdit(id, orThen: { [weak self] in self?.reprocess(id, replacingEdits: replacingEdits) }) else { return }
-        replan(id, name: "Refazer Evento", selecting: true, replacingEdits: replacingEdits) { [weak self] report in
+        replan(id, name: tr("Refazer Evento"), selecting: true, replacingEdits: replacingEdits) { [weak self] report in
             guard report.protected > 0, !replacingEdits else { return }
             self?.alert = AppAlert(
-                title: "Evento atualizado",
-                message: "\(Format.photos(report.protected)) com edição sua no Lightroom \(report.protected == 1 ? "ficou como estava" : "ficaram como estavam"). O resto foi atualizado."
+                title: tr("Evento atualizado"),
+                message: report.protected == 1
+                    ? tr("1 foto com edição sua no Lightroom ficou como estava. O resto foi atualizado.")
+                    : tr("\(Format.photos(report.protected)) com edição sua no Lightroom ficaram como estavam. O resto foi atualizado.")
             )
         }
     }
@@ -101,7 +103,7 @@ public extension AppModel {
             event.editingEnabled = choice.editingEnabled == newProfile.editing.enabled && event.editingEnabled == nil ? nil : choice.editingEnabled
         }
         if session.profileID != choice.profileID { moveLessons(of: id) }
-        replan(id, name: "Ajustar Edição", group: group, replacingEdits: replacingEdits)
+        replan(id, name: tr("Ajustar Edição"), group: group, replacingEdits: replacingEdits)
     }
 
     // MARK: - Ajustar a seleção
@@ -113,7 +115,7 @@ public extension AppModel {
 
     /// Refaz só a seleção do evento com outras configurações (usa a análise
     /// guardada, então é rápido). Suas decisões não mudam.
-    func applyCulling(_ settings: CullingSettings, to id: UUID, name: String = "Ajustar Seleção", group: UUID? = nil) {
+    func applyCulling(_ settings: CullingSettings, to id: UUID, name: String = tr("Ajustar Seleção"), group: UUID? = nil) {
         guard canEdit(id, orThen: { [weak self] in self?.applyCulling(settings, to: id, name: name, group: group) }) else { return }
         guard canAdjust(id), let session = session(id), let profile = profile(of: session) else { return }
         remember(id)
@@ -162,7 +164,7 @@ extension AppModel {
     func replan(_ id: UUID, name: String, group: UUID? = nil, selecting: Bool = false, replacingEdits: Bool = false, completion: (@MainActor (SidecarBatch.Report) -> Void)? = nil) -> Bool {
         guard canAdjust(id), let session = session(id) else { return false }
         guard profile(session.profileID) != nil else {
-            alert = AppAlert(title: "O perfil deste evento foi apagado", message: "Escolha outro em Ajustar Edição para refazer a pré-edição.")
+            alert = AppAlert(title: tr("O perfil deste evento foi apagado"), message: tr("Escolha outro em Ajustar Edição para refazer a pré-edição."))
             choicesBefore[id] = nil
             return false
         }

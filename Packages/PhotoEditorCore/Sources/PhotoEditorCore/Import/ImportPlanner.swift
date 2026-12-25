@@ -217,33 +217,33 @@ public enum CopyFailure: Equatable, Sendable {
 
     public static func classify(_ error: Error, sourceIsThere: Bool, destinationIsThere: Bool = true) -> CopyFailure {
         if !sourceIsThere { return .stop(sourceGone) }
-        if !destinationIsThere { return .stop("A pasta de destino não está mais disponível.") }
+        if !destinationIsThere { return .stop(tr("A pasta de destino não está mais disponível.")) }
         if let error = error as? FileCopyError {
             switch error {
-            case .verificationFailed: return .file("a cópia não ficou igual ao original")
-            case .cannotOpen: return .file("não deu para abrir o arquivo no cartão")
-            case .destinationExists: return .file("já existe um arquivo com esse nome na pasta")
+            case .verificationFailed: return .file(tr("a cópia não ficou igual ao original"))
+            case .cannotOpen: return .file(tr("não deu para abrir o arquivo no cartão"))
+            case .destinationExists: return .file(tr("já existe um arquivo com esse nome na pasta"))
             }
         }
         var current: NSError? = error as NSError
         while let found = current {
             if found.domain == NSCocoaErrorDomain, found.code == CocoaError.fileWriteOutOfSpace.rawValue { return .stop(Self.diskFull) }
-            if found.domain == NSCocoaErrorDomain, found.code == CocoaError.fileWriteVolumeReadOnly.rawValue { return .stop("O disco de destino não aceita gravação.") }
+            if found.domain == NSCocoaErrorDomain, found.code == CocoaError.fileWriteVolumeReadOnly.rawValue { return .stop(tr("O disco de destino não aceita gravação.")) }
             if found.domain == NSPOSIXErrorDomain {
                 switch Int32(found.code) {
                 case ENOSPC, EDQUOT: return .stop(Self.diskFull)
-                case EROFS: return .stop("O disco de destino não aceita gravação.")
+                case EROFS: return .stop(tr("O disco de destino não aceita gravação."))
                 default: break
                 }
             }
             current = found.userInfo[NSUnderlyingErrorKey] as? NSError
         }
-        return .file("não deu para ler o arquivo no cartão")
+        return .file(tr("não deu para ler o arquivo no cartão"))
     }
 
-    static let diskFull = "O disco do Mac encheu durante a cópia."
-    static let sourceGone = "O cartão foi desconectado durante a cópia."
-    static let sourceHanging = "O leitor de cartão parou de responder durante a cópia."
+    static let diskFull = tr("O disco do Mac encheu durante a cópia.")
+    static let sourceGone = tr("O cartão foi desconectado durante a cópia.")
+    static let sourceHanging = tr("O leitor de cartão parou de responder durante a cópia.")
 }
 
 /// A ordem da cópia: cada arquivo uma vez e, no fim, mais uma tentativa nos

@@ -109,7 +109,7 @@ private struct EventTimelineView: View {
     /// O nome de quem fotografou com cada câmera, na ordem da linha do tempo.
     private var names: [String] {
         timeline.cameras.map { key in
-            session.summary.cameras.first { $0.id == key }.map { model.photographer($0.identity, in: session) } ?? "Câmera sem nome"
+            session.summary.cameras.first { $0.id == key }.map { model.photographer($0.identity, in: session) } ?? tr("Câmera sem nome")
         }
     }
 
@@ -117,7 +117,7 @@ private struct EventTimelineView: View {
     private var spokenPlace: String {
         let shown = screen.scroll.visible, axis = timeline.axis
         let from = axis.date(at: timeline.position(ofShown: shown.lowerBound)), to = axis.date(at: timeline.position(ofShown: shown.upperBound))
-        return "das \(Format.time(from)) às \(Format.time(to))"
+        return tr("das \(Format.time(from)) às \(Format.time(to))")
     }
 
     // MARK: - Mouse e trackpad
@@ -318,10 +318,10 @@ struct TimelineGuides: View {
             }
             if let lens = Self.lens(timeline, visible: scroll.visible, width: Double(size.width)) {
                 let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+                // Sem vidro: ele tapa as barras, e é por elas que a lente serve.
                 shape
-                    .fill(.primary.opacity(0.07))
-                    .strokeBorder(.primary.opacity(0.16), lineWidth: 1)
-                    .glassEffect(.clear, in: shape)
+                    .fill(.primary.opacity(0.06))
+                    .strokeBorder(.primary.opacity(0.32), lineWidth: 1.5)
                     .frame(width: lens.width, height: size.height + 10)
                     .position(x: lens.x + lens.width / 2, y: size.height / 2)
             }

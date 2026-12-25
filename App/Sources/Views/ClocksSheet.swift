@@ -108,7 +108,7 @@ struct ClocksSheet: View {
                 if abs(bench.difference - suggestion.offset) < 0.5 {
                     Text("As duas estão na mesma hora, pelas fotos quase iguais. Confira em outro momento, se quiser.")
                 } else {
-                    Text("Pelas fotos quase iguais, o relógio de \(name(bench.other, bench)) está \(Format.clock(suggestion.offset)).")
+                    Text("Pelas fotos quase iguais, o relógio de \(name(bench.other, bench)) está \(Format.unbroken(Format.clock(suggestion.offset))).")
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 6) {
@@ -145,7 +145,7 @@ struct ClocksSheet: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 1) {
                     cameraPicker(side, bench)
-                    Text(isReference ? "Hora certa" : (bench.difference == 0 ? "Como a câmera gravou" : Format.sentenceStart(Format.clock(bench.difference))))
+                    Text(isReference ? tr("Hora certa") : (bench.difference == 0 ? tr("Como a câmera gravou") : Format.sentenceStart(Format.clock(bench.difference))))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -280,28 +280,25 @@ struct ClocksSheet: View {
         HStack(spacing: 10) {
             Text("Ajuste fino")
                 .foregroundStyle(.secondary)
-            Button("1 segundo antes", systemImage: "minus") { self.bench?.nudge(by: -1) }
-                .help("As fotos desta câmera vão 1 segundo para trás")
-            Text(Format.clock(bench.difference))
-                .monospacedDigit()
-                .contentTransition(.numericText())
-                .frame(minWidth: 150)
-            Button("1 segundo depois", systemImage: "plus") { self.bench?.nudge(by: 1) }
-                .help("As fotos desta câmera vão 1 segundo para a frente")
+            Stepper {
+                Text(Format.clock(bench.difference))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+            } onIncrement: {
+                self.bench?.nudge(by: 1)
+            } onDecrement: {
+                self.bench?.nudge(by: -1)
+            }
+            .help("As fotos desta câmera andam 1 segundo de cada vez")
             Spacer()
             Button("É o Mesmo Momento", systemImage: bench.isSameMoment ? "checkmark" : "link") {
                 withAnimation(.smooth(duration: 0.25)) { self.bench?.match() }
             }
-            .labelStyle(.titleAndIcon)
             .buttonStyle(.glassProminent)
             .controlSize(.large)
             .disabled(bench.isSameMoment)
             .help("As duas fotos são do mesmo instante: o app acerta as outras por elas")
         }
-        .labelStyle(.iconOnly)
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.circle)
-        .buttonRepeatBehavior(.enabled)
     }
 }
 

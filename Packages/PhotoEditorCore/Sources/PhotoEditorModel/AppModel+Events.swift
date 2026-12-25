@@ -100,7 +100,7 @@ public extension AppModel {
 extension AppModel {
     private func forgetNow(_ id: UUID) async {
         guard let name = session(id)?.eventName, let folder = await takeEventOut(id) else { return }
-        record(UndoStep(name: "Remover \(name.isEmpty ? "Evento" : "“\(name)”") da Lista", change: .bringBack(id, from: folder)))
+        record(UndoStep(name: name.isEmpty ? tr("Remover Evento da Lista") : tr("Remover “\(name)” da Lista"), change: .bringBack(id, from: folder)))
     }
 
     // MARK: - Mudar um evento
@@ -258,7 +258,7 @@ extension AppModel {
             log.write("não salvou \(failures.count) eventos: \(reason)")
             if !saveTroubleShown {
                 saveTroubleShown = true
-                alert = AppAlert(title: "Não foi possível salvar", message: "\(reason)\n\nO app continua tentando. Libere espaço no Mac antes de fechar o app, para não perder as últimas escolhas.")
+                alert = AppAlert(title: tr("Não foi possível salvar"), message: tr("\(reason)\n\nO app continua tentando. Libere espaço no Mac antes de fechar o app, para não perder as últimas escolhas."))
             }
             scheduleSave(after: .seconds(15))
         } else if pendingSaves.isEmpty {
@@ -295,8 +295,8 @@ extension AppModel {
         guard !problems.isEmpty else { return }
         for problem in problems { log.write("arquivo com defeito: recuperados \(problem.recovered ?? 0), perdidos \(problem.lost ?? 0)") }
         alert = AppAlert(
-            title: problems.count == 1 ? "Um arquivo do app estava com defeito" : "\(problems.count) arquivos do app estavam com defeito",
-            message: problems.prefix(6).map(\.text).joined(separator: "\n\n") + "\n\nOs arquivos originais ficaram guardados."
+            title: problems.count == 1 ? tr("Um arquivo do app estava com defeito") : tr("\(problems.count) arquivos do app estavam com defeito"),
+            message: problems.prefix(6).map(\.text).joined(separator: "\n\n") + tr("\n\nOs arquivos originais ficaram guardados.")
         )
     }
 
@@ -326,7 +326,7 @@ extension AppModel {
             return nil
         }
         if let error {
-            alert = AppAlert(title: "Não foi possível remover o evento", message: error)
+            alert = AppAlert(title: tr("Não foi possível remover o evento"), message: error)
             return nil
         }
         dropEvent(id)

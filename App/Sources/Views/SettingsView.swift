@@ -29,6 +29,7 @@ private struct GeneralSettings: View {
     @Environment(Preferences.self) private var preferences
     @State private var launchAtLogin = LaunchAtLogin.isEnabled
     @State private var launchError: String?
+    @State private var language = LanguageChoice.saved(for: AppInfo.bundleIdentifier)
 
     var body: some View {
         @Bindable var preferences = preferences
@@ -52,6 +53,7 @@ private struct GeneralSettings: View {
                 }
                 Toggle("Mostrar o ícone na barra de menus", isOn: $preferences.showMenuBarIcon)
             }
+            languageSection
             Section {
                 Toggle(isOn: $preferences.checkForUpdates) {
                     Text("Procurar atualizações automaticamente")
@@ -83,6 +85,28 @@ private struct GeneralSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// O idioma só muda quando o app abre de novo: a linha com o botão aparece
+    /// enquanto a escolha for diferente do que está na tela.
+    private var languageSection: some View {
+        let mac = AppInfo.macLanguages
+        return Section {
+            Picker("Idioma", selection: $language) {
+                ForEach(LanguageChoice.allCases) { Text($0.label(mac: mac)).tag($0) }
+            }
+            .onChange(of: language) { language.save() }
+            if language.language(mac: mac) != AppLanguage.current {
+                LabeledContent {
+                    Button("Reabrir Agora") { AppLocation.reopen(model) }
+                        .disabled(model.isWorking)
+                } label: {
+                    Text("O idioma muda quando o app abrir de novo")
+                    if model.isWorking { Text("Dá para reabrir quando a importação terminar.") }
+                }
+            }
+        }
+        .animation(.smooth(duration: 0.25), value: language)
     }
 
     private func setLaunchAtLogin() {
@@ -131,7 +155,7 @@ private struct AnalysisSettings: View {
                     ForEach(AnalysisSpeed.allCases) { Text($0.label).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                LabeledContent("Agora", value: "\(model.analysisPlan.label) · \(Format.photos(model.analysisPlan.concurrency)) ao mesmo tempo")
+                LabeledContent("Agora", value: tr("\(model.analysisPlan.label) · \(Format.photos(model.analysisPlan.concurrency)) ao mesmo tempo"))
                 Toggle(isOn: $preferences.quickAnalysis) {
                     Text("Começar os eventos com a análise rápida")
                     Text("Pula a pose das pessoas, o contorno do corpo e a nota estética. Dá para mudar em cada evento, ao importar.")
@@ -165,9 +189,9 @@ private struct AnalysisSettings: View {
 
     private var glow: String {
         let policy = model.glowPolicy
-        guard policy.enabled else { return "Desligada" }
-        var parts = [model.power.onAC ? "na tomada" : "na bateria", "\(policy.frameRate) Hz", policy.hdr ? "com HDR" : "sem HDR"]
-        if model.power.lowPowerMode { parts.append("Modo de Pouca Energia") }
+        guard policy.enabled else { return tr("Desligada") }
+        var parts = [model.power.onAC ? tr("na tomada") : tr("na bateria"), tr("\(policy.frameRate) Hz"), policy.hdr ? tr("com HDR") : tr("sem HDR")]
+        if model.power.lowPowerMode { parts.append(tr("Modo de Pouca Energia")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -182,7 +206,7 @@ private struct FolderSettings: View {
             Section {
                 LabeledContent("Pastas de evento") {
                     FolderButton(path: preferences.destinationRootPath) {
-                        if let url = Finder.chooseFolder(title: "Onde criar as pastas de evento?", startingAt: preferences.destinationRoot).first {
+                        if let url = Finder.chooseFolder(title: tr("Onde criar as pastas de evento?"), startingAt: preferences.destinationRoot).first {
                             preferences.destinationRootPath = url.path
                         }
                     }
@@ -201,8 +225,8 @@ private struct FolderSettings: View {
             Section {
                 LabeledContent("Pastas de exportação") {
                     HStack {
-                        FolderButton(path: preferences.exportRootPath ?? "Não definida") {
-                            if let url = Finder.chooseFolder(title: "Onde criar as pastas de exportação?").first {
+                        FolderButton(path: preferences.exportRootPath ?? tr("Não definida")) {
+                            if let url = Finder.chooseFolder(title: tr("Onde criar as pastas de exportação?")).first {
                                 preferences.exportRootPath = url.path
                             }
                         }
@@ -243,13 +267,13 @@ private struct DataSettings: View {
             Section {
                 LabeledContent("Última cópia") {
                     if let info {
-                        Text(info.backups.first.map { Format.relativeDay($0.date) } ?? "Ainda nenhuma")
+                        Text(info.backups.first.map { Format.relativeDay($0.date) } ?? tr("Ainda nenhuma"))
                     } else {
                         ProgressView().controlSize(.small)
                     }
                 }
                 if let info, !info.backups.isEmpty {
-                    LabeledContent("Guardadas neste Mac", value: "\(info.backups.count == 1 ? "1 cópia" : "\(info.backups.count) cópias") · \(Format.size(info.backupBytes))")
+                    LabeledContent("Guardadas neste Mac", value: (info.backups.count == 1 ? tr("1 cópia") : tr("\(info.backups.count) cópias")) + " · " + Format.size(info.backupBytes))
                 }
                 LabeledContent("Restaurar uma cópia") {
                     Menu("Escolher…") {
@@ -300,14 +324,16 @@ private struct DataSettings: View {
                 model.restoreProfiles(from: item.url)
             }
         } message: { item in
-            Text(item.profiles.isEmpty
-                ? "Esta pasta não tem perfis do app."
-                : "Volta ao que \(item.profiles.count == 1 ? "era o perfil" : "eram os perfis") \(item.profiles.formatted(.list(type: .and).locale(Format.portuguese))). Os de agora vão para uma cópia antes.")
+            switch item.profiles.count {
+            case 0: Text("Esta pasta não tem perfis do app.")
+            case 1: Text("Volta ao que era o perfil \(item.profiles[0]). O de agora vai para uma cópia antes.")
+            default: Text("Volta ao que eram os perfis \(Format.list(item.profiles)). Os de agora vão para uma cópia antes.")
+            }
         }
     }
 
     private func name(of backup: DataSafety.Backup) -> String {
-        "\(Format.day(backup.date))\(backup.isKept ? " (antes de uma mudança)" : "")"
+        backup.isKept ? tr("\(Format.day(backup.date)) (antes de uma mudança)") : Format.day(backup.date)
     }
 
     private func prepare(_ url: URL, title: String) {
@@ -315,12 +341,12 @@ private struct DataSettings: View {
     }
 
     private func chooseExported() {
-        guard let url = Finder.chooseFolder(title: "Restaurar", message: "Escolha uma pasta criada com “Exportar Tudo…”.", prompt: "Continuar").first else { return }
+        guard let url = Finder.chooseFolder(title: tr("Restaurar"), message: tr("Escolha uma pasta criada com “Exportar Tudo…”."), prompt: tr("Continuar")).first else { return }
         prepare(url, title: "“\(url.lastPathComponent)”")
     }
 
     private func export() {
-        guard let folder = Finder.chooseFolder(title: "Exportar tudo", message: "Escolha onde guardar a pasta com os seus perfis.", prompt: "Exportar").first else { return }
+        guard let folder = Finder.chooseFolder(title: tr("Exportar tudo"), message: tr("Escolha onde guardar a pasta com os seus perfis."), prompt: tr("Exportar")).first else { return }
         MainWindow.show()
         model.exportData(to: folder)
     }
@@ -347,7 +373,7 @@ private struct AboutSettings: View {
                 .padding(.vertical, 4)
             }
             Section {
-                LabeledContent("Canal", value: AppInfo.isDevelopmentBuild ? "Desenvolvimento" : "Produção")
+                LabeledContent("Canal", value: AppInfo.isDevelopmentBuild ? tr("Desenvolvimento") : tr("Produção"))
             } footer: {
                 Label("Tudo acontece neste Mac. Nenhuma foto sai do computador.", systemImage: "lock")
             }

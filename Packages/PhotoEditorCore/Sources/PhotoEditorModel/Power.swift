@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import PhotoEditorCore
 
 /// Tomada/bateria e Modo de Pouca Energia (o app atualiza a cada poucos segundos).
 @Observable
@@ -29,9 +30,9 @@ public struct AnalysisPlan: Sendable, Equatable {
     }
 
     public static func resolve(_ speed: AnalysisSpeed, onAC: Bool, lowPower: Bool, cores: Int = ProcessInfo.processInfo.activeProcessorCount) -> AnalysisPlan {
-        let maximum = AnalysisPlan(concurrency: max(2, cores - 2), priority: .userInitiated, label: "Máxima")
-        let balanced = AnalysisPlan(concurrency: max(2, cores / 2), priority: .medium, label: "Equilibrada")
-        let economic = AnalysisPlan(concurrency: 2, priority: .utility, label: "Econômica")
+        let maximum = AnalysisPlan(concurrency: max(2, cores - 2), priority: .userInitiated, label: tr("Máxima"))
+        let balanced = AnalysisPlan(concurrency: max(2, cores / 2), priority: .medium, label: tr("Equilibrada"))
+        let economic = AnalysisPlan(concurrency: 2, priority: .utility, label: tr("Econômica"))
         switch speed {
         case .maximum: return maximum
         case .economic: return economic
@@ -63,7 +64,7 @@ public struct GlowPolicy: Equatable, Sendable {
         self.label = label
     }
 
-    public static let disabled = GlowPolicy(enabled: false, hdr: false, headroomFactor: 0, frameRate: 0, motion: 0, label: "Desligada")
+    public static let disabled = GlowPolicy(enabled: false, hdr: false, headroomFactor: 0, frameRate: 0, motion: 0, label: tr("Desligada"))
 
     public static func resolve(_ animation: AnalysisAnimation, onAC: Bool, lowPower: Bool, reduceMotion: Bool) -> GlowPolicy {
         switch animation {
@@ -71,7 +72,7 @@ public struct GlowPolicy: Equatable, Sendable {
             return .disabled
         case .simple, .full:
             if lowPower || reduceMotion {
-                return GlowPolicy(enabled: true, hdr: false, headroomFactor: 1, frameRate: 30, motion: reduceMotion ? 0.25 : 0.6, label: "Simples")
+                return GlowPolicy(enabled: true, hdr: false, headroomFactor: 1, frameRate: 30, motion: reduceMotion ? 0.25 : 0.6, label: tr("Simples"))
             }
             let hdr = animation == .full
             return GlowPolicy(
@@ -80,7 +81,7 @@ public struct GlowPolicy: Equatable, Sendable {
                 headroomFactor: hdr ? (onAC ? 1 : 0.6) : 1,
                 frameRate: onAC ? 120 : 60,
                 motion: 1,
-                label: hdr ? "Completa" : "Simples"
+                label: hdr ? tr("Completa") : tr("Simples")
             )
         }
     }

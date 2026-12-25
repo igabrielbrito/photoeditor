@@ -131,9 +131,9 @@ struct ReviewWindow: View {
 
     private func subtitle(_ session: ImportSession) -> String {
         let summary = session.summary
-        let name = session.eventName.isEmpty ? "Sem nome" : session.eventName
-        let left = summary.toReview == 0 ? "tudo revisado" : "\(Format.number(summary.reviewed)) de \(Format.number(summary.decided)) revisadas"
-        return "\(name) · \(left)" + (model.isBusy(sessionID) ? " · análise em andamento" : "")
+        let name = session.eventName.isEmpty ? tr("Sem nome") : session.eventName
+        let left = summary.toReview == 0 ? tr("tudo revisado") : tr("\(Format.number(summary.reviewed)) de \(Format.number(summary.decided)) revisadas")
+        return "\(name) · \(left)" + (model.isBusy(sessionID) ? tr(" · análise em andamento") : "")
     }
 
     // MARK: - Barra de ferramentas
@@ -217,7 +217,7 @@ struct ReviewWindow: View {
                 .font(.title2.weight(.semibold))
             Text(left == 0
                  ? (isBusy ? "As fotos em análise entram aqui quando ficarem prontas." : "\(Format.kept(summary.kept)) e \(Format.rejected(summary.rejected)).")
-                 : "\(Format.photos(left)) \(left == 1 ? "ainda falta" : "ainda faltam") revisar neste evento.")
+                 : (left == 1 ? "Ainda falta revisar 1 foto neste evento." : "Ainda faltam \(Format.photos(left)) para revisar neste evento."))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             if session.status == .ready {
@@ -580,9 +580,9 @@ struct ReviewShortcuts: View {
                 .fixedSize(horizontal: false, vertical: true)
             KeyGuide(place: .review)
             Divider()
-            tip("Leve o ponteiro de um lado para o outro, num movimento só: para a direita mantém, para a esquerda rejeita. Pare um instante antes de cada um.", symbol: "cursorarrow.motionlines")
-            tip("Ou arraste a foto, ou deslize dois dedos no trackpad: ela é decidida quando você solta. Se está sensível demais, ou de menos, mude no menu Mais.", symbol: "hand.draw")
-            tip("A roda do mouse anda pelas fotos sem decidir. Clique numa miniatura para ir até ela.", symbol: "computermouse")
+            tip(tr("Leve o ponteiro de um lado para o outro, num movimento só: para a direita mantém, para a esquerda rejeita. Pare um instante antes de cada um."), symbol: "cursorarrow.motionlines")
+            tip(tr("Ou arraste a foto, ou deslize dois dedos no trackpad: ela é decidida quando você solta. Se está sensível demais, ou de menos, mude no menu Mais."), symbol: "hand.draw")
+            tip(tr("A roda do mouse anda pelas fotos sem decidir. Clique numa miniatura para ir até ela."), symbol: "computermouse")
         }
         .padding(18)
         .frame(width: 400)

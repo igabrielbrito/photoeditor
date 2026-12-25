@@ -170,8 +170,8 @@ public enum LearningTrainer {
         let folds = makeFolds(sample, scenes: layout.flatMap(\.scenes))
         let foldOf = folds.assignment
 
-        progress("Comparando suas fotos", 0.05)
-        let distances = featureDistances(sample) { fraction in progress("Comparando suas fotos", 0.05 + 0.25 * fraction) }
+        progress(tr("Comparando suas fotos"), 0.05)
+        let distances = featureDistances(sample) { fraction in progress(tr("Comparando suas fotos"), 0.05 + 0.25 * fraction) }
 
         var evaluationSettings = settings
         evaluationSettings.enabled = true
@@ -277,7 +277,7 @@ public enum LearningTrainer {
                 for (doublePath, intPath, values) in grids {
                     for value in values {
                         done += 1
-                        progress("Calibrando a comparação", 0.3 + 0.3 * done / steps)
+                        progress(tr("Calibrando a comparação"), 0.3 + 0.3 * done / steps)
                         var candidate = weights
                         if let doublePath { candidate[keyPath: doublePath] = value }
                         if let intPath { candidate[keyPath: intPath] = Int(value) }
@@ -307,7 +307,7 @@ public enum LearningTrainer {
         var corrector: ResidualCorrector?
         var equipment: [EquipmentInsight] = []
         if n >= CorrectorTrainer.minimumExamples {
-            progress("Aprendendo câmeras e lentes", 0.6)
+            progress(tr("Aprendendo câmeras e lentes"), 0.6)
             let training = CorrectorTrainer.train(examples: sample, predictions: firstStep(weights, nearby).map { $0?.settings }, folds: foldOf, foldCount: folds.count, now: now)
             if let trained = training.corrector {
                 let corrected = finalResult(.neighbors, weights, nearby, corrections: training.crossValidated)
@@ -322,13 +322,13 @@ public enum LearningTrainer {
 
         // 2. Modelo treinado: um para cada parte, sem as fotos dela.
         let models = (0..<folds.count).map { fold -> TrainedModel? in
-            progress("Treinando o modelo", 0.6 + 0.25 * Double(fold) / Double(max(folds.count, 1)))
+            progress(tr("Treinando o modelo"), 0.6 + 0.25 * Double(fold) / Double(max(folds.count, 1)))
             let others = (0..<n).filter { foldOf[$0] != fold }.map { sample[$0] }
             return TrainedModel.train(examples: others, presets: presets, now: now, sampleWeight: { sampleWeight($0, context: evaluationContext, typicality: typicality) })
         }
 
         // 3. O resultado final de cada método.
-        progress(folds.grouped ? "Medindo em eventos que ficaram fora do treino" : "Medindo o resultado", 0.86)
+        progress(folds.grouped ? tr("Medindo em eventos que ficaram fora do treino") : tr("Medindo o resultado"), 0.86)
         var evaluations: [(method: PredictionMethod, evaluation: Evaluation)] = [(.neighbors, bestNeighbors)]
         if models.contains(where: { $0 != nil }) {
             evaluations.append((.model, finalResult(.model, weights, nearby, models: models)))
@@ -348,7 +348,7 @@ public enum LearningTrainer {
         }
 
         // 4. Modelo final com todos os exemplos.
-        progress("Treinando o modelo final", 0.92)
+        progress(tr("Treinando o modelo final"), 0.92)
         let finalTypicality = ExampleWeighting.typicality(usable)
         let finalModel = TrainedModel.train(examples: usable, presets: presets, now: now, sampleWeight: { sampleWeight($0, context: evaluationContext, typicality: finalTypicality) })
 
@@ -403,7 +403,7 @@ public enum LearningTrainer {
             report.recent = recent.metrics
             report.recentEventCount = recentFlags.eventCount
         }
-        progress("Pronto", 1)
+        progress(tr("Pronto"), 1)
         return LearningOutcome(report: report, model: finalModel, weights: weights, corrector: corrector)
     }
 

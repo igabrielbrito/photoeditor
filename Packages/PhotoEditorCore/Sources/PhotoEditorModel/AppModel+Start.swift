@@ -31,20 +31,20 @@ public struct Preparation: Equatable, Sendable {
 
     public var title: String {
         switch work {
-        case .converting: return "Preparando os seus eventos para a versão nova…"
-        case .bringing: return "Trazendo os seus dados do PhotoEditor Dev…"
-        case .waiting: return "Feche o PhotoEditor Dev para continuar"
-        case .otherCopy: return "Feche a outra cópia do app para continuar"
+        case .converting: return tr("Preparando os seus eventos para a versão nova…")
+        case .bringing: return tr("Trazendo os seus dados do PhotoEditor Dev…")
+        case .waiting: return tr("Feche o PhotoEditor Dev para continuar")
+        case .otherCopy: return tr("Feche a outra cópia do app para continuar")
         }
     }
 
     public var detail: String {
-        let count = "\(Format.number(min(done + 1, max(total, 1)))) de \(Format.number(max(total, 1)))"
+        let count = tr("\(Format.number(min(done + 1, max(total, 1)))) de \(Format.number(max(total, 1)))")
         switch work {
-        case .converting: return "\(count). Uma cópia de tudo ficou guardada antes."
-        case .bringing: return "\(count). Os originais continuam lá."
-        case .waiting: return "Os seus perfis, eventos e o que o app aprendeu vêm para cá assim que ele fechar."
-        case .otherCopy: return "Ela usa os mesmos dados, e uma gravaria por cima da outra. Os seus eventos abrem aqui assim que ela fechar."
+        case .converting: return tr("\(count). Uma cópia de tudo ficou guardada antes.")
+        case .bringing: return tr("\(count). Os originais continuam lá.")
+        case .waiting: return tr("Os seus perfis, eventos e o que o app aprendeu vêm para cá assim que ele fechar.")
+        case .otherCopy: return tr("Ela usa os mesmos dados, e uma gravaria por cima da outra. Os seus eventos abrem aqui assim que ela fechar.")
         }
     }
 }
@@ -135,8 +135,8 @@ extension AppModel {
             log.write("não fez a cópia de segurança: \(error.localizedDescription)")
             preparing = nil
             alert = AppAlert(
-                title: "Os seus eventos ainda não foram abertos",
-                message: "Antes de passar os seus dados para esta versão, o app guarda uma cópia, e não deu: \(error.localizedDescription)\n\nNada foi alterado. Libere espaço no Mac e abra o app de novo."
+                title: tr("Os seus eventos ainda não foram abertos"),
+                message: tr("Antes de passar os seus dados para esta versão, o app guarda uma cópia, e não deu: \(error.localizedDescription)\n\nNada foi alterado. Libere espaço no Mac e abra o app de novo.")
             )
             return false
         }
@@ -163,8 +163,8 @@ extension AppModel {
         guard failed == 0 else {
             log.write("\(failed) eventos não foram convertidos")
             alert = AppAlert(
-                title: failed == 1 ? "Um evento não abriu nesta versão" : "\(failed) eventos não abriram nesta versão",
-                message: "O original está guardado e nada foi perdido. O app tenta de novo na próxima vez que abrir. Confira se há espaço livre no Mac."
+                title: failed == 1 ? tr("Um evento não abriu nesta versão") : tr("\(failed) eventos não abriram nesta versão"),
+                message: tr("O original está guardado e nada foi perdido. O app tenta de novo na próxima vez que abrir. Confira se há espaço livre no Mac.")
             )
             return false
         }

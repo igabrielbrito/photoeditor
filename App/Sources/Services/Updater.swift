@@ -40,16 +40,16 @@ final class Updater {
 
         var errorDescription: String? {
             switch self {
-            case .server: return "Não foi possível falar com o GitHub agora."
-            case .refused: return "O GitHub não entregou a versão nova agora. Tente de novo daqui a pouco ou baixe pela página de downloads."
-            case .noFile: return "A versão publicada não tem o arquivo do app."
-            case .altered: return "O arquivo baixado não é igual ao que foi publicado, então nada foi instalado. Tente de novo."
-            case .unverified: return "O GitHub não informou o código deste arquivo, e sem ele não dá para conferir o download. Baixe pela página de downloads."
-            case .invalidApp: return "O arquivo baixado não é este app."
-            case .translocated: return "O app está rodando direto da pasta em que foi baixado. Mova o \(AppInfo.displayName) para a pasta Aplicativos, abra de novo e tente outra vez."
-            case .readOnlyLocation: return "Não há permissão para trocar o app na pasta em que ele está. Mova o \(AppInfo.displayName) para a pasta Aplicativos e tente de novo."
-            case .blocked: return "O macOS não deixou o app trocar a si mesmo. Em Ajustes do Sistema › Privacidade e Segurança › Gerenciamento de Apps, ative o \(AppInfo.displayName) e tente de novo. A versão atual continua instalada."
-            case .unzip: return "Não foi possível abrir o arquivo baixado."
+            case .server: return tr("Não foi possível falar com o GitHub agora.")
+            case .refused: return tr("O GitHub não entregou a versão nova agora. Tente de novo daqui a pouco ou baixe pela página de downloads.")
+            case .noFile: return tr("A versão publicada não tem o arquivo do app.")
+            case .altered: return tr("O arquivo baixado não é igual ao que foi publicado, então nada foi instalado. Tente de novo.")
+            case .unverified: return tr("O GitHub não informou o código deste arquivo, e sem ele não dá para conferir o download. Baixe pela página de downloads.")
+            case .invalidApp: return tr("O arquivo baixado não é este app.")
+            case .translocated: return tr("O app está rodando direto da pasta em que foi baixado. Mova o \(AppInfo.displayName) para a pasta Aplicativos, abra de novo e tente outra vez.")
+            case .readOnlyLocation: return tr("Não há permissão para trocar o app na pasta em que ele está. Mova o \(AppInfo.displayName) para a pasta Aplicativos e tente de novo.")
+            case .blocked: return tr("O macOS não deixou o app trocar a si mesmo. Em Ajustes do Sistema › Privacidade e Segurança › Gerenciamento de Apps, ative o \(AppInfo.displayName) e tente de novo. A versão atual continua instalada.")
+            case .unzip: return tr("Não foi possível abrir o arquivo baixado.")
             }
         }
 
@@ -195,7 +195,7 @@ final class Updater {
             await quitForRelaunch()
         } catch {
             if replaced {
-                state = .failed("A versão nova já está instalada. Feche o app e abra de novo para usar.")
+                state = .failed(tr("A versão nova já está instalada. Feche o app e abra de novo para usar."))
                 return
             }
             failure = error as? UpdateError
@@ -400,7 +400,7 @@ final class Updater {
 
     private static func message(for error: Error) -> String {
         if let error = error as? UpdateError, let description = error.errorDescription { return description }
-        if (error as? URLError)?.code == .notConnectedToInternet { return "Sem internet agora. Tente de novo quando estiver conectado." }
+        if (error as? URLError)?.code == .notConnectedToInternet { return tr("Sem internet agora. Tente de novo quando estiver conectado.") }
         return error.localizedDescription
     }
 }

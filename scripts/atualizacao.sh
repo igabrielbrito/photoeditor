@@ -56,7 +56,7 @@ if [[ "$COUNT" -gt 0 ]]; then
   fi
 fi
 
-open -n "$TARGET" --args --install-update "$ZIP"
+open -n "$TARGET" --args -AppleLanguages "(pt-BR)" --install-update "$ZIP"
 old=""
 for _ in $(seq 1 40); do
   old=$(pgrep -f "$PROCESS" | head -1 || true)

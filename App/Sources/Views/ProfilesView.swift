@@ -68,7 +68,7 @@ struct ProfileGallery: View {
     private func detail(for profile: Profile) -> String {
         var parts = [model.contentsText(of: profile.id)]
         let events = model.shown.filter { $0.profileID == profile.id }.count
-        if events > 0 { parts.append(events == 1 ? "1 evento" : "\(Format.number(events)) eventos") }
+        if events > 0 { parts.append(events == 1 ? tr("1 evento") : tr("\(Format.number(events)) eventos")) }
         return parts.joined(separator: " · ")
     }
 }
@@ -144,9 +144,9 @@ enum ProfilePart: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .style: return "Estilo"
-        case .selection: return "Seleção"
-        case .editing: return "Edição"
+        case .style: return tr("Estilo")
+        case .selection: return tr("Seleção")
+        case .editing: return tr("Edição")
         case .lightroom: return "Lightroom"
         }
     }

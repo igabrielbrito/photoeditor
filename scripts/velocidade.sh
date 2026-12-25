@@ -24,7 +24,7 @@ if [[ -n "$SAMPLES" ]]; then
 fi
 
 xcrun swiftc -O "$HERE/maos.swift" -o "$HANDS/programa" && { "$HANDS/programa" "$HANDS" & }
-open -n --stderr "$OUT/velocidade.err" "$APP" --args --demo --photos "$PHOTOS" --screen home --speed-test "$OUT/velocidade.txt" --hands "$HANDS" ${EXTRA[@]+"${EXTRA[@]}"}
+open -n --stderr "$OUT/velocidade.err" "$APP" --args -AppleLanguages "(pt-BR)" --demo --photos "$PHOTOS" --screen home --speed-test "$OUT/velocidade.txt" --hands "$HANDS" ${EXTRA[@]+"${EXTRA[@]}"}
 sleep 3
 for _ in $(seq 1 $([[ -n "$SAMPLES" ]] && echo 720 || echo 240)); do
   pgrep -f "$PROCESS" >/dev/null || break

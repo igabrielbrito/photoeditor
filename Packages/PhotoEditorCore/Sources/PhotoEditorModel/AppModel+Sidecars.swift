@@ -377,13 +377,13 @@ extension AppModel {
     }
 
     private func sidecarsFailed(_ item: SidecarResults.Item) {
-        let reason = item.report.firstError ?? "O macOS não deixou gravar."
+        let reason = item.report.firstError ?? tr("O macOS não deixou gravar.")
         log.write("\(ActivityLog.label(item.event)): \(item.report.failed) XMP não gravados (\(reason))")
         guard Date().timeIntervalSince(lastSidecarAlert) > 60 else { return }
         lastSidecarAlert = Date()
         alert = AppAlert(
-            title: "Os ajustes de \(Format.photos(item.report.failed)) não foram gravados",
-            message: "\(reason)\n\nConfira se a pasta do evento está no lugar e se há espaço no disco. Depois, use Refazer no evento."
+            title: tr("Os ajustes de \(Format.photos(item.report.failed)) não foram gravados"),
+            message: tr("\(reason)\n\nConfira se a pasta do evento está no lugar e se há espaço no disco. Depois, use Refazer no evento.")
         )
     }
 

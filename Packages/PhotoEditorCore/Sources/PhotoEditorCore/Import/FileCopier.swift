@@ -7,9 +7,9 @@ public enum FileCopyError: LocalizedError, Equatable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case let .destinationExists(name): return "Já existe um arquivo \(name) no destino"
-        case let .verificationFailed(name): return "A cópia de \(name) não ficou idêntica ao original"
-        case let .cannotOpen(name): return "Não foi possível abrir \(name)"
+        case let .destinationExists(name): return tr("Já existe um arquivo \(name) no destino")
+        case let .verificationFailed(name): return tr("A cópia de \(name) não ficou idêntica ao original")
+        case let .cannotOpen(name): return tr("Não foi possível abrir \(name)")
         }
     }
 

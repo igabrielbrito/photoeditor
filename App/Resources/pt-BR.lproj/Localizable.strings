@@ -1,0 +1,3 @@
+/* O português fica no próprio código: a chave de cada texto já é o texto.
+   Este arquivo só diz ao macOS que o app fala português. */
+"PhotoEditor" = "PhotoEditor";

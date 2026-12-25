@@ -27,6 +27,10 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **O gesto ficou no meio-termo.** Encostar o dedo no trackpad não decide mais nada: a foto só vai para um lado com um movimento de verdade, e ela acompanha o dedo até lá.
 - **Cinco níveis de sensibilidade** em Ajustes › Revisão, de Firme a Leve, com uma foto para experimentar ali mesmo.
 
+### Idioma (0.12.0)
+- **O app também fala inglês.** Ele abre no idioma do Mac. Para ficar em português com o Mac em inglês, escolha em Ajustes › Geral › Idioma (Settings › General › Language) e clique em Reabrir Agora.
+- O nome sugerido para um evento segue o idioma dos eventos que você já tem.
+
 ### Lightroom (0.11.0)
 - **Mantida = 1 estrela, destaque = 2 estrelas.** Rejeitada fica sem estrela, com a marca de rejeitada do Lightroom. Vale para os eventos novos; os que você já tem continuam com as estrelas de antes.
 - **O app reconhece direito o que você editou no Lightroom.** Mudar só a nota não conta como edição: a foto continua sendo atualizada. Mudar qualquer ajuste, até um que o app não conhece, conta: a foto é sua e ele não mexe.

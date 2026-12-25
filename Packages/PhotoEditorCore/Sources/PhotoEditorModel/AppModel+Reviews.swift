@@ -32,7 +32,7 @@ public extension AppModel {
     /// Aplica às fotos que faltam revisar o que o app aprendeu com você.
     func applyCriterion(to id: UUID) {
         guard let session = session(id) else { return }
-        applyCulling(cullingSettings(for: session), to: id, name: "Aplicar o Seu Critério")
+        applyCulling(cullingSettings(for: session), to: id, name: tr("Aplicar o Seu Critério"))
     }
 
     func dismissCriterion(_ id: UUID) { criterionOffers[id] = nil }
