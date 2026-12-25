@@ -57,7 +57,8 @@ check() {
   else
     failed=1
     echo "::error::O app fechou sozinho (ou travou) no teste da janela: $name"
-    grep -v "^ \|^laço" "$notes" 2>/dev/null | tail -12
+    grep -v "^ \|^laço\|^caixa" "$notes" 2>/dev/null | tail -6
+    grep "^caixa" "$notes" 2>/dev/null | cut -c1-1500 | head -${BOX:-220}
     grep "^ \|^laço" "$notes" 2>/dev/null | head -120
     grep -v "^$" "$OUT/$name.err" 2>/dev/null | cut -c1-600 | head -20
     [[ -n "${PROVA:-}" ]] && return
@@ -78,9 +79,9 @@ check() {
 # a janela de revisão já abre espremida.
 before=$(swift "$HERE/tela.swift" | sed -nE 's/^Agora: ([0-9]+)×([0-9]+).*/\1 \2/p')
 if [[ -n "${PROVA:-}" ]] && swift "$HERE/tela.swift" 1920 1080; then
-  # EXPERIÊNCIA: qual parte da revisão faz a janela se arrumar sem parar.
-  for round in 1 2 3 4; do
-    for part in nada escopo menu foco palco subtitulo larga centro; do check review-edit "sem-$part-$round" --drags 12 "--without-$part"; done
+  # EXPERIÊNCIA: qual correção faz a janela de revisão parar de fechar.
+  for round in 1 2 3; do
+    for part in nada ilha vistas fundo vazia minimo; do check review-edit "com-$part-$round" --drags 12 "--without-$part"; done
   done
 elif swift "$HERE/tela.swift" 1920 1080; then
   for round in 1 2 3 4 5; do check review "review-grande-$round"; done

@@ -37,6 +37,7 @@ enum WindowTest {
             note("nenhuma janela")
             return
         }
+        LayoutWatch.window = window
         if let trips {
             let sizes = SizeWatch(window, note)
             defer { sizes.stop() }
@@ -267,6 +268,7 @@ private final class SizeWatch {
     }
 
     private func changed() {
+        LayoutWatch.mark("janela \(now)")
         sizes.append("\(now) em \(Int(window.frame.minX)),\(Int(window.frame.minY))")
         guard sizes.count % 60 == 0, !window.inLiveResize else { return }
         note("não para de mudar: \(sizes.suffix(6).joined(separator: " → ")), a partir de \(least)")

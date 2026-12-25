@@ -458,7 +458,8 @@ public struct SidebarCommands: Commands { public init() {}; public var body: Nev
 extension NSViewRepresentable { public var body: Never { return fatalError() }; public static func dismantleNSView(_ nsView: NSViewType, coordinator: Coordinator) {} }
 extension NSViewRepresentable where Coordinator == Void { public func makeCoordinator() {} }
 @MainActor public struct NSViewRepresentableContext<V: NSViewRepresentable> { public var coordinator: V.Coordinator { none() }; public var environment: EnvironmentValues { EnvironmentValues() } }
-open class NSHostingView<Content: View>: NSView { public required init(rootView: Content) { super.init(frame: .zero) }; public required init?(coder: NSCoder) { super.init(coder: coder) }; public var rootView: Content { get { none() } set {} } }
+public struct NSHostingSizingOptions: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue } }
+open class NSHostingView<Content: View>: NSView { public var sizingOptions: NSHostingSizingOptions = []; public required init(rootView: Content) { super.init(frame: .zero) }; public required init?(coder: NSCoder) { super.init(coder: coder) }; public var rootView: Content { get { none() } set {} } }
 open class NSHostingController<Content: View>: NSViewController { public init(rootView: Content) { super.init() } }
 @MainActor public final class ImageRenderer<Content: View> {
     public init(content: Content) {}

@@ -190,6 +190,11 @@ public struct NSUserInterfaceItemIdentifier: Hashable, Sendable { public var raw
 public struct Method {}
 public func class_getInstanceMethod(_ type: AnyClass?, _ name: Selector) -> Method? { nil }
 public func method_exchangeImplementations(_ a: Method, _ b: Method) {}
+public func NSSelectorFromString(_ name: String) -> Selector { none() }
+public final class NSException {}
+public func NSSetUncaughtExceptionHandler(_ handler: ((NSException) -> Void)?) {}
+public struct Dl_info { public init() {}; public var dli_fname: UnsafePointer<CChar>! = nil, dli_sname: UnsafePointer<CChar>! = nil }
+public func dladdr(_ address: UnsafeRawPointer!, _ info: UnsafeMutablePointer<Dl_info>!) -> Int32 { 0 }
 public final class CFRunLoop {}
 public final class CFRunLoopObserver {}
 public struct CFRunLoopActivity: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let beforeTimers = CFRunLoopActivity(rawValue: 2) }

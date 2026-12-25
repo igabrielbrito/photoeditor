@@ -46,7 +46,7 @@ struct ReviewWindow: View {
         .background(Color.black)
         .preferredColorScheme(.dark)
         .navigationTitle("Revisão")
-        .navigationSubtitle(Demo.hides("subtitulo") ? "" : session.map(subtitle) ?? "")
+        .navigationSubtitle(session.map(subtitle) ?? "")
         .background(WindowReader(window: $window))
         .appAlert(model, review: sessionID)
         .onChange(of: model.alert == nil) { if model.alert == nil { focused = true } }
@@ -80,9 +80,19 @@ struct ReviewWindow: View {
         }
     }
 
-    private func review(_ session: ImportSession, _ list: ReviewList) -> some View {
+    @ViewBuilder private func parts(_ session: ImportSession, _ list: ReviewList) -> some View {
+        if Demo.hides("vazia") {
+            Color.black
+        } else if Demo.hides("ilha") {
+            Island(content: photoAndStrip(session, list).environment(model).environment(model.preferences))
+        } else {
+            photoAndStrip(session, list)
+        }
+    }
+
+    private func photoAndStrip(_ session: ImportSession, _ list: ReviewList) -> some View {
         VStack(spacing: 0) {
-            if Demo.hides("palco") { Color.black } else { CurrentPhoto(
+            CurrentPhoto(
                 list: list,
                 event: sessionID,
                 folder: session.folderURL,
@@ -98,16 +108,22 @@ struct ReviewWindow: View {
             )
             .overlay {
                 if list.isFinished { completion(session, list) }
-            } }
+            }
             Filmstrip(list: list, thumbnails: model.place.thumbnails(for: sessionID))
         }
+    }
+
+    private func review(_ session: ImportSession, _ list: ReviewList) -> some View {
+        parts(session, list)
         .overlay {
             ReviewGlow(motion: motion)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
-        .toolbar { toolbar(session, list) }
-        .focusable(!Demo.hides("foco"))
+        .toolbar { if !Demo.hides("fundo") { toolbar(session, list) } }
+        .background { if Demo.hides("fundo") { Color.clear.toolbar { toolbar(session, list) } } }
+        .background { if Demo.hides("vistas") { Ballast() } }
+        .focusable()
         .focusEffectDisabled()
         .focused($focused)
         .onKeyPress(phases: .all, action: press)
@@ -142,7 +158,7 @@ struct ReviewWindow: View {
     @ToolbarContentBuilder
     private func toolbar(_ session: ImportSession, _ list: ReviewList) -> some ToolbarContent {
         let summary = session.summary
-        if !Demo.hides("escopo") { ToolbarItem(placement: Demo.hides("centro") ? .automatic : .principal) {
+        ToolbarItem(placement: .principal) {
             Picker("Revisar", selection: Binding(get: { list.scope }, set: { show($0) })) {
                 Text("Faltam \(Format.number(summary.toReview))").tag(ReviewScope.remaining)
                 Text("Todas").tag(ReviewScope.all)
@@ -154,7 +170,7 @@ struct ReviewWindow: View {
             .labelsHidden()
             .fixedSize()
             .help("Quais fotos revisar")
-        } }
+        }
 
         ToolbarItem {
             Button("Desfazer", systemImage: "arrow.uturn.backward") { undo() }
@@ -172,7 +188,7 @@ struct ReviewWindow: View {
                   : "Decidir só movendo o ponteiro para os lados, sem clicar")
         }
 
-        if !Demo.hides("menu") { ToolbarItem {
+        ToolbarItem {
             Menu {
                 Button("Atalhos", systemImage: "keyboard") { showingShortcuts = true }
                 Picker("Sensibilidade dos Gestos", systemImage: "hand.draw", selection: Bindable(model.preferences).gestureSensitivity) {
@@ -193,7 +209,7 @@ struct ReviewWindow: View {
             }
             .menuIndicator(.hidden)
             .popover(isPresented: $showingShortcuts, arrowEdge: .bottom) { ReviewShortcuts() }
-        } }
+        }
 
         ToolbarSpacer(.fixed)
 
@@ -638,4 +654,32 @@ struct WindowReader: NSViewRepresentable {
             DispatchQueue.main.async { window = nsView.window }
         }
     }
+}
+
+/// EXPERIÊNCIA: a foto e a tira numa árvore à parte da barra.
+struct Island<Content: View>: NSViewRepresentable {
+    let content: Content
+
+    func makeNSView(context: Context) -> NSHostingView<Content> {
+        let view = NSHostingView(rootView: content)
+        view.sizingOptions = []
+        return view
+    }
+
+    func updateNSView(_ view: NSHostingView<Content>, context: Context) { view.rootView = content }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSHostingView<Content>, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 900, height: proposal.height ?? 600)
+    }
+}
+
+/// EXPERIÊNCIA: muitas vistas vazias.
+struct Ballast: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        for _ in 0..<600 { view.addSubview(NSView()) }
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
 }

@@ -32,20 +32,31 @@ enum LayoutWatch {
         self.note = note
         trade(#selector(setter: NSView.needsLayout), #selector(NSView.watchedLayout(_:)))
         trade(#selector(setter: NSView.needsUpdateConstraints), #selector(NSView.watchedConstraints(_:)))
+        trade(NSSelectorFromString("_postWindowNeedsLayout"), #selector(NSWindow.watchedPostLayout), in: NSWindow.self)
+        trade(NSSelectorFromString("_postWindowNeedsUpdateConstraints"), #selector(NSWindow.watchedPostConstraints), in: NSWindow.self)
+        trade(NSSelectorFromString("_layoutViewTree"), #selector(NSWindow.watchedLayoutTree), in: NSWindow.self)
+        trade(#selector(NSWindow.updateConstraintsIfNeeded), #selector(NSWindow.watchedUpdateConstraints), in: NSWindow.self)
+        NSSetUncaughtExceptionHandler { _ in MainActor.assumeIsolated { LayoutWatch.openBox() } }
         // Cada volta do app começa do zero.
         let turn = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeTimers.rawValue, true, 0) { _, _ in
-            MainActor.assumeIsolated { asked.removeAll(keepingCapacity: true) }
+            MainActor.assumeIsolated {
+                asked.removeAll(keepingCapacity: true)
+                mark("volta")
+            }
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), turn, .commonModes)
     }
 
     fileprivate static func trade(_ original: Selector, _ watched: Selector, in type: AnyClass = NSView.self) {
         guard let original = class_getInstanceMethod(type, original),
-              let watched = class_getInstanceMethod(NSView.self, watched) else { return }
+              let watched = class_getInstanceMethod(type === NSClipView.self ? NSView.self : type, watched) else { return note?("sem \(watched)") ?? () }
         method_exchangeImplementations(original, watched)
     }
 
     fileprivate static func count(_ view: NSView, _ request: Request) {
+        if window != nil, view.window == nil || view.window === window {
+            mark("\(request == .layout ? "arrumar" : "medir")(\(name(view)))", calls: Thread.callStackReturnAddresses)
+        }
         let part = Part(view: ObjectIdentifier(view), request: request)
         let times = (asked[part] ?? 0) + 1
         asked[part] = times
@@ -53,6 +64,58 @@ enum LayoutWatch {
         let now = state(of: window)
         if states.last != now { states.append(now) }
         if times == 30 { tell(view, request) }
+    }
+
+    // MARK: Caixa-preta
+
+    /// A janela do teste.
+    static weak var window: NSWindow?
+    private static var box: [String] = []
+    private static var callers: [(String, [NSNumber])] = []
+
+    private static func name(_ view: NSView) -> String {
+        "\(String(describing: type(of: view)).prefix(22)) \(Int(view.frame.width))×\(Int(view.frame.height))"
+    }
+
+    static func mark(_ event: String, calls: [NSNumber] = []) {
+        guard window != nil else { return }
+        if box.count > 4000 { box.removeFirst(2000) }
+        box.append(event)
+        guard !calls.isEmpty else { return }
+        if callers.count > 200 { callers.removeFirst(100) }
+        callers.append((event, calls))
+    }
+
+    /// O macOS vai fechar o app: quem ainda pede para ser arrumado, e tudo o que
+    /// a janela fez por último.
+    private static func openBox() {
+        guard let window, let frame = window.contentView?.superview else { return }
+        var count = 0, waiting: [String] = []
+        func visit(_ view: NSView) {
+            count += 1
+            if view.needsLayout || view.needsUpdateConstraints { waiting.append("\(name(view))\(view.needsLayout ? " arrumar" : "")\(view.needsUpdateConstraints ? " medir" : "")") }
+            view.subviews.forEach(visit)
+        }
+        visit(frame)
+        note?("caixa: \(count) vistas em \(Int(window.frame.width))×\(Int(window.frame.height)); esperando: \(waiting.joined(separator: " | "))")
+        var last: [(String, Int)] = []
+        for event in box.suffix(900) {
+            if last.last?.0 == event { last[last.count - 1].1 += 1 } else { last.append((event, 1)) }
+        }
+        let events = last.suffix(260).map { $0.1 > 1 ? "\($0.0) ×\($0.1)" : $0.0 }
+        for start in stride(from: 0, to: events.count, by: 12) { note?("caixa: " + events[start..<min(start + 12, events.count)].joined(separator: " · ")) }
+        var seen: Set<String> = []
+        for (event, calls) in callers.reversed() where seen.count < 6 && seen.insert(event).inserted {
+            note?("caixa: quem pediu \(event)")
+            calls.dropFirst(3).prefix(30).forEach { note?("caixa:     \(function(at: $0.uintValue))") }
+        }
+    }
+
+    private static func function(at address: UInt) -> String {
+        var info = Dl_info()
+        guard let pointer = UnsafeRawPointer(bitPattern: address), dladdr(pointer, &info) != 0 else { return "?" }
+        let file = info.dli_fname.map { String(cString: $0).split(separator: "/").last.map(String.init) ?? "" } ?? ""
+        return "\(file) \(info.dli_sname.map { String(cString: $0) }?.prefix(170) ?? "?")"
     }
 
     private static func tell(_ view: NSView, _ request: Request) {
@@ -90,6 +153,32 @@ enum ScrollWatch {
     fileprivate static func moved(_ view: NSView, from old: CGFloat) {
         guard abs(view.bounds.minY - old) > 3000 else { return }
         note?("salto de \(Int(old)) para \(Int(view.bounds.minY)): \(LayoutWatch.calls(26))")
+    }
+}
+
+private extension NSWindow {
+    private func mark(_ event: String) { if self === LayoutWatch.window { LayoutWatch.mark(event) } }
+
+    @objc func watchedPostLayout() {
+        mark("PEDE-ARRUMAR")
+        watchedPostLayout()
+    }
+
+    @objc func watchedPostConstraints() {
+        mark("PEDE-MEDIR")
+        watchedPostConstraints()
+    }
+
+    @objc func watchedLayoutTree() {
+        mark("ARRUMA{")
+        watchedLayoutTree()
+        mark("}")
+    }
+
+    @objc func watchedUpdateConstraints() {
+        mark("MEDE{")
+        watchedUpdateConstraints()
+        mark("}")
     }
 }
 
