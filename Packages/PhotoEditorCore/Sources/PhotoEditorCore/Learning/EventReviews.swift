@@ -108,7 +108,7 @@ public struct EventReviews: Equatable, Codable, Sendable, Identifiable {
     ///   decisão que o app tinha na hora (a de agora pode já ser a aprendida).
     public init(_ session: ImportSession, previous: EventReviews? = nil, now: Date = Date()) {
         let reviewed = session.photos.filter { $0.isReviewedByHand && $0.analysis != nil }
-        let features = reviewed.isEmpty ? [:] : SelectionFeatures.extract(session.photos.compactMap(\.analysis))
+        let features = reviewed.isEmpty ? [:] : SelectionFeatures.extract(session.photos.analyses)
         let old = Dictionary((previous?.photos ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var photos: [ReviewedPhoto] = []
         for photo in reviewed {
@@ -122,7 +122,7 @@ public struct EventReviews: Equatable, Codable, Sendable, Identifiable {
                 camera: photo.analysis?.cameraModel,
                 focus: photo.decision?.focus,
                 focusThreshold: photo.decision?.baseFocusThreshold,
-                capturedAt: photo.analysis?.captureDate,
+                capturedAt: photo.takenAt,
                 date: now,
                 features: row.map { Float($0) }
             )

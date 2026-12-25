@@ -204,7 +204,7 @@ extension AppModel {
         } else {
             let settings = EventProcessor.culling(for: session, profile: profile), learned = await selectionModel(for: session)
             decided = await Disk.run {
-                let decisions = EventProcessor.select(session.photos.compactMap(\.analysis), settings: settings, output: profile.output, learned: learned)
+                let decisions = EventProcessor.select(session.photos.analyses, settings: settings, output: profile.output, learned: learned)
                 return session.photos.compactMap { photo in
                     guard let decision = decisions[photo.id], decision != photo.decision else { return nil }
                     var photo = photo

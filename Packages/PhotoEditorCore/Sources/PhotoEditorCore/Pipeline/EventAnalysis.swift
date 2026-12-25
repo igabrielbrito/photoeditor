@@ -99,7 +99,7 @@ public struct EventAnalysis: Sendable {
             method: planner.canUseExamples ? planner.resolvedMethod : nil,
             presetName: knowledge.presets.first { $0.id == profile.editing.defaultPresetID }?.name
         ))
-        var preview = LivePreview(planner: planner, presetNames: knowledge.presetNames, thumbnails: thumbnails, known: session.photos.compactMap(\.analysis))
+        var preview = LivePreview(planner: planner, presetNames: knowledge.presetNames, thumbnails: thumbnails, known: session.photos.analyses)
         var done = 0
         let started = Date()
         // Fotos que chegarem durante a análise (outro cartão) entram na fila.

@@ -229,7 +229,7 @@ extension AppModel {
         guard settings.enabled, learned != nil || !settings.learnedFocusOffsets.isEmpty else { return }
         let edited = lightroomEdited[id] ?? []
         let offer = await Disk.run {
-            let decisions = EventProcessor.select(session.photos.compactMap(\.analysis), settings: settings, output: profile.output, learned: learned)
+            let decisions = EventProcessor.select(session.photos.analyses, settings: settings, output: profile.output, learned: learned)
             var offer = CriterionOffer(remaining: 0, toKeep: 0, toReject: 0)
             for photo in session.photos where photo.override == nil {
                 guard let decision = decisions[photo.id] else { continue }

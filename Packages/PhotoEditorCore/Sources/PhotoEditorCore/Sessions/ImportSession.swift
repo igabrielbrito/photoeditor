@@ -72,6 +72,15 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
     public var missingFiles: [MissingFile]?
     /// Você já viu o aviso sobre o relógio das câmeras.
     public var acceptsClocks: Bool?
+    /// Quanto somar à hora de cada câmera, em segundos (ver `setClocks`).
+    public internal(set) var clocks: [String: Double] = [:]
+    /// Quem fotografou com cada câmera, com o nome que você deu.
+    public var photographers: [String: String] = [:]
+    /// As fotos já estão na ordem do dia. Até a 0.11 elas ficavam na ordem em
+    /// que vinham dos cartões: o evento é posto em ordem quando abre.
+    var isChronological = true
+    /// O evento foi concluído (ver `EventConclusion`).
+    public var conclusion: EventConclusion?
     /// Última vez que você mexeu no evento (revisão, ajustes, Lightroom).
     public var lastActivityAt: Date?
     /// Para quem valem as suas revisões daqui (e as correções, se `correctionsScope` for nil).
@@ -162,7 +171,7 @@ extension ImportSession: Codable {
         case cullingOverride, learnedAt, styleOverride, intensity, cropping, openedInLightroomAt, sidecarsUpdatedAt
         case keepDownloaded, quickAnalysis, allowMonochrome, cullingEnabled, editingEnabled, output, profileSnapshot
         case missingFiles, acceptsClocks, lastActivityAt, learningScope, correctionsScope, reviewsChanged, isUnfinished
-        case pending
+        case pending, clocks, photographers, conclusion, isChronological
     }
 
     public init(from decoder: Decoder) throws {
@@ -208,6 +217,11 @@ extension ImportSession: Codable {
         reviewsChanged = c.optional(.reviewsChanged)
         isUnfinished = c.optional(.isUnfinished)
         pending = c.optional(.pending)
+        clocks = c.value(.clocks, or: [:])
+        photographers = c.value(.photographers, or: [:])
+        conclusion = c.optional(.conclusion)
+        isChronological = c.value(.isChronological, or: false)
+        if isLoaded { opened() }
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -245,6 +259,10 @@ extension ImportSession: Codable {
         try c.encodeIfPresent(reviewsChanged, forKey: .reviewsChanged)
         try c.encodeIfPresent(isUnfinished, forKey: .isUnfinished)
         try c.encodeIfPresent(pending, forKey: .pending)
+        if !clocks.isEmpty { try c.encode(clocks, forKey: .clocks) }
+        if !photographers.isEmpty { try c.encode(photographers, forKey: .photographers) }
+        try c.encodeIfPresent(conclusion, forKey: .conclusion)
+        try c.encode(isChronological, forKey: .isChronological)
     }
 }
 

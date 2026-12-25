@@ -6,14 +6,23 @@ struct PhotoChoice: Codable, Equatable {
     var verdict: Verdict?
     var version: EditAlternative.Reason?
     var inBulk: Bool?
+    var highlight: Bool?
 
-    enum CodingKeys: String, CodingKey { case verdict = "v", version = "a", inBulk = "b" }
+    enum CodingKeys: String, CodingKey { case verdict = "v", version = "a", inBulk = "b", highlight = "h" }
 
     init?(_ photo: SessionPhoto) {
-        guard photo.override != nil || photo.preferredVersion != nil || photo.reviewedInBulk != nil else { return nil }
+        guard photo.override != nil || photo.preferredVersion != nil || photo.reviewedInBulk != nil || photo.highlight != nil else { return nil }
         verdict = photo.override
         version = photo.preferredVersion
         inBulk = photo.reviewedInBulk
+        highlight = photo.highlight
+    }
+
+    func apply(to photo: inout SessionPhoto) {
+        photo.override = verdict
+        photo.preferredVersion = version
+        photo.reviewedInBulk = inBulk
+        photo.highlight = highlight
     }
 
     init(from decoder: Decoder) throws {
@@ -21,6 +30,7 @@ struct PhotoChoice: Codable, Equatable {
         verdict = c.optional(.verdict)
         version = c.optional(.version)
         inBulk = c.optional(.inBulk)
+        highlight = c.optional(.highlight)
     }
 }
 
@@ -32,6 +42,7 @@ struct PhotoChoice: Codable, Equatable {
 ///       choices.json        o que você decidiu em cada foto
 ///       analysis/0001.json  análise de 50 fotos, gravada uma vez
 ///       work/0001.json      seleção e pré-edição de 50 fotos
+///       versions/<id>.json  uma versão concluída (ver `EventConclusion`)
 ///
 /// - A lista de eventos lê só o `event.json` de cada um.
 /// - Salvar grava só o que mudou desde a última vez.
@@ -117,6 +128,7 @@ public final class SessionStore: @unchecked Sendable {
         self.known[id] = known
         session.photos = known.order.compactMap { known.photos[$0] }
         session.isLoaded = true
+        session.opened()
         session.refreshSummary()
         return session
     }
@@ -181,9 +193,7 @@ public final class SessionStore: @unchecked Sendable {
             known.choices = choices.values
             known.rewriteChoices = choices.wasDamaged
             for (photoID, choice) in choices.values {
-                known.photos[photoID, default: SessionPhoto(id: photoID)].override = choice.verdict
-                known.photos[photoID]?.preferredVersion = choice.version
-                known.photos[photoID]?.reviewedInBulk = choice.inBulk
+                choice.apply(to: &known.photos[photoID, default: SessionPhoto(id: photoID)])
             }
         }
 
@@ -415,6 +425,31 @@ public final class SessionStore: @unchecked Sendable {
             if fileManager.fileExists(atPath: url.path) { try fileManager.removeItem(at: url) }
         }
         try fileManager.moveItem(at: fresh, to: url)
+    }
+
+    // MARK: - Versões concluídas
+
+    private func versionFile(_ version: UUID, of id: UUID) -> URL {
+        folder(for: id).appendingPathComponent("versions", isDirectory: true).appendingPathComponent("\(version.uuidString).json")
+    }
+
+    /// Guarda o evento como ele está agora. Nada mais no app mexe nesse arquivo.
+    public func saveVersion(_ version: UUID, of session: ImportSession) throws {
+        lock.lock(); defer { lock.unlock() }
+        guard session.isLoaded, !removed.contains(session.id) else { throw CocoaError(.fileNoSuchFile) }
+        let url = versionFile(version, of: session.id)
+        try fileManager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try DataCoding.encoder().encode(ConcludedFile(session)).write(to: url, options: .atomic)
+    }
+
+    /// Uma versão concluída (nil = o arquivo não abriu).
+    public func loadVersion(_ version: UUID, of id: UUID) -> EventVersion? {
+        guard let data = try? Data(contentsOf: versionFile(version, of: id)) else { return nil }
+        return (try? DataCoding.decoder().decode(ConcludedFile.self, from: data))?.version
+    }
+
+    public func deleteVersion(_ version: UUID, of id: UUID) {
+        try? fileManager.removeItem(at: versionFile(version, of: id))
     }
 
     // MARK: - Remover

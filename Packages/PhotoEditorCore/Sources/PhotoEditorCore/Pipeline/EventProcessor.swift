@@ -99,7 +99,7 @@ public enum EventProcessor {
     ///   - selecting: false = só a pré-edição (a seleção e as estrelas ficam como estão).
     public static func decide(_ session: inout ImportSession, profile: Profile, knowledge: ProfileKnowledge, selecting: Bool = true, now: Date = Date()) {
         adoptLegacySidecars(&session, output: profile.output)
-        let analyses = session.photos.compactMap(\.analysis)
+        let analyses = session.photos.analyses
         let isSelected = !selecting && session.photos.allSatisfy { $0.analysis == nil || $0.decision != nil }
         let decisions = isSelected ? [:] : select(analyses, settings: culling(for: session, profile: profile), output: profile.output, learned: knowledge.selection)
         let plans = planner(for: session, profile: profile, knowledge: knowledge, now: now).planAll(analyses, batch: BatchStats(photos: analyses))

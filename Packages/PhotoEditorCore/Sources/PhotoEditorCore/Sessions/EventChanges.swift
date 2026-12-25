@@ -51,6 +51,7 @@ public extension ImportSession {
                 photos[index].needsAnalysis = nil
             }
         }
+        applyClocks()
         refreshSummary()
     }
 

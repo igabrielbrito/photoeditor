@@ -1,18 +1,23 @@
 import Foundation
 
 /// Quantas fotos de uma câmera há num evento (ou num perfil).
-public struct CameraCount: Identifiable, Codable, Equatable, Sendable {
+public struct CameraCount: Identifiable, Equatable, Sendable {
     public var identity: CameraIdentity
     public var count: Int
-    /// Da primeira à última foto, pelo relógio dela.
+    /// Da primeira à última foto, com o relógio dela acertado.
     public var first: Date?
     public var last: Date?
+    /// Mantidas e destaques (nil = o evento foi salvo por uma versão antiga, que não contava).
+    public var kept: Int?
+    public var highlights: Int?
 
-    public init(identity: CameraIdentity, count: Int, first: Date? = nil, last: Date? = nil) {
+    public init(identity: CameraIdentity, count: Int, first: Date? = nil, last: Date? = nil, kept: Int? = nil, highlights: Int? = nil) {
         self.identity = identity
         self.count = count
         self.first = first
         self.last = last
+        self.kept = kept
+        self.highlights = highlights
     }
 
     public var id: String { identity.primaryKey ?? "?" }
@@ -26,9 +31,27 @@ public struct CameraCount: Identifiable, Codable, Equatable, Sendable {
             total.count += item.count
             total.first = [total.first, item.first].compactMap { $0 }.min()
             total.last = [total.last, item.last].compactMap { $0 }.max()
+            if let kept = item.kept { total.kept = (total.kept ?? 0) + kept }
+            if let highlights = item.highlights { total.highlights = (total.highlights ?? 0) + highlights }
             totals[item.id] = total
         }
         return totals.values.sorted { ($1.count, $0.id) < ($0.count, $1.id) }
+    }
+}
+
+extension CameraCount: Codable {
+    enum CodingKeys: String, CodingKey { case identity, count, first, last, kept, highlights }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            identity: try c.decode(CameraIdentity.self, forKey: .identity),
+            count: c.value(.count, or: 0),
+            first: c.optional(.first),
+            last: c.optional(.last),
+            kept: c.optional(.kept),
+            highlights: c.optional(.highlights)
+        )
     }
 }
 
@@ -87,6 +110,8 @@ public struct EventSummary: Equatable, Sendable {
     public var planned = 0
     /// Têm algum problema, mas ficaram por ser a única foto do momento.
     public var onlyOfMoment = 0
+    /// Entre as melhores do evento.
+    public var highlights = 0
     public var cameras: [CameraCount] = []
     /// A foto que representa o evento.
     public var cover: String?
@@ -106,16 +131,21 @@ public struct EventSummary: Equatable, Sendable {
         var owner: String?
     }
 
+    /// O evento foi salvo por uma versão que não contava o que foi mantido de cada câmera.
+    public var lacksCameraResults: Bool { cameras.contains { $0.kept == nil } }
+
     public init(_ photos: [SessionPhoto]) {
         self.init()
-        var cameraCounts: [RawCamera: (count: Int, first: Date?, last: Date?)] = [:]
+        var cameraCounts: [RawCamera: (count: Int, first: Date?, last: Date?, kept: Int, highlights: Int)] = [:]
         for photo in photos {
             count(photo, 1)
             guard let analysis = photo.analysis else { continue }
             let camera = RawCamera(model: analysis.cameraModel, serial: analysis.cameraSerial, owner: analysis.cameraOwner)
-            var seen = cameraCounts[camera] ?? (0, nil, nil)
+            var seen = cameraCounts[camera] ?? (0, nil, nil, 0, 0)
             seen.count += 1
-            if let date = analysis.captureDate {
+            if photo.isDecided, photo.verdict == .keep { seen.kept += 1 }
+            if photo.isDecided, photo.isHighlight { seen.highlights += 1 }
+            if let date = photo.takenAt {
                 seen.first = seen.first.map { min($0, date) } ?? date
                 seen.last = seen.last.map { max($0, date) } ?? date
                 firstCapture = firstCapture.map { min($0, date) } ?? date
@@ -125,7 +155,7 @@ public struct EventSummary: Equatable, Sendable {
         }
         cover = Self.cover(of: photos)
         cameras = CameraCount.merged([cameraCounts.map {
-            CameraCount(identity: CameraIdentity(model: $0.key.model, serial: $0.key.serial, owner: $0.key.owner), count: $0.value.count, first: $0.value.first, last: $0.value.last)
+            CameraCount(identity: CameraIdentity(model: $0.key.model, serial: $0.key.serial, owner: $0.key.owner), count: $0.value.count, first: $0.value.first, last: $0.value.last, kept: $0.value.kept, highlights: $0.value.highlights)
         }])
     }
 
@@ -134,7 +164,7 @@ public struct EventSummary: Equatable, Sendable {
         var best: (rank: Int, score: Double, index: Int)?
         // Pelo índice: copiar cada foto só para olhar a nota pesa numa decisão.
         for index in photos.indices where photos[index].analysis != nil {
-            let rank = photos[index].verdict == .reject ? 0 : (photos[index].decision?.isHighlight == true ? 2 : 1)
+            let rank = photos[index].verdict == .reject ? 0 : (photos[index].isHighlight ? 2 : 1)
             let score = photos[index].decision?.score ?? 0
             if let best, (rank, score) <= (best.rank, best.score) { continue }
             best = (rank, score, index)
@@ -143,10 +173,15 @@ public struct EventSummary: Equatable, Sendable {
     }
 
     /// Uma foto mudou (decisão, plano): acerta as contagens sem contar tudo de
-    /// novo. Capa, câmeras e datas não mudam por aqui.
+    /// novo. Capa e datas não mudam por aqui.
     mutating func replace(_ old: SessionPhoto, with new: SessionPhoto) {
         count(old, -1)
         count(new, 1)
+        let kept = (new.isDecided && new.verdict == .keep ? 1 : 0) - (old.isDecided && old.verdict == .keep ? 1 : 0)
+        let highlights = (new.isDecided && new.isHighlight ? 1 : 0) - (old.isDecided && old.isHighlight ? 1 : 0)
+        guard kept != 0 || highlights != 0, let key = new.analysis?.camera.primaryKey, let index = cameras.firstIndex(where: { $0.id == key }) else { return }
+        if let count = cameras[index].kept { cameras[index].kept = count + kept }
+        if let count = cameras[index].highlights { cameras[index].highlights = count + highlights }
     }
 
     /// Soma (ou tira) uma foto das contagens.
@@ -157,6 +192,7 @@ public struct EventSummary: Equatable, Sendable {
         if photo.isDecided {
             decided += step
             if isKept { kept += step } else { rejected += step }
+            if photo.isHighlight { highlights += step }
         }
         if photo.isWaitingForAnalysis { waiting += step }
         if photo.analysis == nil, photo.error != nil { failed += step }
@@ -188,7 +224,7 @@ public struct EventSummary: Equatable, Sendable {
 extension EventSummary: Codable {
     enum CodingKeys: String, CodingKey {
         case photos, analyzed, decided, kept, rejected, reviewed, waiting, failed, outdated, reasons, withSuggestions, editToCheck
-        case monochrome, denoise, planned, onlyOfMoment, cameras, cover, firstCapture, lastCapture
+        case monochrome, denoise, planned, onlyOfMoment, highlights, cameras, cover, firstCapture, lastCapture
     }
 
     public init(from decoder: Decoder) throws {
@@ -210,6 +246,7 @@ extension EventSummary: Codable {
         denoise = c.value(.denoise, or: 0)
         planned = c.value(.planned, or: 0)
         onlyOfMoment = c.value(.onlyOfMoment, or: 0)
+        highlights = c.value(.highlights, or: 0)
         cameras = c.value(.cameras, or: [])
         cover = c.optional(.cover)
         firstCapture = c.optional(.firstCapture)

@@ -25,6 +25,11 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
     /// Marcada como revisada junto com outras ("Marcar Todas como Revisadas"):
     /// sai da fila e fica como está, mas não ensina a seleção.
     public var reviewedInBulk: Bool?
+    /// Destaque escolhido por você (nil = o app decide).
+    public var highlight: Bool?
+    /// Quanto somar à hora da câmera, em segundos. Vem do evento (ver
+    /// `ImportSession.clocks`) e não é salvo com a foto.
+    public var clockOffset: Double = 0
 
     public init(id: String, analysis: PhotoAnalysis? = nil, decision: CullDecision? = nil, plan: EditPlan? = nil, override: Verdict? = nil, writtenSidecarHash: String? = nil, error: String? = nil, preferredVersion: EditAlternative.Reason? = nil, alternativeFile: String? = nil, alternativeSidecarHash: String? = nil) {
         self.id = id
@@ -96,6 +101,15 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
 
     public var verdict: Verdict { override ?? decision?.verdict ?? .keep }
 
+    /// Entre as melhores do evento: pela sua escolha, senão pela do app.
+    public var isHighlight: Bool { verdict == .keep && (highlight ?? decision?.isHighlight ?? false) }
+
+    /// Quando a foto foi tirada, já com o relógio da câmera acertado.
+    public var takenAt: Date? {
+        guard let date = analysis?.captureDate else { return nil }
+        return clockOffset == 0 ? date : date.addingTimeInterval(clockOffset)
+    }
+
     /// A decisão automática passa a ser a de `photo`.
     /// - Parameter keepsSide: a foto continua mantida (ou rejeitada) como está.
     mutating func takeDecision(from photo: SessionPhoto, keepingSide keepsSide: Bool) {
@@ -129,8 +143,9 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
     public var effectiveDecision: CullDecision? {
         guard var decision else {
             guard let override else { return nil }
-            return CullDecision(verdict: override)
+            return CullDecision(verdict: override, isHighlight: isHighlight)
         }
+        decision.isHighlight = isHighlight
         if let override {
             decision.verdict = override
             if override == .keep {
@@ -145,7 +160,7 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
 extension SessionPhoto: Codable {
     enum CodingKeys: String, CodingKey {
         case id, analysis, decision, plan, override, writtenSidecarHash, error, preferredVersion, alternativeFile
-        case alternativeSidecarHash, written, alternativeWritten, needsAnalysis, reviewedInBulk
+        case alternativeSidecarHash, written, alternativeWritten, needsAnalysis, reviewedInBulk, highlight, clockOffset
     }
 
     public init(from decoder: Decoder) throws {
@@ -167,6 +182,8 @@ extension SessionPhoto: Codable {
         alternativeWritten = c.optional(.alternativeWritten)
         needsAnalysis = c.optional(.needsAnalysis)
         reviewedInBulk = c.optional(.reviewedInBulk)
+        highlight = c.optional(.highlight)
+        clockOffset = c.value(.clockOffset, or: 0)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -185,5 +202,7 @@ extension SessionPhoto: Codable {
         try c.encodeIfPresent(alternativeWritten, forKey: .alternativeWritten)
         try c.encodeIfPresent(needsAnalysis, forKey: .needsAnalysis)
         try c.encodeIfPresent(reviewedInBulk, forKey: .reviewedInBulk)
+        try c.encode(highlight, forKey: .highlight)
+        try c.encode(clockOffset, forKey: .clockOffset)
     }
 }

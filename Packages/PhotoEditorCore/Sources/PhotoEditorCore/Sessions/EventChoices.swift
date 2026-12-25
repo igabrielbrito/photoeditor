@@ -13,6 +13,9 @@ public struct EventChoices: Equatable, Sendable {
     public var cropping: CroppingMode?
     public var allowMonochrome: Bool?
     public var output: OutputSettings?
+    /// Os relógios das câmeras e quem fotografou com cada uma.
+    public var clocks: [String: Double]
+    public var photographers: [String: String]
 
     public init(_ session: ImportSession) {
         profileID = session.profileID
@@ -25,6 +28,8 @@ public struct EventChoices: Equatable, Sendable {
         cropping = session.cropping
         allowMonochrome = session.allowMonochrome
         output = session.output
+        clocks = session.clocks
+        photographers = session.photographers
     }
 }
 
@@ -44,6 +49,20 @@ public struct PhotoDecision: Equatable, Sendable, Identifiable {
         photo.override = override
         photo.reviewedInBulk = inBulk
     }
+}
+
+/// Um destaque escolhido (ou tirado) por você.
+public struct PhotoHighlight: Equatable, Sendable, Identifiable {
+    public var id: String
+    /// nil = o app decide.
+    public var highlight: Bool?
+
+    public init(_ photo: SessionPhoto) {
+        id = photo.id
+        highlight = photo.highlight
+    }
+
+    public func apply(to photo: inout SessionPhoto) { photo.highlight = highlight }
 }
 
 /// A versão da edição em uso numa foto.
@@ -80,18 +99,31 @@ public extension ImportSession {
         cropping = choices.cropping
         allowMonochrome = choices.allowMonochrome
         output = choices.output
+        photographers = choices.photographers
+        if clocks != choices.clocks { setClocks(choices.clocks) }
     }
 
     /// Traz de volta a seleção automática e a edição que as fotos tinham (a
     /// análise, as suas decisões e o que foi gravado no XMP continuam os de
     /// agora). Devolve como elas estavam, para refazer.
-    /// - Parameter edited: as que ficam mantidas ou rejeitadas como estão (ver `edited(among:)`).
+    /// - Parameters:
+    ///   - edited: as que ficam mantidas ou rejeitadas como estão (ver `edited(among:)`).
+    ///   - isWhole: volta também o que você decidiu em cada foto.
     @discardableResult
-    mutating func restore(_ old: [SessionPhoto], keeping edited: Set<String> = []) -> [SessionPhoto] {
+    mutating func restore(_ old: [SessionPhoto], keeping edited: Set<String> = [], isWhole: Bool = false) -> [SessionPhoto] {
         let versions = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return editPhotos(Set(versions.keys)) { photo in
             guard let version = versions[photo.id] else { return }
-            photo.takeDecision(from: version, keepingSide: edited.contains(photo.id))
+            if isWhole {
+                photo.override = version.override
+                photo.reviewedInBulk = version.reviewedInBulk
+                photo.highlight = version.highlight
+                // Uma foto analisada depois não perde a decisão que já tem.
+                if version.decision != nil || photo.analysis == nil { photo.decision = version.decision }
+                guard version.plan != nil || photo.analysis == nil else { return }
+            } else {
+                photo.takeDecision(from: version, keepingSide: edited.contains(photo.id))
+            }
             photo.plan = version.plan
             photo.preferredVersion = version.preferredVersion
         }
@@ -134,11 +166,14 @@ public struct EventVersion: Sendable, Equatable {
     /// Só as fotos que mudaram.
     public var photos: [SessionPhoto]
     public var edits: Edits?
+    /// Traz de volta também o que você decidiu em cada foto (uma versão concluída).
+    public var isWhole: Bool
 
-    public init(choices: EventChoices, photos: [SessionPhoto], edits: Edits? = nil) {
+    public init(choices: EventChoices, photos: [SessionPhoto], edits: Edits? = nil, isWhole: Bool = false) {
         self.choices = choices
         self.photos = photos
         self.edits = edits
+        self.isWhole = isWhole
     }
 
     /// Dois passos seguidos viram um: vale o mais antigo de cada foto.
@@ -156,6 +191,6 @@ public extension ImportSession {
     mutating func apply(_ version: EventVersion, keeping edited: Set<String> = []) -> EventVersion {
         let choices = EventChoices(self)
         restore(version.choices)
-        return EventVersion(choices: choices, photos: restore(version.photos, keeping: edited))
+        return EventVersion(choices: choices, photos: restore(version.photos, keeping: edited, isWhole: version.isWhole), isWhole: version.isWhole)
     }
 }
