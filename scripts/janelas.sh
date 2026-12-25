@@ -58,7 +58,8 @@ check() {
     failed=1
     echo "::error::O app fechou sozinho (ou travou) no teste da janela: $name"
     grep -v "^ \|^laço\|^caixa" "$notes" 2>/dev/null | tail -6
-    grep "^caixa" "$notes" 2>/dev/null | cut -c1-1500 | head -60
+    grep "^caixa" "$notes" 2>/dev/null | cut -c1-1500 | head -150
+    log show --start "$start" --style compact --predicate "process == \"$EXE\" AND (messageType == error OR messageType == fault)" 2>/dev/null | cut -c1-600 | tail -25
     grep "^ \|^laço" "$notes" 2>/dev/null | head -120
     grep -v "^$" "$OUT/$name.err" 2>/dev/null | cut -c1-600 | head -20
     [[ -n "${PROVA:-}" ]] && return
@@ -79,36 +80,29 @@ check() {
 # a janela de revisão já abre espremida.
 before=$(swift "$HERE/tela.swift" | sed -nE 's/^Agora: ([0-9]+)×([0-9]+).*/\1 \2/p')
 if [[ -n "${PROVA:-}" ]] && swift "$HERE/tela.swift" 1920 1080; then
-  # EXPERIÊNCIA: o defeito é do app ou do macOS? E o que ele confere antes de
-  # deixar a janela esperando?
-  echo 'import AppKit; print(NSWindow.self)' > "$HANDS/vazio.swift"
-  xcrun swiftc "$HANDS/vazio.swift" -o "$HANDS/vazio"
-  sudo lldb -b -o "breakpoint set -n main" -o run \
-    -o 'disassemble -n "-[NSWindow(NSConstraintBasedLayoutInternal) _layoutViewTree]"' \
-    -o 'disassemble -n "-[NSWindow(NSConstraintBasedLayoutInternal) layoutIfNeeded]"' \
-    -o 'disassemble -n "-[NSWindow(NSDisplayCycle) _postWindowNeedsLayout]"' \
-    -o 'disassemble -n "__NSWindowGetDisplayCycleObserverForLayout_block_invoke"' \
-    -o quit "$HANDS/vazio" > "$OUT/macos.txt" 2>&1 &
-  lldb=$!
-  for _ in $(seq 1 90); do kill -0 "$lldb" 2>/dev/null || break; sleep 1; done
-  kill "$lldb" 2>/dev/null || true
-  grep -A130 "_layoutViewTree" "$OUT/macos.txt" | cut -c1-200 | head -130
-  xcrun swiftc -O -parse-as-library "$HERE/janela-minima.swift" -o "$HANDS/minima" || true
+  # EXPERIÊNCIA: o defeito é do app ou do macOS? Uma janela sem nada do app.
+  mkdir -p "$HANDS/Minima.app/Contents/MacOS"
+  /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string minima" -c "Add :CFBundleIdentifier string teste.janela-minima" \
+    -c "Add :CFBundlePackageType string APPL" -c "Add :NSPrincipalClass string NSApplication" -c "Add :CFBundleName string Minima" \
+    "$HANDS/Minima.app/Contents/Info.plist" >/dev/null
+  xcrun swiftc -O -parse-as-library "$HERE/janela-minima.swift" -o "$HANDS/Minima.app/Contents/MacOS/minima" || true
+  minima() {
+    local name="minima-$1-$2"
+    : > "$OUT/$name.txt"
+    open -n --stderr "$OUT/$name.err" "$HANDS/Minima.app" --args "$1" "$OUT/$name.txt" "$HANDS" 24
+    sleep 2
+    for _ in $(seq 1 130); do pgrep -f MacOS/minima >/dev/null || break; sleep 0.5; done
+    pkill -f MacOS/minima || true
+    if [[ "$(tail -1 "$OUT/$name.txt")" == fim ]]; then echo "$name: passou"; else
+      echo "$name: FECHOU depois de $(grep -c "×" "$OUT/$name.txt") arrastos"
+      grep -v "^$" "$OUT/$name.err" | cut -c1-300 | head -12
+    fi
+  }
   for round in 1 2 3; do
-    for kind in swiftui appkit swiftui-sem-barra; do
-      name="minima-$kind-$round"
-      : > "$OUT/$name.txt"
-      "$HANDS/minima" "$kind" "$OUT/$name.txt" "$HANDS" 24 2> "$OUT/$name.err" &
-      window=$!
-      for _ in $(seq 1 160); do kill -0 "$window" 2>/dev/null || break; sleep 0.5; done
-      kill "$window" 2>/dev/null || true
-      if [[ "$(tail -1 "$OUT/$name.txt")" == fim ]]; then echo "$name: passou"; else
-        echo "$name: FECHOU depois de $(grep -c "×" "$OUT/$name.txt") arrastos"
-        grep -v "^$" "$OUT/$name.err" | cut -c1-300 | head -12
-      fi
-    done
-    check session "evento-$round" --drags 20
-    for part in nada lateral pilha; do check review-edit "com-$part-$round" --drags 16 "--without-$part"; done
+    check review-edit "revisao-$round" --drags 16
+    minima swiftui "$round"
+    check review-edit "revisao-$round-b" --drags 16
+    [[ $round == 3 ]] || minima swiftui-sem-barra "$round"
   done
 elif swift "$HERE/tela.swift" 1920 1080; then
   for round in 1 2 3 4 5; do check review "review-grande-$round"; done

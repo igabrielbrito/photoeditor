@@ -191,7 +191,10 @@ public struct Method {}
 public func class_getInstanceMethod(_ type: AnyClass?, _ name: Selector) -> Method? { nil }
 public func method_exchangeImplementations(_ a: Method, _ b: Method) {}
 public func NSSelectorFromString(_ name: String) -> Selector { none() }
-public final class NSException {}
+public struct NSExceptionName: RawRepresentable, Sendable { public var rawValue: String; public init(rawValue: String) { self.rawValue = rawValue } }
+public final class NSException { public var name: NSExceptionName { none() }; public var reason: String? { nil } }
+public typealias objc_exception_preprocessor = (Any) -> Any
+public func objc_setExceptionPreprocessor(_ fn: @escaping objc_exception_preprocessor) -> objc_exception_preprocessor { fn }
 public func NSSetUncaughtExceptionHandler(_ handler: ((NSException) -> Void)?) {}
 public struct Dl_info { public init() {}; public var dli_fname: UnsafePointer<CChar>! = nil, dli_sname: UnsafePointer<CChar>! = nil }
 public func dladdr(_ address: UnsafeRawPointer!, _ info: UnsafeMutablePointer<Dl_info>!) -> Int32 { 0 }

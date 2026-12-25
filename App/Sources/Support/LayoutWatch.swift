@@ -37,6 +37,11 @@ enum LayoutWatch {
         trade(NSSelectorFromString("_layoutViewTree"), #selector(NSWindow.watchedLayoutTree), in: NSWindow.self)
         trade(#selector(NSWindow.updateConstraintsIfNeeded), #selector(NSWindow.watchedUpdateConstraints), in: NSWindow.self)
         NSSetUncaughtExceptionHandler { _ in MainActor.assumeIsolated { LayoutWatch.openBox() } }
+        // Todo erro do macOS passa por aqui, até o que ele mesmo engole.
+        nextWatcher = objc_setExceptionPreprocessor { exception in
+            LayoutWatch.thrown(exception)
+            return LayoutWatch.nextWatcher?(exception) ?? exception
+        }
         // Cada volta do app começa do zero.
         let turn = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeTimers.rawValue, true, 0) { _, _ in
             MainActor.assumeIsolated {
@@ -86,9 +91,23 @@ enum LayoutWatch {
         callers.append((event, calls))
     }
 
+    nonisolated(unsafe) private static var nextWatcher: objc_exception_preprocessor?
+    nonisolated(unsafe) private static var errors: [(String, [NSNumber])] = []
+
+    nonisolated private static func thrown(_ exception: Any) {
+        let what = (exception as? NSException).map { "\($0.name.rawValue): \($0.reason ?? "")" } ?? "\(exception)"
+        errors.append((what, Thread.callStackReturnAddresses))
+        guard Thread.isMainThread else { return }
+        MainActor.assumeIsolated { mark("ERRO \(errors.count)") }
+    }
+
     /// O macOS vai fechar o app: quem ainda pede para ser arrumado, e tudo o que
     /// a janela fez por último.
     private static func openBox() {
+        for (index, error) in errors.enumerated().prefix(6) {
+            note?("caixa: erro \(index + 1) de \(errors.count): \(error.0.replacingOccurrences(of: "\n", with: " ").prefix(700))")
+            error.1.dropFirst(2).prefix(60).forEach { note?("caixa:     \(function(at: $0.uintValue))") }
+        }
         guard let window, let frame = window.contentView?.superview else { return }
         var count = 0, waiting: [String] = []
         func visit(_ view: NSView) {
@@ -115,7 +134,7 @@ enum LayoutWatch {
             }
         }
         if repeated > 0 { events.append("(e mais \(repeated) vezes)") }
-        events = events.suffix(400)
+        events = events.suffix(200)
         for start in stride(from: 0, to: events.count, by: 12) { note?("caixa: " + events[start..<min(start + 12, events.count)].joined(separator: " · ")) }
         var seen: Set<String> = []
         for (event, calls) in callers.reversed() where seen.count < 6 && seen.insert(event).inserted {

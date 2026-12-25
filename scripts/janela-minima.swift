@@ -86,13 +86,10 @@ final class Bar: NSObject, NSToolbarDelegate {
 @main @MainActor
 enum Program {
     static func main() {
+        note("abriu")
+        guard mode == "appkit" else { return Minima.main() }
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
-        note("abriu")
-        guard mode == "appkit" else {
-            DispatchQueue.main.async { NSApplication.shared.activate() }
-            return Minima.main()
-        }
         let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 1200, height: 800), styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView], backing: .buffered, defer: false)
         let bar = Bar(), toolbar = NSToolbar(identifier: "barra")
         toolbar.delegate = bar
