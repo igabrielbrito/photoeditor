@@ -50,7 +50,7 @@ struct PicksSheet: View {
         .overlay {
             if !isReady { ProgressView("Escolhendo as melhores…") }
         }
-        .frame(width: 820, height: 640)
+        .frame(width: 820, height: ScreenRoom.sheet(640))
         .navigationTitle("Prévia")
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -94,13 +94,14 @@ struct PicksSheet: View {
             }
             Spacer(minLength: 12)
             HStack(spacing: 8) {
-                Button("Menos fotos", systemImage: "minus") { change(-1) }
+                step("Menos fotos", symbol: "minus", by: -1)
                     .disabled(count <= 1)
                 Text(Format.number(count))
                     .font(.headline)
                     .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(count)))
                     .frame(minWidth: 34)
-                Button("Mais fotos", systemImage: "plus") { change(1) }
+                step("Mais fotos", symbol: "plus", by: 1)
                     .disabled(count >= limit)
             }
             .labelStyle(.iconOnly)
@@ -112,6 +113,13 @@ struct PicksSheet: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
+    }
+
+    /// Os dois botões do mesmo tamanho, mesmo com o "−" mais baixo que o "+".
+    private func step(_ title: LocalizedStringKey, symbol: String, by offset: Int) -> some View {
+        Button { change(offset) } label: {
+            Label { Text(title) } icon: { Image(systemName: symbol).frame(width: 14, height: 16) }
+        }
     }
 
     /// "30 fotos, de 23 momentos"

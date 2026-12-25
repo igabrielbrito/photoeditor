@@ -16,7 +16,7 @@ import XCTest
 final class RandomUseTests: XCTestCase {
     private static func number(_ name: String) -> Int? { ProcessInfo.processInfo.environment[name].flatMap(Int.init) }
     /// Estas cinco passam por todos os passos, até os raros.
-    private var seeds: [Int] { Self.number("PE_SEED").map { [$0] } ?? [8, 13, 18, 20, 21] }
+    private var seeds: [Int] { Self.number("PE_SEED").map { [$0] } ?? [23, 26, 31, 32, 76] }
     private var steps: Int { Self.number("PE_STEPS") ?? 40 }
 
     /// Desfazer tudo volta ao começo, e refazer tudo volta ao fim.
@@ -472,6 +472,8 @@ private final class RandomUse {
 
     private func comeBackToTheList() async {
         await model.undoNow()
+        // Como a tela dele faz: sem ela, o app solta as fotos da memória.
+        model.recentlyOpened.insert(id, at: 0)
         await model.loadPhotos(of: id)
     }
 

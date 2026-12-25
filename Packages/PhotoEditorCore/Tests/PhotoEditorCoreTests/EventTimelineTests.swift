@@ -166,5 +166,22 @@ final class EventTimelineTests: XCTestCase {
         XCTAssertEqual(grid.offset(centering: 0, height: 600, content: content), 0)
         XCTAssertEqual(grid.offset(centering: 1000, height: 600, content: content), content - 600)
         XCTAssertEqual(grid.offset(centering: 5, height: 6000, content: 900), 0, "tudo cabe na tela")
+        // Um pulo grande que parou fora do lugar é pedido de novo; meia dúzia de pontos, não.
+        XCTAssertTrue(grid.isClose(offset + 6, to: offset))
+        XCTAssertFalse(grid.isClose(offset + 75, to: offset))
+    }
+
+    /// Abrir o painel tira colunas da grade: a foto escolhida fica na mesma altura da janela.
+    func testAPhotoStaysPutWhenTheColumnsChange() throws {
+        let wide = GridScale(top: 60, row: 150, columns: 6, count: 1000), narrow = GridScale(top: 80, row: 190, columns: 4, count: 1000)
+        let content = 80 + 250 * 190.0
+        for (photo, offset) in [(300, 7400.0), (317, 7400), (2, 0), (20, 0), (999, 24_500)] {
+            let part = try XCTUnwrap(wide.part(of: photo, from: offset, height: 700))
+            let moved = narrow.offset(placing: photo, at: part, height: 700, content: content)
+            let after = try XCTUnwrap(narrow.part(of: photo, from: moved, height: 700))
+            // No começo e no fim, a grade não rola além das fotos.
+            if moved > 0, moved < content - 700 { XCTAssertEqual(after, part, accuracy: 1e-9) }
+        }
+        XCTAssertNil(wide.part(of: 400, from: 7400, height: 700), "não está à vista")
     }
 }

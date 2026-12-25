@@ -11,14 +11,20 @@ struct SettingsView: View {
 
     var body: some View {
         TabView(selection: $part) {
-            Tab("Geral", systemImage: "gearshape", value: Part.general) { GeneralSettings() }
-            Tab("Revisão", systemImage: "hand.draw", value: Part.review) { ReviewSettings() }
-            Tab("Análise", systemImage: "sparkles", value: Part.analysis) { AnalysisSettings() }
-            Tab("Pastas", systemImage: "folder", value: Part.folders) { FolderSettings() }
-            Tab("Dados", systemImage: "externaldrive", value: Part.data) { DataSettings() }
-            Tab("Sobre", systemImage: "info.circle", value: Part.about) { AboutSettings() }
+            Tab("Geral", systemImage: "gearshape", value: Part.general) { page { GeneralSettings() } }
+            Tab("Revisão", systemImage: "hand.draw", value: Part.review) { page { ReviewSettings() } }
+            Tab("Análise", systemImage: "sparkles", value: Part.analysis) { page { AnalysisSettings() } }
+            Tab("Pastas", systemImage: "folder", value: Part.folders) { page { FolderSettings() } }
+            Tab("Dados", systemImage: "externaldrive", value: Part.data) { page { DataSettings() } }
+            Tab("Sobre", systemImage: "info.circle", value: Part.about) { page { AboutSettings() } }
         }
         .frame(width: 560)
+    }
+
+    /// Como nos apps do macOS, a janela fica do tamanho de cada aba.
+    private func page(@ViewBuilder _ content: () -> some View) -> some View {
+        FittingHeight(limit: ScreenRoom.settings) { content() }
+            .frame(width: 560)
     }
 }
 

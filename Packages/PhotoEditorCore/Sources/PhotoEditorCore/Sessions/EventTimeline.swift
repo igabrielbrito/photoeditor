@@ -306,4 +306,21 @@ public struct GridScale: Equatable, Sendable {
         let middle = top + (index / Double(columns)) * row
         return min(max(0, content - height), max(0, middle - height / 2))
     }
+
+    /// Em que altura da janela a foto está, de 0 (em cima) a 1 (embaixo).
+    /// nil = não está à vista.
+    public func part(of photo: Int, from offset: Double, height: Double) -> Double? {
+        let part = (middle(of: photo) - offset) / max(1, height)
+        return (0...1).contains(part) ? part : nil
+    }
+
+    /// Quanto rolar para a foto ficar nesta altura da janela.
+    public func offset(placing photo: Int, at part: Double, height: Double, content: Double) -> Double {
+        min(max(0, content - height), max(0, middle(of: photo) - height * part))
+    }
+
+    private func middle(of photo: Int) -> Double { top + (Double(photo / columns) + 0.5) * row }
+
+    /// A grade parou onde foi pedido, com a folga de um pedaço de linha.
+    public func isClose(_ offset: Double, to wanted: Double) -> Bool { abs(offset - wanted) < row / 4 }
 }

@@ -24,21 +24,38 @@ final class GridScroll {
     static let space = "photos"
 
     @ObservationIgnored private(set) var window = Window()
+    var columns: Int { scale?.columns ?? 0 }
     @ObservationIgnored private var height = 0.0
+    /// A largura das colunas todas.
+    @ObservationIgnored private var width = 0.0
+    /// A altura do conteúdo, contada a partir da grade.
+    @ObservationIgnored private var content = 0.0
     @ObservationIgnored private var scale: GridScale?
-    @ObservationIgnored private var wanted: Double?
+    /// O lugar pedido, até a grade chegar nele.
+    @ObservationIgnored private var wanted: Place?
+    /// A grade na última vez em que a rolagem e as fotos tinham as medidas do
+    /// mesmo momento. Quando o tamanho muda, umas chegam aqui antes das outras.
+    @ObservationIgnored private var steady: (scale: GridScale, top: Double, height: Double)?
     @ObservationIgnored private var isEven = false
     @ObservationIgnored private var settling: Task<Void, Never>?
 
     /// O SwiftUI conta `scrollTo(y:)` de debaixo das barras ou da borda da
-    /// janela? Não está escrito em lugar nenhum: `settle` confere.
+    /// janela? Não está escrito em lugar nenhum: `hasArrived` confere.
     private(set) static var countsFromTheEdge = false
+
+    private enum Place {
+        /// Este lugar da grade no meio da janela.
+        case center(Double)
+        /// Esta foto nesta altura da janela, de 0 a 1.
+        case photo(Int, at: Double)
+    }
 
     // MARK: - Medidas
 
     func moved(to window: Window) {
         self.window = window
         refresh()
+        if let scale, abs(window.content - content) < 2 { steady = (scale, window.top, height) }
     }
 
     func measured(height: Double) {
@@ -49,10 +66,27 @@ final class GridScroll {
     /// - Parameters:
     ///   - frame: onde as células ficam no conteúdo.
     ///   - spacing: o espaço entre duas linhas.
-    func measured(grid frame: CGRect, columns: Int, count: Int, spacing: Double) {
+    ///   - below: o espaço depois da última linha.
+    ///   - selected: o lugar da foto escolhida.
+    func measured(grid frame: CGRect, columns: Int, count: Int, spacing: Double, below: Double, selected: () -> Int?) {
         let rows = max(1, (count + columns - 1) / max(1, columns))
+        // A janela, o painel ou as miniaturas mudaram de tamanho.
+        let isResized = scale?.count == count && (scale?.columns != columns || abs(Double(frame.width) - width) > 0.5)
+        width = Double(frame.width)
+        content = Double(frame.maxY) + below
         scale = GridScale(top: Double(frame.minY), row: (Double(frame.height) + spacing) / Double(rows), columns: columns, count: count)
         refresh()
+        if isResized, let place = wanted ?? place(keeping: selected()) { go(to: place) }
+    }
+
+    /// A foto escolhida fica onde estava. Sem ela à vista, a do meio continua
+    /// no meio (e o topo continua no topo).
+    private func place(keeping selected: Int?) -> Place? {
+        guard let steady, steady.scale.count == scale?.count else { return nil }
+        if let selected, let part = steady.scale.part(of: selected, from: steady.top, height: steady.height) { return .photo(selected, at: part) }
+        guard steady.top > 1 else { return nil }
+        let shown = steady.scale.visible(from: steady.top, height: steady.height)
+        return .center((shown.lowerBound + shown.upperBound) / 2)
     }
 
     private func refresh() {
@@ -64,33 +98,56 @@ final class GridScroll {
     // MARK: - Ir para outro lugar
 
     /// Põe este lugar da grade no meio da janela.
-    func center(_ index: Double) {
-        guard let scale, height > 0 else { return }
-        wanted = scale.offset(centering: index, height: height, content: window.content)
+    func center(_ index: Double) { go(to: .center(index)) }
+
+    private func go(to place: Place) {
+        guard scale != nil, height > 0 else { return }
+        wanted = place
         go()
         settling?.cancel()
         settling = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled else { return }
-            self?.settle()
+            // A grade só mede as linhas quando passa por elas: num pulo grande,
+            // o conteúdo muda de tamanho no caminho, e ela para em outro lugar.
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled, let self, !self.hasArrived() else { return }
+                self.go()
+            }
+            self?.wanted = nil
+        }
+    }
+
+    /// Você rolou a grade ou andou pelas fotos: o lugar pedido antes não vale mais.
+    func letGo() {
+        settling?.cancel()
+        wanted = nil
+    }
+
+    private var target: Double? {
+        guard let wanted, let scale else { return nil }
+        switch wanted {
+        case let .center(index): return scale.offset(centering: index, height: height, content: window.content)
+        case let .photo(photo, part): return scale.offset(placing: photo, at: part, height: height, content: window.content)
         }
     }
 
     private func go() {
-        guard let wanted else { return }
+        guard let target else { return }
         // Pedir o mesmo lugar duas vezes não faria a grade voltar para ele.
         isEven.toggle()
-        position.scrollTo(y: wanted - (Self.countsFromTheEdge ? window.inset : 0) + (isEven ? 0.01 : 0))
+        position.scrollTo(y: target - (Self.countsFromTheEdge ? window.inset : 0) + (isEven ? 0.01 : 0))
     }
 
-    /// Com tudo parado, confere se a grade ficou onde devia.
-    private func settle() {
-        guard let wanted, window.inset > 1 else { return }
-        if abs(abs(wanted - window.top) - window.inset) < 2 {
+    /// Com tudo parado, a grade está onde devia?
+    private func hasArrived() -> Bool {
+        guard let target, let scale else { return true }
+        if window.inset > 1, abs(abs(target - window.top) - window.inset) < 2 {
             Self.countsFromTheEdge.toggle()
-            go()
+            return false
         }
-        self.wanted = nil
+        guard scale.isClose(window.top, to: target) else { return false }
+        wanted = nil
+        return true
     }
 }
 
@@ -110,6 +167,9 @@ struct GridScrolling: ViewModifier {
                 )
             } action: { _, window in
                 scroll.moved(to: window)
+            }
+            .onScrollPhaseChange { _, phase in
+                if phase == .tracking || phase == .interacting { scroll.letGo() }
             }
             .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { scroll.measured(height: $0) }
     }

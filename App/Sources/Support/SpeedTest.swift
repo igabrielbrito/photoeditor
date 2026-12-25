@@ -59,6 +59,9 @@ enum SpeedTest {
         await timeline(in: window, note) { name, action in await measure(name, action) }
         await measure("mostrar só as rejeitadas") { EventScreen.current?.filter.show = .rejected }
         await measure("mostrar todas") { EventScreen.current?.filter.show = .all }
+        // Daqui em diante, fotos que ninguém revisou: cada tecla é uma decisão nova.
+        if let first = model.session(id)?.photos.first(where: { $0.override == nil }) { EventScreen.current?.selection.select(first.id) }
+        await wait(600)
         await measure("andar pelas miniaturas") { await press(["\u{F703}"], times: 30, every: 60, in: window) }
         var before = decided()
         await measure("decidir nas miniaturas") { await press(["p", "x"], times: 20, every: 120, in: window) }
@@ -111,13 +114,28 @@ enum SpeedTest {
             for part in [0.5, 0.02, 0.97, 0.31, 0.74, 0] {
                 let photo = Double(count) * part
                 scroll.center(photo)
-                await wait(350)
+                await wait(700)
                 if !(scroll.visible.lowerBound - 1...scroll.visible.upperBound + 1).contains(photo) {
                     missed.append("\(Int(photo)) (à vista: \(Int(scroll.visible.lowerBound)) a \(Int(scroll.visible.upperBound)))")
                 }
             }
         }
         note(missed.isEmpty ? "  a grade mostrou as fotos certas" : "  ::warning::a linha do tempo não levou às fotos \(missed.joined(separator: ", "))")
+        // Com as miniaturas maiores (outras colunas), a mesma foto continua no meio.
+        let middle = Double(count) * 0.6
+        scroll.center(middle)
+        await wait(700)
+        let columns = scroll.columns
+        await measure("aumentar as miniaturas") { ThumbnailZoom.step(3) }
+        if scroll.columns == columns {
+            note("  ::warning::as colunas não mudaram")
+        } else if scroll.visible.contains(middle) {
+            note("  de \(columns) para \(scroll.columns) colunas, no mesmo lugar")
+        } else {
+            note("  ::warning::de \(columns) para \(scroll.columns) colunas, a grade saiu da foto \(Int(middle)) (à vista: \(Int(scroll.visible.lowerBound)) a \(Int(scroll.visible.upperBound)))")
+        }
+        ThumbnailZoom.step(-3)
+        await wait(700)
 
         func find(_ view: NSView) -> TimelineTouch.Surface? {
             (view as? TimelineTouch.Surface) ?? view.subviews.lazy.compactMap(find).first

@@ -316,7 +316,7 @@ private struct ImportOptions: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
-        .frame(height: 500)
+        .frame(height: ScreenRoom.sheet(500))
 
         HStack {
             Button("Voltar ao Perfil") { draft.resetOptions() }

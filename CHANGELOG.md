@@ -9,6 +9,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **O dia do evento numa linha, em cima das fotos.** Passe o mouse e veja a foto e a hora de cada momento. Role ou arraste em cima dela, e a grade inteira acompanha. A lente mostra a parte que está na tela.
 - **Uma linha para cada fotógrafo**, quando houver mais de um: clique na seta ao lado.
 - **As fotos agora seguem a hora em que foram feitas**, na grade e na revisão. Antes, seguiam a ordem em que cada cartão foi importado.
+- **A grade não sai mais do lugar** quando você abre o painel, aumenta as miniaturas ou muda o tamanho da janela: a foto escolhida continua onde estava.
 - Para esconder: Visualizar › Linha do Tempo (⌥⌘T).
 
 ### Vários fotógrafos (0.12.0)

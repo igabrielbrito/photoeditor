@@ -50,6 +50,18 @@ jobs:
           xcodebuild -version
           swift --version
           swift scripts/tela.swift
+
+      - name: XcodeGen
+        # No Mac com Intel, o Homebrew não tem ele pronto: compilar leva dez minutos.
+        run: |
+          if [[ "$(uname -m)" == x86_64 ]]; then
+            cd "$RUNNER_TEMP"
+            if curl -fsSL --retry 3 -o xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip &&
+              unzip -q xcodegen.zip && xcodegen/bin/xcodegen --version; then
+              echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
+              exit 0
+            fi
+          fi
           brew install xcodegen
 
       - name: Canal e versão

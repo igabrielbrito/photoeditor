@@ -46,8 +46,14 @@ enum Snapshot {
         }
     }
 
+    private static var windows: [NSWindow] {
+        NSApp.windows.filter { $0.isVisible && $0.frame.width > 300 && $0.frame.height > 200 }
+    }
+
     private static func capture(to url: URL) async {
-        let windows = NSApp.windows.filter { $0.isVisible && $0.frame.width > 300 && $0.frame.height > 200 }
+        // Ajustes e atalhos abrem depois da principal.
+        for _ in 0..<50 where Demo.opensWindow && windows.count < 2 { try? await Task.sleep(for: .milliseconds(100)) }
+        let windows = windows
         // A janela da revisão, quando aberta, é o que a captura quer mostrar.
         let review = windows.first(where: { $0.title.hasPrefix("Revisão") })
         let main = review ?? windows.first(where: { $0.attachedSheet != nil }) ?? windows.max(by: { $0.frame.width < $1.frame.width })

@@ -69,10 +69,13 @@ struct RootView: View {
         }
         .task(id: model.isReady) {
             guard model.isReady, Demo.opensWindow else { return }
-            // Só depois de a janela principal estar na tela (antes, o pedido se perde).
-            try? await Task.sleep(for: .seconds(1.5))
-            if Demo.settingsTab != nil { openSettings() }
-            if Demo.opensShortcuts { openWindow(id: "shortcuts") }
+            // Só depois de a janela principal estar na tela (antes, o pedido
+            // se perde). Pedir de novo uma janela aberta não muda nada.
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .seconds(1.5))
+                if Demo.settingsTab != nil { openSettings() }
+                if Demo.opensShortcuts { openWindow(id: "shortcuts") }
+            }
         }
         .overlay {
             if glowState.policy.enabled {

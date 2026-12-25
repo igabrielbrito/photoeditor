@@ -48,7 +48,7 @@ struct ReportSheet: View {
                 Button("OK") { dismiss() }
             }
         }
-        .frame(width: 640, height: 680)
+        .frame(width: 640, height: ScreenRoom.sheet(680))
         .task(id: Source(summary: session.summary, clocks: session.clocks, edits: model.lightroomEdited[session.id]?.count)) {
             report = await model.report(of: session.id)
         }
@@ -78,6 +78,7 @@ private struct EventReportForm: View {
                         .foregroundStyle(.secondary)
                 }
                 .textCase(nil)
+                .padding(.top, 10)
                 .padding(.bottom, 4)
             }
 
@@ -450,6 +451,7 @@ private struct AllEventsReport: View {
                 }
             } header: {
                 Text("Quem você mais aproveita")
+                    .padding(.top, 10)
             } footer: {
                 if missing > 0 {
                     HStack(spacing: 6) {

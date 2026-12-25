@@ -43,7 +43,9 @@ struct PhotoGrid: View {
             }
             .modifier(GridScrolling(scroll: screen.scroll))
             .onChange(of: GridSize(frame: grid, columns: columns, count: photos.count), initial: true) { _, size in
-                screen.scroll.measured(grid: size.frame, columns: size.columns, count: size.count, spacing: PhotoCellsLayout.rowSpacing)
+                screen.scroll.measured(grid: size.frame, columns: size.columns, count: size.count, spacing: PhotoCellsLayout.rowSpacing, below: bottomSpace) {
+                    screen.selection.current.flatMap { current in photos.firstIndex { $0.id == current } }
+                }
             }
             .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { fit($0) }
             .onChange(of: cellSize) { fit(width) }
@@ -292,6 +294,7 @@ private struct SelectionFollower: View {
             .accessibilityHidden(true)
             .onChange(of: screen.selection.current) { _, current in
                 guard let current else { return }
+                screen.scroll.letGo()
                 withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(current) }
             }
     }
