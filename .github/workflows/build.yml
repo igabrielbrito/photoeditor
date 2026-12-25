@@ -44,14 +44,15 @@ on:
         description: Com "Só compilar", outra máquina (ex. macos-26-intel)
         type: string
         default: ""
-      samples:
-        description: Com "Só compilar", só medir a velocidade e mostrar onde o tempo é gasto
-        type: boolean
-        default: false
+      only:
+        description: Com "Só compilar", qual teste (velocidade mostra também onde o tempo é gasto)
+        type: choice
+        options: [tudo, janela, velocidade]
+        default: tudo
 
 concurrency:
   # "Só compilar" não derruba um build que vai ser publicado.
-  group: build-${{ github.ref }}${{ inputs.quick && format('-{0}{1}{2}', inputs.sdk, inputs.machine, inputs.samples && '-velocidade' || '') || '' }}
+  group: build-${{ github.ref }}${{ inputs.quick && format('-{0}{1}-{2}', inputs.sdk, inputs.machine, inputs.only) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -92,7 +93,7 @@ jobs:
       machine: ${{ inputs.quick && inputs.machine || 'macos-26' }}
       channel: ${{ inputs.channel || 'Dev' }}
       quick: ${{ inputs.quick || false }}
-      samples: ${{ inputs.samples || false }}
+      only: ${{ inputs.only || 'tudo' }}
 
   sem26:
     name: Faltou máquina? (macOS 26)
@@ -118,7 +119,7 @@ jobs:
       machine: macos-26-intel
       channel: ${{ inputs.channel || 'Dev' }}
       quick: ${{ inputs.quick || false }}
-      samples: ${{ inputs.samples || false }}
+      only: ${{ inputs.only || 'tudo' }}
 
   # macOS 27 (Xcode 27): o SDK mais recente; a fila dessa imagem às vezes demora.
   mac27:
@@ -131,7 +132,7 @@ jobs:
       machine: ${{ inputs.quick && inputs.machine || 'xcode-27' }}
       channel: ${{ inputs.channel || 'Dev' }}
       quick: ${{ inputs.quick || false }}
-      samples: ${{ inputs.samples || false }}
+      only: ${{ inputs.only || 'tudo' }}
 
   sem27:
     name: Faltou máquina? (macOS 27)
@@ -157,7 +158,7 @@ jobs:
       machine: xcode-27
       channel: ${{ inputs.channel || 'Dev' }}
       quick: ${{ inputs.quick || false }}
-      samples: ${{ inputs.samples || false }}
+      only: ${{ inputs.only || 'tudo' }}
 
   sem27b:
     name: Faltou máquina de novo? (macOS 27)
@@ -183,7 +184,7 @@ jobs:
       machine: xcode-27
       channel: ${{ inputs.channel || 'Dev' }}
       quick: ${{ inputs.quick || false }}
-      samples: ${{ inputs.samples || false }}
+      only: ${{ inputs.only || 'tudo' }}
 
   # Um não espera o outro: o que ficar pronto primeiro já pode ser baixado.
   publica26:

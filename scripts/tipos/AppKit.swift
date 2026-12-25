@@ -187,6 +187,17 @@ public struct NSUserInterfaceItemIdentifier: Hashable, Sendable { public var raw
     public func toggleFullScreen(_ sender: Any?) {}
     nonisolated public static let didChangeOcclusionStateNotification = Notification.Name("d"), willCloseNotification = Notification.Name("e")
 }
+public struct Method {}
+public func class_getInstanceMethod(_ type: AnyClass?, _ name: Selector) -> Method? { nil }
+public func method_exchangeImplementations(_ a: Method, _ b: Method) {}
+public final class CFRunLoop {}
+public final class CFRunLoopObserver {}
+public struct CFRunLoopActivity: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let beforeTimers = CFRunLoopActivity(rawValue: 2) }
+public struct CFRunLoopMode: Sendable { public static let commonModes = CFRunLoopMode() }
+public func CFRunLoopObserverCreateWithHandler(_ allocator: AnyObject?, _ activities: UInt, _ repeats: Bool, _ order: Int, _ block: ((CFRunLoopObserver?, CFRunLoopActivity) -> Void)!) -> CFRunLoopObserver! { nil }
+public func CFRunLoopAddObserver(_ loop: CFRunLoop!, _ observer: CFRunLoopObserver!, _ mode: CFRunLoopMode!) {}
+public func CFRunLoopGetMain() -> CFRunLoop! { nil }
+
 @MainActor open class NSView: NSResponder {
     public init(frame: NSRect) { super.init() }
     public override init() { super.init() }
@@ -200,6 +211,8 @@ public struct NSUserInterfaceItemIdentifier: Hashable, Sendable { public var raw
     public var wantsLayer = false
     public var layer: CALayer?
     public var isHidden = false
+    public var needsLayout = false
+    public var needsUpdateConstraints = false
     public var alphaValue: CGFloat = 1
     public var fittingSize: NSSize { .zero }
     public var intrinsicContentSize: NSSize { .zero }

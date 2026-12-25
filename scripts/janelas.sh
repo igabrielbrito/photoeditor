@@ -1,7 +1,7 @@
 #!/bin/bash
 # Passa a janela do app por muitos tamanhos, em cada tela, e confere que ele não
 # fecha sozinho (usado pelo CI; ver App/Sources/Support/WindowTest.swift).
-# Uso: scripts/janelas.sh <app> <pasta do resultado> [telas…]
+# Uso: scripts/janelas.sh <app> <pasta do resultado> [prova]
 set -uo pipefail
 APP="$1"
 OUT="$2"
@@ -14,7 +14,8 @@ mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 # Sem a janela "fechou inesperadamente" do macOS por cima das próximas telas.
 defaults write com.apple.CrashReporter DialogType none
-[[ $# -gt 0 ]] && screens=("$@") || screens=(home session lightroom several selection edit progress done profiles review)
+screens=(home session lightroom several selection edit progress done profiles review)
+[[ "${1:-}" == prova ]] && screens=() && PROVA=1
 failed=0
 last=""
 
@@ -35,12 +36,13 @@ name_frames() {
   sleep 1
 }
 
-# check <tela> <nome do resultado>
+# check <tela> <nome do resultado> [opções do app…]
 check() {
-  local name="$2" notes="$OUT/$2.txt" start crash
+  local screen="$1" name="$2" notes="$OUT/$2.txt" start crash
+  shift 2
   start=$(date "+%Y-%m-%d %H:%M:%S")
-  open -n --stderr "$OUT/$name.err" "$APP" --args -AppleLanguages "(pt-BR)" --demo --screen "$1" --window-test "$notes" --hands "$HANDS" \
-    -NSViewLayoutFeedbackLoopDebuggingThreshold 100
+  open -n --stderr "$OUT/$name.err" "$APP" --args -AppleLanguages "(pt-BR)" --demo --screen "$screen" --window-test "$notes" --hands "$HANDS" \
+    -NSViewLayoutFeedbackLoopDebuggingThreshold 100 ${1+"$@"}
   sleep 2
   for _ in $(seq 1 180); do
     pgrep -f "$PROCESS" >/dev/null || break
@@ -55,8 +57,10 @@ check() {
   else
     failed=1
     echo "::error::O app fechou sozinho (ou travou) no teste da janela: $name"
-    tail -12 "$notes" 2>/dev/null
+    grep -v "^ \|^laço" "$notes" 2>/dev/null | tail -12
+    grep "^ \|^laço" "$notes" 2>/dev/null | head -120
     grep -v "^$" "$OUT/$name.err" 2>/dev/null | cut -c1-600 | head -20
+    [[ -n "${PROVA:-}" ]] && return
     log show --start "$start" --style compact --predicate "process == \"$EXE\" AND (category CONTAINS \"Layout\" OR subsystem CONTAINS \"Layout\")" 2>/dev/null | cut -c1-1500 | head -60
     sleep 3
     crash=$(ls -t "$HOME"/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1 || true)
@@ -68,12 +72,20 @@ check() {
   fi
 }
 
-for screen in "${screens[@]}"; do check "$screen" "$screen"; done
+[[ -n "${PROVA:-}" ]] || for screen in "${screens[@]}"; do check "$screen" "$screen"; done
 
 # Numa tela grande, como a de um MacBook Pro ou de um monitor: na do CI, pequena,
 # a janela de revisão já abre espremida.
 before=$(swift "$HERE/tela.swift" | sed -nE 's/^Agora: ([0-9]+)×([0-9]+).*/\1 \2/p')
-if swift "$HERE/tela.swift" 1920 1080; then
+if [[ -n "${PROVA:-}" ]] && swift "$HERE/tela.swift" 1920 1080; then
+  # EXPERIÊNCIA: qual parte da revisão faz a janela se arrumar sem parar.
+  for round in 1 2 3 4 5 6; do
+    for part in nada brilho barra tira; do check review-edit "sem-$part-$round" --drags 10 "--without-$part"; done
+    [[ $round -gt 4 ]] || check session "evento-$round" --drags 10
+  done
+  check review-edit todos-os-tamanhos --drags 0
+  check review ajuda-todos-os-tamanhos --drags 0
+elif swift "$HERE/tela.swift" 1920 1080; then
   for round in 1 2 3 4 5; do check review "review-grande-$round"; done
   check session session-grande
   # shellcheck disable=SC2086

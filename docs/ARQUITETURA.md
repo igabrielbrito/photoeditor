@@ -148,7 +148,7 @@ Um evento tem 3.000 fotos ou mais, e cada decisão muda uma delas. O que mantém
 - **As outras janelas esperam.** Com a revisão na frente, a janela principal lê `AppModel.shown`, que só acompanha
   as mudanças quando você faz uma pausa.
 - **O brilho é desenhado fora da thread da janela** (`GlowSurface`): esperar a placa de vídeo não segura nada.
-- `--speed-test` mede tudo isso no CI. Para ver onde o tempo vai, execução manual com `samples`.
+- `--speed-test` mede tudo isso no CI. Para ver onde o tempo vai, execução manual com `only: velocidade`.
 
 ## Onde ficam os dados
 

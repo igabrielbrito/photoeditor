@@ -29,11 +29,20 @@ enum WindowTest {
 
     private static func run(_ note: @escaping (String) -> Void) async {
         note("abriu")
-        await wait(4000)
+        LayoutWatch.start(note)
+        let trips = AppInfo.argument("--drags").flatMap(Int.init)
+        await wait(trips == nil ? 4000 : 2500)
         let windows = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain && $0.frame.width > 300 }
         guard let window = windows.first(where: \.isReview) ?? windows.first else {
             note("nenhuma janela")
             return
+        }
+        if let trips {
+            let sizes = SizeWatch(window, note)
+            defer { sizes.stop() }
+            note("como abriu: \(sizes.now), a partir de \(sizes.least)")
+            if trips > 0 { await dragCorner(of: window, sizes, trips: trips, note) } else { await sweep(window, sizes, note) }
+            return note("fim")
         }
         if window.isReview {
             await resizeReview(window, note)
@@ -93,14 +102,15 @@ enum WindowTest {
     }
 
     /// Pelo canto, como uma pessoa: além do menor tamanho e de volta.
-    private static func dragCorner(of window: NSWindow, _ sizes: SizeWatch, _ note: (String) -> Void) async {
+    private static func dragCorner(of window: NSWindow, _ sizes: SizeWatch, trips: Int = 2, _ note: (String) -> Void) async {
         guard let hands = await TestHands(), let screen = window.screen else { return }
         window.setFrame(screen.visibleFrame.insetBy(dx: 20, dy: 20), display: true)
         await wait(400)
         let corner = CGPoint(x: window.frame.maxX - 2, y: screen.frame.maxY - window.frame.minY - 2)
         await hands.move("ir \(Int(corner.x)) \(Int(corner.y))")
         await wait(200)
-        for milliseconds in [900, 300] {
+        for trip in 0..<trips {
+            let milliseconds = [900, 300, 500, 200][trip % 4]
             await hands.move("arrastar \(Int(700 - window.frame.width)) \(Int(450 - window.frame.height)) \(milliseconds)")
             await wait(200)
             note("pelo canto, até o menor: \(sizes.taken())")
@@ -108,6 +118,22 @@ enum WindowTest {
             await hands.move("ir \(Int(end.x)) \(Int(end.y))", "arrastar \(Int(corner.x - end.x)) \(Int(corner.y - end.y)) \(milliseconds)")
             await wait(200)
             note("e de volta: \(sizes.taken())")
+        }
+    }
+
+    /// Todos os tamanhos, de um em um ponto.
+    private static func sweep(_ window: NSWindow, _ sizes: SizeWatch, _ note: (String) -> Void) async {
+        note("a ajuda está \(window.childWindows?.isEmpty == false ? "aberta" : "fechada")")
+        let origin = NSPoint(x: 20, y: 60)
+        for width in Array(stride(from: 900.0, through: 1880, by: 1)) {
+            window.setFrame(NSRect(origin: origin, size: NSSize(width: width, height: 800)), display: true)
+            await wait(8)
+            if Int(width) % 98 == 0 { note("\(Int(width)): \(sizes.taken())") }
+        }
+        for height in stride(from: 931.0, through: 640, by: -1) {
+            window.setFrame(NSRect(origin: origin, size: NSSize(width: 1512, height: height)), display: true)
+            await wait(8)
+            if Int(height) % 49 == 0 { note("altura \(Int(height)): \(sizes.taken())") }
         }
     }
 

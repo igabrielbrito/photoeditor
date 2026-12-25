@@ -21,10 +21,10 @@ on:
         description: Sem medir a atualização, e só com as capturas principais
         type: boolean
         default: false
-      samples:
-        description: Só medir a velocidade e mostrar onde o tempo é gasto
-        type: boolean
-        default: false
+      only:
+        description: tudo, só a janela ou só a velocidade (mostrando onde o tempo é gasto)
+        type: string
+        default: tudo
 
 jobs:
   build:
@@ -149,15 +149,15 @@ jobs:
         # Em cada tela, a janela passa por dezenas de larguras. Se o app fechar
         # sozinho em alguma, nada é publicado.
         id: windows
-        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !inputs.samples"
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && inputs.only != 'velocidade'"
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
-          scripts/janelas.sh "$APP" janelas
+          scripts/janelas.sh "$APP" janelas ${{ inputs.only == 'janela' && 'prova' || '' }}
 
       - name: Testar uma importação de verdade
         # Um cartão de mentira (imagem de disco com fotos RAW desenhadas na
         # hora), do cartão ao XMP. Se algo falhar, nada é publicado.
-        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !inputs.samples"
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && inputs.only == 'tudo'"
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
           scripts/importacao.sh "$APP" shots/importacao
@@ -165,10 +165,10 @@ jobs:
       - name: Medir a velocidade com 3.000 fotos
         # Não tem limite de tempo por item (a máquina do CI é virtual): serve para
         # comparar versões. Só falha se o app fechar ou travar de vez.
-        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev'"
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && inputs.only != 'janela'"
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
-          scripts/velocidade.sh "$APP" velocidade 3000 ${{ inputs.samples && 'amostras' || '' }}
+          scripts/velocidade.sh "$APP" velocidade 3000 ${{ inputs.only == 'velocidade' && 'amostras' || '' }}
 
       - uses: actions/upload-artifact@v4
         if: "!cancelled() && (steps.windows.outcome == 'success' || steps.windows.outcome == 'failure')"
@@ -180,7 +180,7 @@ jobs:
       - name: Capturas de tela (modo demonstração)
         id: shots
         # Os comandos de teste só existem no canal Dev.
-        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && !inputs.samples"
+        if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && inputs.only == 'tudo'"
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
           # As telas todas saem no macOS 27; no 26 e no "Só compilar", só as principais.

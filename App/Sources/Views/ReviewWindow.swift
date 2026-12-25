@@ -99,14 +99,16 @@ struct ReviewWindow: View {
             .overlay {
                 if list.isFinished { completion(session, list) }
             }
-            Filmstrip(list: list, thumbnails: model.place.thumbnails(for: sessionID))
+            if !Demo.hides("tira") { Filmstrip(list: list, thumbnails: model.place.thumbnails(for: sessionID)) }
         }
         .overlay {
-            ReviewGlow(motion: motion)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
+            if !Demo.hides("brilho") {
+                ReviewGlow(motion: motion)
+                    .ignoresSafeArea()
+                    .allowsHitTesting(false)
+            }
         }
-        .toolbar { toolbar(session, list) }
+        .toolbar { if !Demo.hides("barra") { toolbar(session, list) } }
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
