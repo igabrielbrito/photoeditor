@@ -5,6 +5,28 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Linha do tempo (0.12.0)
+- **O dia do evento numa linha, em cima das fotos.** Passe o mouse e veja a foto e a hora de cada momento. Role ou arraste em cima dela, e a grade inteira acompanha. A lente mostra a parte que está na tela.
+- **Uma linha para cada fotógrafo**, quando houver mais de um: clique na seta ao lado.
+- **As fotos agora seguem a hora em que foram feitas**, na grade e na revisão. Antes, seguiam a ordem em que cada cartão foi importado.
+- Para esconder: Visualizar › Linha do Tempo (⌥⌘T).
+
+### Vários fotógrafos (0.12.0)
+- **Relógios das câmeras acertados.** Se as horas não combinam, o app procura fotos quase iguais entre as câmeras e sugere o acerto. Ou escolha você: o mesmo beijo, o mesmo abraço, uma foto de cada câmera. Fica em Evento › Acertar Relógios. Os arquivos das fotos não mudam.
+- **Relatório por fotógrafo**: quantas fotos cada um fez, quantas você usou, os destaques e os momentos que só ele registrou. Dá para ver um evento ou somar todos, em Evento › Relatório. Ele também mostra em quantas fotos você concordou com o app.
+- **O nome de quem fotografou com cada câmera** fica guardado para os próximos eventos.
+
+### Prévia (0.12.0)
+- **As melhores fotos para entregar primeiro, de momentos diferentes.** Escolha quantas quer em Evento › Prévia, troque uma por outra do mesmo momento e marque todas como destaque de uma vez.
+
+### Concluir o evento (0.12.0)
+- **Evento concluído fica travado.** Dá para mostrar o app a alguém sem medo: qualquer mudança pergunta antes se você quer voltar a editar.
+- **A versão concluída fica guardada.** Mexeu e se arrependeu? Volte a ela, com as escolhas e a edição de antes. Se concluir de novo, as duas versões ficam guardadas.
+
+### Revisão (0.12.0)
+- **O gesto ficou no meio-termo.** Encostar o dedo no trackpad não decide mais nada: a foto só vai para um lado com um movimento de verdade, e ela acompanha o dedo até lá.
+- **Cinco níveis de sensibilidade** em Ajustes › Revisão, de Firme a Leve, com uma foto para experimentar ali mesmo.
+
 ### Lightroom (0.11.0)
 - **Mantida = 1 estrela, destaque = 2 estrelas.** Rejeitada fica sem estrela, com a marca de rejeitada do Lightroom. Vale para os eventos novos; os que você já tem continuam com as estrelas de antes.
 - **O app reconhece direito o que você editou no Lightroom.** Mudar só a nota não conta como edição: a foto continua sendo atualizada. Mudar qualquer ajuste, até um que o app não conhece, conta: a foto é sua e ele não mexe.

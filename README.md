@@ -62,9 +62,10 @@ inclusive o que muda de câmera para câmera e de lente para lente.
 | ? | Mostrar os atalhos |
 | Esc | Fechar a revisão |
 
-Com o mouse, um movimento curto e rápido para a direita mantém e para a esquerda
-rejeita (também dá para arrastar a foto ou deslizar dois dedos no trackpad). A
-roda anda pelas fotos sem decidir.
+Com o mouse, um movimento para a direita mantém e para a esquerda rejeita (também
+dá para arrastar a foto ou deslizar dois dedos no trackpad). A roda anda pelas
+fotos sem decidir. Em **Ajustes › Revisão** você escolhe a sensibilidade, em
+cinco níveis, e experimenta ali mesmo.
 
 Nas miniaturas do evento:
 
@@ -88,6 +89,26 @@ onde ele precisa estar (olho, rosto, foto) e o rigor das outras regras, com o
 resultado nas fotos na hora. **Edição** troca o perfil, o estilo, a intensidade e
 o recorte só deste evento. Se você já editou fotos no Lightroom, o app pergunta
 antes de mexer nelas.
+
+### Linha do tempo
+Em cima das fotos, o dia do evento numa linha: passe o mouse para ver a foto e a
+hora de cada momento, e role ou arraste para a grade ir até lá. Com mais de um
+fotógrafo, dá para abrir uma linha para cada um. ⌥⌘T mostra e esconde.
+
+### Vários fotógrafos
+- **Acertar Relógios** (menu Evento): se as horas das câmeras não combinam, o app
+  procura fotos quase iguais entre elas e sugere o acerto. Você também pode
+  escolher o mesmo momento em cada câmera. Vale para a ordem das fotos, a linha
+  do tempo e as sequências; os arquivos das fotos não mudam.
+- **Relatório** (menu Evento): por fotógrafo, quantas fotos fez, quantas foram
+  usadas, os destaques e os momentos que só ele registrou; de um evento ou de
+  todos. Também mostra em quantas fotos você concordou com o app.
+
+### Prévia e conclusão
+- **Prévia** (menu Evento): as melhores fotos, de momentos diferentes, para
+  entregar primeiro. Troque as que quiser e marque todas como destaque.
+- **Concluir** trava o evento e guarda uma versão dele. Para mexer de novo, o app
+  pergunta antes, e dá para voltar à versão concluída.
 
 Para atualizar: menu do app → **Verificar Atualizações…**. O app baixa a versão
 nova, confere, troca e abre de novo; perfis, eventos e exemplos continuam.

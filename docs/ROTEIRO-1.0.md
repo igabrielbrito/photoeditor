@@ -23,7 +23,8 @@ antes do fim.
 2. Segure **F** (rosto) e **E** (edição). Desfaça algumas com ⌘Z.
 
 - [ ] Nenhuma foto foi decidida sem querer.
-- [ ] O gesto está no ponto. Se não, anote: sensível demais ou de menos.
+- [ ] O gesto está no ponto. Se não, ache o nível certo em **Ajustes › Revisão** e
+      anote qual é.
 - [ ] Nenhum momento ficou sem foto.
 
 ## 3. Lightroom
@@ -43,12 +44,27 @@ antes do fim.
 1. Em **Edição**, mude a intensidade. O app pergunta antes de mexer na foto que
    você editou.
 2. Remova o evento da lista e desfaça com ⌘Z.
+3. **Conclua** o evento e tente rejeitar uma foto. O app pergunta se você quer
+   voltar a editar. Edite, rejeite umas cinco e volte à versão concluída.
 
 - [ ] Tudo voltou, com as suas revisões.
+- [ ] Com o evento concluído, nada muda sem você confirmar.
+
+## 5. Duas câmeras (quando houver)
+
+Vale um evento antigo, com os cartões de dois fotógrafos no mesmo evento.
+
+1. Veja se o app avisa que os relógios não combinam, e confira a sugestão: as
+   duas fotos têm que ser do mesmo instante.
+2. Abra **Evento › Relatório**.
+
+- [ ] O acerto sugerido estava certo. Se não, anote de quanto era a diferença.
+- [ ] Os números do relatório fazem sentido.
 
 ## O que mandar
 
 - O `.xmp` da foto em que você **só mudou a nota**. É o teste que ainda falta
   fazer com um arquivo do seu Lightroom.
+- O nível de sensibilidade que ficou bom na revisão.
 - O que não bateu com a lista. Se algo travou ou demorou, o arquivo de
   **Ajuda › Salvar Diagnóstico…** (não leva fotos nem nomes).

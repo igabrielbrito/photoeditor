@@ -53,20 +53,22 @@ public struct _ViewModifier_Content<M>: _Leaf {}
 
 // MARK: - Textos
 
+/// Os avisos ("deprecated") dizem a `scripts/textos.sh` quais textos o SwiftUI
+/// procura no catálogo, e com que formato para cada valor.
 public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation, Sendable {
     public init(_ value: String) {}
-    public init(stringLiteral value: String) {}
-    public init(stringInterpolation: StringInterpolation) {}
+    @available(*, deprecated, message: "TEXTO") public init(stringLiteral value: String) {}
+    @available(*, deprecated, message: "TEXTO") public init(stringInterpolation: StringInterpolation) {}
     public struct StringInterpolation: StringInterpolationProtocol {
         public init(literalCapacity: Int, interpolationCount: Int) {}
         public mutating func appendLiteral(_ literal: String) {}
-        public mutating func appendInterpolation(_ string: String) {}
-        public mutating func appendInterpolation(_ int: Int) {}
-        public mutating func appendInterpolation(_ int: Int64) {}
-        public mutating func appendInterpolation(_ double: Double) {}
-        public mutating func appendInterpolation(_ float: Float) {}
-        public mutating func appendInterpolation(_ text: Text) {}
-        public mutating func appendInterpolation(_ image: Image) {}
+        @available(*, deprecated, message: "VALOR %@") public mutating func appendInterpolation(_ string: String) {}
+        @available(*, deprecated, message: "VALOR %lld") public mutating func appendInterpolation(_ int: Int) {}
+        @available(*, deprecated, message: "VALOR %lld") public mutating func appendInterpolation(_ int: Int64) {}
+        @available(*, deprecated, message: "VALOR %lf") public mutating func appendInterpolation(_ double: Double) {}
+        @available(*, deprecated, message: "VALOR %f") public mutating func appendInterpolation(_ float: Float) {}
+        @available(*, deprecated, message: "VALOR %@") public mutating func appendInterpolation(_ text: Text) {}
+        @available(*, deprecated, message: "VALOR %@") public mutating func appendInterpolation(_ image: Image) {}
     }
 }
 

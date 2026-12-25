@@ -22,14 +22,14 @@ O número de build é o número da execução do CI.
 
 ## O que o CI faz
 
-1. Roda os testes, e outra vez com o ThreadSanitizer, que acusa duas partes do
-   app mexendo no mesmo dado ao mesmo tempo. Se algum falhar, nada é compilado
-   nem publicado.
-2. Tira as novidades do `CHANGELOG.md` (`scripts/novidades.sh <versão>`): os
-   blocos `### Título (versão)` de "Não lançado", ou a seção `## [versão]`. Elas
-   vão para a página da release, e o app mostra ao oferecer a atualização. Uma
-   versão sem novidades escritas não é publicada.
-3. Compila com os dois SDKs e testa o app no macOS:
+1. No Linux, em uns dois minutos, confere se as telas do app compilam
+   (`scripts/confere_tipos.sh`) e se o `CHANGELOG.md` conta as novidades da
+   versão (`scripts/novidades.sh <versão>`): os blocos `### Título (versão)` de
+   "Não lançado", ou a seção `## [versão]`. Elas vão para a página da release, e
+   o app mostra ao oferecer a atualização. Se algo faltar, nenhum Mac é usado.
+2. Roda os testes, e outra vez com o ThreadSanitizer, que acusa duas partes do
+   app mexendo no mesmo dado ao mesmo tempo. Se algum falhar, nada é publicado.
+3. Ao mesmo tempo, compila com os dois SDKs e testa o app no macOS (`mac.yml`):
    - mexe na janela em todas as telas (`scripts/janelas.sh`);
    - importa um cartão de mentira de verdade, do cartão ao XMP, revisa com as
      teclas, o mouse e o trackpad, e continua depois de o app cair no meio
@@ -43,7 +43,28 @@ O número de build é o número da execução do CI.
      direto e se atualiza por ele mesmo assim que abre (`scripts/atualizacao.sh`).
 
    Se algum desses testes falhar, nada é publicado.
-4. Publica.
+4. Publica (`publica.yml`). O macOS 26 e o 27 não esperam um pelo outro.
+
+**Quando o GitHub não tem um Mac livre**, o trabalho nem começa, e o GitHub
+desiste depois de 15 minutos. O CI reconhece esse caso (`scripts/faltou_maquina.sh`)
+e pede outro sozinho: no macOS 26, um Mac com Intel, que tem uma fila separada; no
+27, até mais duas vezes. Um erro de verdade não se repete.
+
+## Antes de enviar
+
+Um push completo usa dois Macs por meia hora. Os mesmos erros aparecem aqui antes,
+no Linux ou no Mac:
+
+```bash
+bash scripts/confere_tipos.sh                         # as telas compilam? (segundos)
+swift test --package-path Packages/PhotoEditorCore    # os testes
+bash scripts/novidades.sh 0.12.0                      # as novidades da versão
+actionlint                                            # os arquivos do CI, se mudaram
+```
+
+A conferência das telas usa declarações escritas à mão (`scripts/tipos`) no lugar
+do SwiftUI e do AppKit. Se ela não conhecer algo que a Apple tem, acrescente ali.
+Junte o que falta e mande um push por versão, em vez de um por acerto.
 
 Para só conferir se compila e se passa nos três primeiros testes: em Actions ›
 Build macOS › Run workflow, marque "Só compilar". Com "só medir a velocidade",

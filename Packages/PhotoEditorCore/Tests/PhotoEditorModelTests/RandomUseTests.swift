@@ -445,7 +445,15 @@ private final class RandomUse {
         rated = [:]
         guard !model.hasSidecarWork(id), model.calculations[id] == nil else { return }
         let found = model.lightroomEdited[id] ?? []
-        if found != Set(edited.keys) { problem("editadas no Lightroom: \(edited.keys.sorted().map(short)), e o app achou \(found.sorted().map(short))") }
+        // O app aprende com as suas edições e pode chegar ao mesmo resultado numa
+        // delas: aí o arquivo é igual ao dele, e não há o que proteger.
+        let mine = edited.filter { name, settings in found.contains(name) || !isWhatTheAppWants(settings, for: name) }
+        if found != Set(mine.keys) { problem("editadas no Lightroom: \(mine.keys.sorted().map(short)), e o app achou \(found.sorted().map(short))") }
+    }
+
+    private func isWhatTheAppWants(_ settings: DevelopSettings, for name: String) -> Bool {
+        guard let plan = photos.first(where: { $0.id == name })?.plan else { return false }
+        return DevelopComparison.matches(settings, fingerprint: DevelopComparison.fingerprint(plan.settings))
     }
 
     /// Ninguém decide por você.

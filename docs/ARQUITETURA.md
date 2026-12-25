@@ -62,6 +62,15 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - **Do Dev para a versão final.** Para o macOS são dois apps, com pastas
   separadas. Na primeira abertura, a versão final copia os dados do Dev
   (`DataHandover`), sem mexer no original.
+- **A hora certa, sem mexer nos arquivos.** O acerto do relógio de cada câmera
+  (`EventClocks`) fica no evento, e a hora acertada, em cada foto (`takenAt`). A
+  ordem das fotos, as sequências e a linha do tempo usam essa hora. O
+  `ClockMatcher` só sugere quando vários pares de fotos quase iguais apontam a
+  mesma diferença, bem à frente de qualquer outra.
+- **Evento concluído não muda.** Toda ação passa por `AppModel.edit`, que
+  pergunta antes de abrir de novo um evento concluído. Cada conclusão guarda o
+  evento inteiro (`SessionStore.saveVersion`), e voltar a uma versão também se
+  desfaz com ⌘Z.
 - **Tudo dá para desfazer.** Cada ação guarda no `UndoHistory` como voltar.
   Só o que não volta pede confirmação. Um passo só sai da história depois de
   aplicado: o que o usuário faz enquanto o app desfaz não se perde nem se repete.
@@ -129,6 +138,9 @@ Um evento tem 3.000 fotos ou mais, e cada decisão muda uma delas. O que mantém
 
 - **Foto em caixas.** A análise, a decisão e o plano de cada foto ficam em caixas que não mudam (`Boxed`):
   copiar ou comparar o evento inteiro só olha os endereços.
+- **A linha do tempo é uma conta só** (`EventTimeline`): o dia vira barras, com os
+  intervalos longos encolhidos, e só é refeito quando as fotos mudam. Rolar a
+  grade mexe só na lente (`GridScroll`), sem redesenhar as barras.
 - **Cada tela lê só o que mostra.** A foto escolhida e a ordem da grade ficam no `EventScreen`; a fila da revisão,
   no `ReviewList`. Andar refaz a foto e duas miniaturas, e não a barra de ferramentas nem a grade.
 - **As outras janelas esperam.** Com a revisão na frente, a janela principal lê `AppModel.shown`, que só acompanha
