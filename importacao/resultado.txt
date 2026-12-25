@@ -1,0 +1,59 @@
+0,0 s  parte 1: evento novo
+1,1 s  pode ligar o cartão
+2,4 s  cartão EOS_DIGITAL: 12 fotos, 12 novas, 50 MB
+6,4 s  sugestão do app: Culto Sexta Tarde
+9,7 s  o cartão saiu com 12 fotos ainda por analisar
+35,4 s  pronto: 7 mantidas, 4 rejeitadas, 1 com erro; cópia 1 s, análise 23 s
+35,4 s    IMG_0001.DNG · 19:30:00.0 · reject · blurry · nitidez 15,12 · foco 0,09 · rostos 1 · pessoas 0 · luz 0,45 · 6936 K · exposição +0.10
+35,4 s    IMG_0002.DNG · 19:30:00.3 · keep · nitidez 513,34 · rostos 0 · pessoas 0 · luz 0,45 · 6936 K · exposição -0.05
+35,4 s    IMG_0003.DNG · 19:30:00.6 · reject · blurry · nitidez 2,91 · foco 0,17 · rostos 2 · pessoas 0 · luz 0,45 · 6936 K · exposição -0.10
+35,4 s    IMG_0004.DNG · 19:31:10.0 · keep · nitidez 542,27 · rostos 0 · pessoas 0 · luz 0,40 · 6936 K · exposição -0.05
+35,4 s    IMG_0005.DNG · 19:33:00.0 · keep · overexposed · nitidez 101,86 · rostos 0 · pessoas 0 · luz 0,88 · 6936 K · exposição -0.45
+35,4 s    IMG_0006.DNG · 19:34:30.0 · keep · nitidez 422,00 · rostos 0 · pessoas 0 · luz 0,61 · 6936 K · exposição -0.10
+35,4 s    IMG_0007.DNG · 19:36:00.0 · keep · nitidez 395,11 · rostos 0 · pessoas 0 · luz 0,51 · 6936 K · exposição -0.05
+35,4 s    IMG_0007_6D.DNG · 19:36:00.1 · keep · destaque · nitidez 625,45 · foco 0,73 · rostos 1 · pessoas 0 · luz 0,56 · 6119 K · exposição +0.10
+35,4 s    IMG_0008.DNG · 19:36:00.4 · reject · blurry · nitidez 4,33 · foco 0,11 · rostos 1 · pessoas 0 · luz 0,52 · 6936 K · exposição +0.05
+35,4 s    IMG_0008_6D.DNG · 19:36:00.5 · reject · blurry · nitidez 4,52 · foco 0,12 · rostos 1 · pessoas 0 · luz 0,57 · 6119 K · exposição +0.10
+35,4 s    IMG_0009.DNG · 19:40:00.0 · keep · nitidez 20,65 · foco 0,66 · rostos 1 · pessoas 0 · luz 0,02 · 6936 K · exposição +1.30
+35,4 s    IMG_0010.DNG: arquivo com defeito, ou de um tipo que o macOS não lê
+35,4 s  XMP: notas e preset certos
+36,7 s  decidir e desfazer: certo
+36,9 s  foto grande 1800 × 1200, tamanho real 1800 × 1200, com a edição 1800 × 1200
+40,0 s  revisão aberta
+47,3 s  revisão com a edição
+52,5 s  revisão de perto
+56,7 s  gestos numa foto de 1024 × 521, com 200 pontos para decidir
+74,4 s  revisão arrastando
+80,8 s  gestos da revisão: certos, ✓✓✓✕✕✓––✓✕–
+80,9 s  teclas da revisão: certas
+80,9 s  fim
+0,0 s  parte 2: mais fotos no mesmo evento
+0,0 s  pode ligar o cartão
+1,0 s  cartão EOS_DIGITAL: 20 fotos, 8 novas, 87 MB
+5,1 s  sugestão do app: juntar a Culto de Teste
+11,8 s  o app cai no meio da análise, na foto 2 de 8
+0,0 s  parte 3: continuar de onde parou
+0,0 s  faltavam 8 fotos
+8,3 s  pronto: 16 mantidas, 3 rejeitadas, 1 com erro; cópia 3 s, análise 31 s
+8,3 s    IMG_0001.DNG · 19:30:00.0 · keep · blurry · nitidez 15,12 · foco 0,09 · rostos 1 · pessoas 0 · luz 0,45 · 6936 K · exposição +0.10
+8,3 s    IMG_0002.DNG · 19:30:00.3 · keep · nitidez 513,34 · rostos 0 · pessoas 0 · luz 0,45 · 6936 K · exposição -0.05
+8,3 s    IMG_0003.DNG · 19:30:00.6 · keep · blurry · nitidez 2,91 · foco 0,17 · rostos 2 · pessoas 0 · luz 0,45 · 6936 K · exposição -0.10
+8,3 s    IMG_0004.DNG · 19:31:10.0 · reject · nitidez 542,27 · rostos 0 · pessoas 0 · luz 0,40 · 6936 K · exposição -0.05
+8,3 s    IMG_0005.DNG · 19:33:00.0 · reject · blurry · overexposed · nitidez 101,86 · rostos 0 · pessoas 0 · luz 0,88 · 6936 K · exposição -0.45
+8,3 s    IMG_0006.DNG · 19:34:30.0 · keep · nitidez 422,00 · rostos 0 · pessoas 0 · luz 0,61 · 6936 K · exposição -0.10
+8,3 s    IMG_0007.DNG · 19:36:00.0 · keep · nitidez 395,11 · rostos 0 · pessoas 0 · luz 0,51 · 6936 K · exposição -0.05
+8,3 s    IMG_0007_6D.DNG · 19:36:00.1 · keep · destaque · nitidez 625,45 · foco 0,73 · rostos 1 · pessoas 0 · luz 0,56 · 6119 K · exposição +0.10
+8,3 s    IMG_0008.DNG · 19:36:00.4 · keep · blurry · nitidez 4,33 · foco 0,11 · rostos 1 · pessoas 0 · luz 0,52 · 6936 K · exposição +0.05
+8,3 s    IMG_0008_6D.DNG · 19:36:00.5 · reject · blurry · nitidez 4,52 · foco 0,12 · rostos 1 · pessoas 0 · luz 0,57 · 6119 K · exposição +0.10
+8,3 s    IMG_0009.DNG · 19:40:00.0 · keep · nitidez 20,65 · foco 0,66 · rostos 1 · pessoas 0 · luz 0,02 · 6936 K · exposição +1.30
+8,3 s    IMG_0010.DNG: arquivo com defeito, ou de um tipo que o macOS não lê
+8,3 s    IMG_0011.DNG · 20:00:00.0 · keep · nitidez 453,99 · rostos 0 · pessoas 0 · luz 0,57 · 6936 K · exposição -0.10
+8,3 s    IMG_0012.DNG · 20:01:00.0 · keep · nitidez 443,81 · rostos 0 · pessoas 0 · luz 0,39 · 6936 K · exposição -0.15
+8,3 s    IMG_0013.DNG · 20:02:00.0 · keep · nitidez 280,94 · rostos 0 · pessoas 0 · luz 0,41 · 6936 K · exposição 0.00
+8,3 s    IMG_0014.DNG · 20:03:00.0 · keep · nitidez 308,68 · rostos 0 · pessoas 0 · luz 0,31 · 6936 K · exposição -0.05
+8,3 s    IMG_0015.DNG · 20:04:00.0 · keep · nitidez 548,27 · rostos 0 · pessoas 0 · luz 0,53 · 6936 K · exposição -0.05
+8,3 s    IMG_0016.DNG · 20:05:00.0 · keep · nitidez 478,05 · rostos 0 · pessoas 0 · luz 0,54 · 6936 K · exposição -0.05
+8,3 s    IMG_0017.DNG · 20:06:00.0 · keep · nitidez 526,35 · rostos 0 · pessoas 0 · luz 0,45 · 6936 K · exposição -0.05
+8,3 s    IMG_0018.DNG · 20:07:00.0 · keep · nitidez 406,15 · rostos 0 · pessoas 0 · luz 0,47 · 6936 K · exposição -0.05
+8,3 s  XMP: notas e preset certos
+8,3 s  fim
