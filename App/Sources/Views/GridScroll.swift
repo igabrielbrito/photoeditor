@@ -21,7 +21,7 @@ final class GridScroll {
     private(set) var visible: ClosedRange<Double> = 0...0
 
     /// Onde a grade começa, no conteúdo da rolagem.
-    static let space = "photos"
+    nonisolated static let space = "photos"
 
     @ObservationIgnored private(set) var window = Window()
     var columns: Int { scale?.columns ?? 0 }

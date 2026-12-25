@@ -110,13 +110,17 @@ enum SpeedTest {
         guard let screen = EventScreen.current, let content = window.contentView else { return }
         let scroll = screen.scroll, count = screen.order.count
         var missed: [String] = []
+        /// "81 a 86"
+        func shown() -> String { "\(Int(scroll.visible.lowerBound)) a \(Int(scroll.visible.upperBound))" }
+        /// "1100×1000 em 40,25"
+        func place() -> String { "\(Int(window.frame.width))×\(Int(window.frame.height)) em \(Int(window.frame.minX)),\(Int(window.frame.minY))" }
         await measure("andar pela linha do tempo") {
             for part in [0.5, 0.02, 0.97, 0.31, 0.74, 0] {
                 let photo = Double(count) * part
                 scroll.center(photo)
                 await wait(700)
                 if !(scroll.visible.lowerBound - 1...scroll.visible.upperBound + 1).contains(photo) {
-                    missed.append("\(Int(photo)) (à vista: \(Int(scroll.visible.lowerBound)) a \(Int(scroll.visible.upperBound)))")
+                    missed.append("\(Int(photo)) (à vista: \(shown()))")
                 }
             }
         }
@@ -132,10 +136,11 @@ enum SpeedTest {
         } else if scroll.visible.contains(middle) {
             note("  de \(columns) para \(scroll.columns) colunas, no mesmo lugar")
         } else {
-            note("  ::warning::de \(columns) para \(scroll.columns) colunas, a grade saiu da foto \(Int(middle)) (à vista: \(Int(scroll.visible.lowerBound)) a \(Int(scroll.visible.upperBound)))")
+            note("  ::warning::de \(columns) para \(scroll.columns) colunas, a grade saiu da foto \(Int(middle)) (à vista: \(shown()))")
         }
         ThumbnailZoom.step(-3)
         await wait(700)
+        if !scroll.visible.contains(middle) { note("  ::warning::de volta a \(scroll.columns) colunas, a grade saiu da foto \(Int(middle)) (à vista: \(shown()))") }
 
         func find(_ view: NSView) -> TimelineTouch.Surface? {
             (view as? TimelineTouch.Surface) ?? view.subviews.lazy.compactMap(find).first
@@ -146,12 +151,23 @@ enum SpeedTest {
         await hands.place(CGPoint(x: area.minX + 30, y: top - area.midY))
         let far = Int(area.width) - 60
         await measure("passar o mouse na linha do tempo") { await hands.move("andar \(far) 0 900", "andar \(-far) 0 900") }
+        let before = place()
+        // O caminho do ponteiro e o da grade: explicam quando ela não chega.
+        var path: [String] = []
+        let monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
+            path.append("\(Int(event.locationInWindow.x)):\(Int(scroll.visible.lowerBound))")
+            return event
+        }
         await measure("arrastar na linha do tempo") { await hands.move("arrastar \(far) 0 1200") }
+        monitor.map(NSEvent.removeMonitor)
+        if place() != before { note("  ::warning::arrastar mexeu na janela: de \(before) para \(place())") }
         // A foto da hora em que o ponteiro soltou precisa estar à vista.
         if case let .session(id)? = AppModel.shared.selection, let photos = AppModel.shared.session(id)?.photos, let day = EventTimeline(photos) {
-            let photo = day.shownIndex(at: Double(30 + far) / Double(area.width)), shown = "à vista: \(Int(scroll.visible.lowerBound)) a \(Int(scroll.visible.upperBound))"
+            let photo = day.shownIndex(at: Double(30 + far) / Double(area.width)), start = day.shownIndex(at: 30 / Double(area.width))
             let isRight = (scroll.visible.lowerBound - 2...scroll.visible.upperBound + 2).contains(photo)
-            note(isRight ? "  arrastando, a grade foi até a foto certa (\(Int(photo)); \(shown))" : "  ::warning::arrastar não levou à foto \(Int(photo)) (\(shown))")
+            note(isRight ? "  arrastando, a grade foi até a foto certa (\(Int(photo)); à vista: \(shown()))"
+                 : "  ::warning::arrastar da foto \(Int(start)) não levou à foto \(Int(photo)) (à vista: \(shown())); janela \(place()), linha do tempo de \(Int(area.minX)) a \(Int(area.maxX)), grade em \(Int(scroll.window.top)) de \(Int(scroll.window.content))")
+            if !isRight { note("  o ponteiro e a grade, em \(path.count) passos: \(path.enumerated().filter { $0.offset % 6 == 0 || $0.offset > path.count - 5 }.map(\.element).joined(separator: " "))") }
         }
         await hands.move("ir \(Int(area.midX)) 2")
         scroll.center(0)

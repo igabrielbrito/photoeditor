@@ -35,7 +35,7 @@ on:
       sdk:
         description: Com "Só compilar", em qual macOS
         type: choice
-        options: ["26", "27"]
+        options: ["26", "27", "prova"]
         default: "26"
       machine:
         description: Com "Só compilar", outra máquina (ex. macos-26-intel)
@@ -77,6 +77,31 @@ jobs:
     name: Testes
     if: "!inputs.quick"
     uses: ./.github/workflows/ci.yml
+
+  # Provisório: com `!cancelled()`, o próximo trabalho ainda roda depois de um que
+  # o GitHub encerrou, e para quando a rodada é cancelada?
+  prova1:
+    if: inputs.sdk == 'prova'
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: sleep 200
+  prova2:
+    needs: prova1
+    if: always() && inputs.sdk == 'prova'
+    runs-on: ubuntu-latest
+    outputs:
+      again: ${{ steps.check.outputs.again }}
+    steps:
+      - run: 'echo "o primeiro terminou como: ${{ needs.prova1.result }}"'
+      - id: check
+        run: echo "again=true" >> "$GITHUB_OUTPUT"
+  prova3:
+    needs: prova2
+    if: "!cancelled() && needs.prova2.outputs.again == 'true'"
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 200
 
   # macOS 26 (Xcode 26): garante o download.
   mac26:
