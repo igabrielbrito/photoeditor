@@ -54,6 +54,8 @@ public struct PointerGesture: Sendable {
 
     /// Quanto a mão precisa andar.
     public let sensitivity: GestureSensitivity
+    /// Quanto o ponteiro corre além do normal (`GestureSensitivity.reach`).
+    public var reach = 1.0
     private var last: Sample?
     /// Onde o ponteiro está parado, e desde quando.
     private var still: Sample?
@@ -96,7 +98,7 @@ public struct PointerGesture: Sendable {
             self.candidate = nil
             return Update()
         }
-        let distance = sensitivity.pointerDistance(width: width)
+        let distance = sensitivity.pointerDistance(width: width, reach: reach)
         if let rested, isInside(rested, width: width, height: height) {
             anchor = rested
             startedAt = time

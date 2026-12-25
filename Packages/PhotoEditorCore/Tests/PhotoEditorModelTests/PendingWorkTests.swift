@@ -315,6 +315,14 @@ final class PendingWorkTests: XCTestCase {
         await model.checkLightroom(id)
         XCTAssertEqual(model.editedCount(id), 1)
         XCTAssertTrue(model.foldersGone.isEmpty)
+
+        // E nem se o disco sair bem no meio da leitura.
+        stage.lab.isInCloud = true
+        stage.lab.onReading { try? FileManager.default.moveItem(at: folder, to: away) }
+        await model.checkLightroom(id)
+        stage.lab.onReading(nil)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        XCTAssertEqual(model.lightroomEdited[id], ["IMG_0001.CR2"])
     }
 
     // MARK: - O que faltava aprender

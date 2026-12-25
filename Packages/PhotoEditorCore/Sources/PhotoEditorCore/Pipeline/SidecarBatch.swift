@@ -69,7 +69,7 @@ public enum SidecarBatch {
     public static func write(_ session: inout ImportSession, profile: Profile, options: Options, fileManager: FileManager = .default, shouldStop: () -> Bool = { false }, onProgress: (Int) -> Void = { _ in }) -> Report {
         var report = Report()
         var done = 0
-        let duplicates = profile.editing.alternativeOutput == .duplicate
+        let duplicates = profile.editing.alternativeOutput == .duplicate, isConcluded = session.isConcluded
         for index in session.photos.indices {
             let photo = session.photos[index]
             if let only = options.only, !only.contains(photo.id) { continue }
@@ -80,29 +80,31 @@ public enum SidecarBatch {
             done += 1
             onProgress(done)
             guard photo.analysis != nil else { continue }
-            writeOne(&session.photos[index], folder: session.folderURL, profile: profile, options: options, fileManager: fileManager, report: &report)
+            writeOne(&session.photos[index], isConcluded: isConcluded, folder: session.folderURL, profile: profile, options: options, fileManager: fileManager, report: &report)
             if duplicates { writeAlternativeCopy(&session.photos[index], folder: session.folderURL, profile: profile, options: options, fileManager: fileManager) }
         }
         return report
     }
 
-    private static func writeOne(_ photo: inout SessionPhoto, folder: URL, profile: Profile, options: Options, fileManager: FileManager, report: inout Report) {
+    /// - Parameter isConcluded: num evento concluído, a nota que você deu depois
+    ///   no Lightroom fica no arquivo e espera você voltar a editar.
+    private static func writeOne(_ photo: inout SessionPhoto, isConcluded: Bool, folder: URL, profile: Profile, options: Options, fileManager: FileManager, report: inout Report) {
         let image = folder.file(photo.id)
         let status = SidecarWriter.status(for: image, reference: photo.sidecarReference, fileManager: fileManager)
         // A foto foi apagada da pasta: não deixa um XMP sozinho no lugar dela.
         if status == .missing, !fileManager.fileExists(atPath: image.path) { return }
 
-        var source = DecisionSource.app
+        var source = DecisionSource.app, waiting: WrittenSidecar?
         if options.decided.contains(photo.id) {
             source = .here(photo.verdict)
         } else if let written = photo.written, let file = status.file {
             // A nota (ou a bandeira) que você deu no Lightroom desde a última gravação.
             if let verdict = SidecarComposer.verdictChange(from: written, to: file, output: profile.output) {
-                photo.decideInLightroom(verdict)
+                if isConcluded { waiting = written } else { photo.decideInLightroom(verdict) }
                 source = .lightroom
             }
             // Foto editada lá: a nota de agora vira a referência (não volta a valer depois).
-            if !status.isAppOwned { photo.written?.sawInLightroom(file) }
+            if !status.isAppOwned, waiting == nil { photo.written?.sawInLightroom(file) }
         }
 
         guard status.isAppOwned || options.replacesEdits(of: photo.id) || options.decided.contains(photo.id) else {
@@ -122,7 +124,10 @@ public enum SidecarBatch {
                 backup: { try backUp($0, of: id, to: options.backupFolder, fileManager: fileManager) },
                 fileManager: fileManager
             )
-            if let record = outcome.record { photo.recordWritten(record) }
+            if var record = outcome.record {
+                if let waiting { record.keepsMarksAsNew(since: waiting) }
+                photo.recordWritten(record)
+            }
             if outcome.changedFile { report.written += 1 }
             switch outcome {
             case .written where !status.isAppOwned: report.replaced.insert(id)
@@ -164,8 +169,13 @@ public enum SidecarBatch {
 
             let wanted = sidecar(photo.effectiveDecision)
             var record = WrittenSidecar(develop: develop, rating: file.rating, label: file.label, keywords: wanted.keywords, hash: hash, pick: file.pick, appMarks: file.marks)
-            // As notas que o app deu: a de agora ou, se você decidiu a foto enquanto ele gravava, a dele.
-            let own = [wanted.marks] + (photo.override == nil ? [] : [sidecar(photo.decision).marks])
+            // As notas que o app deu: a de agora ou, se você decidiu (ou destacou) a foto enquanto ele gravava, a de antes.
+            var own = [wanted.marks]
+            if photo.override != nil || photo.highlight != nil {
+                var before = photo
+                before.highlight = nil
+                own += [sidecar(photo.decision).marks, sidecar(before.effectiveDecision).marks]
+            }
             if (file.pick ?? 0) != (before?.pick ?? 0) || !own.contains(file.marks) {
                 if let before, SidecarComposer.verdictChange(from: before, to: file, output: profile.output) == nil {
                     // A nota continua a de antes.

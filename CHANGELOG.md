@@ -18,6 +18,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ### Prévia (0.12.0)
 - **As melhores fotos para entregar primeiro, de momentos diferentes.** Escolha quantas quer em Evento › Prévia, troque uma por outra do mesmo momento e marque todas como destaque de uma vez.
+- Um destaque marcado por você continua mantido, mesmo que você mude a seleção depois.
 
 ### Concluir o evento (0.12.0)
 - **Evento concluído fica travado.** Dá para mostrar o app a alguém sem medo: qualquer mudança pergunta antes se você quer voltar a editar.
@@ -26,6 +27,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 ### Revisão (0.12.0)
 - **O gesto ficou no meio-termo.** Encostar o dedo no trackpad não decide mais nada: a foto só vai para um lado com um movimento de verdade, e ela acompanha o dedo até lá.
 - **Cinco níveis de sensibilidade** em Ajustes › Revisão, de Firme a Leve, com uma foto para experimentar ali mesmo.
+- **O app conta com a velocidade do cursor do seu Mac.** Com o cursor rápido nos Ajustes do Sistema, o gesto pede um caminho maior na tela.
 
 ### Idioma (0.12.0)
 - **O app também fala inglês.** Ele abre no idioma do Mac. Para ficar em português com o Mac em inglês, escolha em Ajustes › Geral › Idioma (Settings › General › Language) e clique em Reabrir Agora.

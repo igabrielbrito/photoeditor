@@ -231,7 +231,7 @@ extension AppModel {
         let offer = await Disk.run {
             let decisions = EventProcessor.select(session.photos.analyses, settings: settings, output: profile.output, learned: learned)
             var offer = CriterionOffer(remaining: 0, toKeep: 0, toReject: 0)
-            for photo in session.photos where photo.override == nil {
+            for photo in session.photos where photo.override == nil && photo.highlight != true {
                 guard let decision = decisions[photo.id] else { continue }
                 offer.remaining += 1
                 // As que você editou no Lightroom não mudam de lado sozinhas.

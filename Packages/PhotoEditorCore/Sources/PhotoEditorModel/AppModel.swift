@@ -336,6 +336,8 @@ public final class AppModel {
     @ObservationIgnored var lightroomChecks: [UUID: Bool] = [:]
     @ObservationIgnored private var waitingAlerts: [AppAlert] = []
     @ObservationIgnored private var alertClosedAt = Date.distantPast
+    /// Um instante para a janela do aviso anterior fechar.
+    @ObservationIgnored var alertPause = 0.35
     @ObservationIgnored var started = false
     @ObservationIgnored var startWork: Task<Void, Never>?
     /// O que o app põe em dia sozinho, depois de abrir.
@@ -387,8 +389,7 @@ public final class AppModel {
 
     private func showNextAlert() {
         guard shownAlert == nil, !waitingAlerts.isEmpty else { return }
-        // Um instante para a janela do aviso anterior fechar.
-        let wait = 0.35 - Date().timeIntervalSince(alertClosedAt)
+        let wait = alertPause - Date().timeIntervalSince(alertClosedAt)
         guard wait > 0 else {
             shownAlert = waitingAlerts.removeFirst()
             return

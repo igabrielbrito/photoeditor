@@ -113,6 +113,7 @@ final class ReviewMotion {
             settling?.cancel()
             return
         }
+        stroke.reach = PointerSpeed.reach(for: NSApp.currentEvent)
         apply(stroke.move(x: point.x, y: point.y, at: CACurrentMediaTime(), width: size.width, height: size.height), onDecide)
     }
 
@@ -196,6 +197,22 @@ final class ReviewMotion {
         let steps = Int(wheel / 45)
         wheel -= Double(steps) * 45
         return steps
+    }
+}
+
+/// A velocidade do cursor nos Ajustes do Sistema, do trackpad e do mouse.
+@MainActor
+enum PointerSpeed {
+    private static let trackpad = reach("com.apple.trackpad.scaling")
+    private static let mouse = reach("com.apple.mouse.scaling")
+
+    private static func reach(_ key: String) -> Double {
+        GestureSensitivity.reach(pointerSpeed: UserDefaults.standard.object(forKey: key) as? Double)
+    }
+
+    static func reach(for event: NSEvent?) -> Double {
+        guard let event, event.type == .mouseMoved else { return trackpad }
+        return event.subtype == .touch ? trackpad : mouse
     }
 }
 

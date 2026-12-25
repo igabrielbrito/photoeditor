@@ -80,7 +80,8 @@ public extension ImportSession {
     func changingSides(with decided: [SessionPhoto]) -> [String] {
         let fresh = Dictionary(decided.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return photos.filter { photo in
-            guard photo.override == nil, let old = photo.decision, var new = fresh[photo.id]?.decision else { return false }
+            // Um destaque seu fica mantido de qualquer jeito.
+            guard photo.override == nil, photo.highlight != true, let old = photo.decision, var new = fresh[photo.id]?.decision else { return false }
             // O destaque é seu: a conta não muda.
             if photo.highlight != nil { new.isHighlight = old.isHighlight }
             return !old.isOnTheSameSide(as: new)

@@ -675,7 +675,7 @@
 "Decidir só movendo o ponteiro" = "Decide just by moving the pointer";
 "Sem clicar: levar o ponteiro para a direita mantém, para a esquerda rejeita." = "Without clicking: moving the pointer to the right keeps, to the left rejects.";
 "Gestos" = "Gestures";
-"Firme: a mão anda mais antes de decidir. Leve: anda menos. Com dois dedos no trackpad, a foto só é decidida quando você solta." = "Firm: your hand moves more before it decides. Light: it moves less. With two fingers on the trackpad, the photo is only decided when you let go.";
+"Firme: a mão anda mais antes de decidir. Leve: anda menos. Com dois dedos no trackpad, a foto só é decidida quando você solta. O app já conta com a velocidade do cursor deste Mac." = "Firm: your hand moves more before it decides. Light: it moves less. With two fingers on the trackpad, the photo is only decided when you let go. The app already takes this Mac’s tracking speed into account.";
 "Área para experimentar os gestos" = "Area to try the gestures";
 "Mantida" = "Kept";
 "Rejeitada" = "Rejected";

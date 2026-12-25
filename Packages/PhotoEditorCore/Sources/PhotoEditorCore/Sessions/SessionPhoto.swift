@@ -99,7 +99,11 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
         return true
     }
 
-    public var verdict: Verdict { override ?? decision?.verdict ?? .keep }
+    public var verdict: Verdict { chosenSide ?? decision?.verdict ?? .keep }
+
+    /// O lado que você escolheu. Marcar um destaque é manter a foto: um ajuste
+    /// da seleção não a tira mais do evento.
+    private var chosenSide: Verdict? { override ?? (highlight == true ? .keep : nil) }
 
     /// Entre as melhores do evento: pela sua escolha, senão pela do app.
     public var isHighlight: Bool { verdict == .keep && (highlight ?? decision?.isHighlight ?? false) }
@@ -153,9 +157,9 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
             return CullDecision(verdict: override, isHighlight: isHighlight)
         }
         decision.isHighlight = isHighlight
-        if let override {
-            decision.verdict = override
-            if override == .keep {
+        if let side = chosenSide {
+            decision.verdict = side
+            if side == .keep {
                 decision.flags += decision.rejectReasons
                 decision.rejectReasons = []
             }

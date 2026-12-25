@@ -109,16 +109,21 @@ public extension AppModel {
 /// O que os XMP de um evento dizem agora.
 private struct LightroomReading: Sendable {
     var found: [String: SidecarBatch.Change]
+    /// Editadas que não deu para ler: a pasta saiu do lugar no meio da leitura.
+    var unread: Set<String>
     var isOnCard: Bool
     var oldLens: Set<String>
 }
 
 extension AppModel {
     func checkLightroom(_ id: UUID) async {
+        let known = lightroomEdited[id] ?? []
         guard session(id)?.isLoaded == true, let (value, mark) = await readingSidecars(id, { tools, session -> LightroomReading? in
             guard FileManager.default.fileExists(atPath: session.folderPath) else { return nil }
             tools.bringSidecars(of: session.photos.map(\.id), in: session.folderURL)
-            return LightroomReading(found: SidecarBatch.check(session), isOnCard: tools.isOnCard(session.folderURL), oldLens: Set(session.photos.filter(\.usesPresetLens).map(\.id)))
+            let found = SidecarBatch.check(session)
+            let unread = known.filter { found[$0] == nil && !FileManager.default.fileExists(atPath: session.folderURL.file($0).path) }
+            return LightroomReading(found: found, unread: unread, isOnCard: tools.isOnCard(session.folderURL), oldLens: Set(session.photos.filter(\.usesPresetLens).map(\.id)))
         }) else { return }
         noteFolder(of: id, isGone: value == nil)
         // Sem a pasta não há o que conferir: fica o que o app já sabia.
@@ -128,7 +133,7 @@ extension AppModel {
         let found = reading.found
         if reading.isOnCard { eventsOnCard.insert(id) } else { eventsOnCard.remove(id) }
         lightroomEdits[id] = found.values.reduce(0) { $0 + ($1.isNewEdit(since: learnedAt) ? 1 : 0) }
-        let edited = Set(found.filter { !$0.value.status.isAppOwned }.keys)
+        let edited = Set(found.filter { !$0.value.status.isAppOwned }.keys).union(reading.unread)
         lightroomEdited[id] = edited
         lightroomEditedAt[id] = edited.compactMap { found[$0]?.modifiedAt }.max()
         presetLens[id] = reading.oldLens.subtracting(edited)

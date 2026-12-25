@@ -134,12 +134,15 @@ final class FakeLab: @unchecked Sendable {
     private var pins: [Bool] = []
     private var beforeWriting: (@Sendable () -> Void)?
     private var afterReading: (@Sendable () -> Void)?
+    private var beforeReading: (@Sendable () -> Void)?
     private let sidecarQueue = DispatchSpecificKey<Bool>()
 
     init() { Disk.sidecars.setSpecific(key: sidecarQueue, value: true) }
 
     /// Chamado quando o app vai começar a gravar (ou reler) os XMP de um evento, na fila deles.
     func onWriting(_ action: (@Sendable () -> Void)?) { lock.withLock { beforeWriting = action } }
+    /// Chamado quando o app vai ler os XMP de uma pasta que está no iCloud.
+    func onReading(_ action: (@Sendable () -> Void)?) { lock.withLock { beforeReading = action } }
     /// Chamado quando o app acabou de ler os XMP para conferir o Lightroom.
     func onChecked(_ action: (@Sendable () -> Void)?) { lock.withLock { afterReading = action } }
 
@@ -161,7 +164,10 @@ final class FakeLab: @unchecked Sendable {
                 return self.cardPaths.contains { url.path.hasPrefix($0) }
             },
             isInCloud: { _ in self.isInCloud },
-            onlyInCloud: { _, files in files.filter(self.onlyInCloud.contains) },
+            onlyInCloud: { _, files in
+                self.lock.withLock { self.beforeReading }?()
+                return files.filter(self.onlyInCloud.contains)
+            },
             download: { _, files in self.onlyInCloud = self.onlyInCloud.subtracting(files) },
             setPinned: { _, pinned in self.lock.withLock { self.pins.append(pinned) } },
             archive: { folder, file in try FileManager.default.copyItem(at: folder, to: file) }

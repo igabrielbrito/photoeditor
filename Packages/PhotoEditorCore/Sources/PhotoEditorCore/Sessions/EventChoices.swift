@@ -13,9 +13,9 @@ public struct EventChoices: Equatable, Sendable {
     public var cropping: CroppingMode?
     public var allowMonochrome: Bool?
     public var output: OutputSettings?
-    /// Os relógios das câmeras e quem fotografou com cada uma.
+    /// Os relógios das câmeras. (Quem fotografou com cada uma fica de fora: um
+    /// nome que você deu não some com o ⌘Z de outra coisa.)
     public var clocks: [String: Double]
-    public var photographers: [String: String]
 
     public init(_ session: ImportSession) {
         profileID = session.profileID
@@ -29,7 +29,6 @@ public struct EventChoices: Equatable, Sendable {
         allowMonochrome = session.allowMonochrome
         output = session.output
         clocks = session.clocks
-        photographers = session.photographers
     }
 }
 
@@ -38,16 +37,19 @@ public struct PhotoDecision: Equatable, Sendable, Identifiable {
     public var id: String
     public var override: Verdict?
     public var inBulk: Bool?
+    public var highlight: Bool?
 
     public init(_ photo: SessionPhoto) {
         id = photo.id
         override = photo.override
         inBulk = photo.reviewedInBulk
+        highlight = photo.highlight
     }
 
     public func apply(to photo: inout SessionPhoto) {
         photo.override = override
         photo.reviewedInBulk = inBulk
+        photo.highlight = highlight
     }
 }
 
@@ -99,7 +101,6 @@ public extension ImportSession {
         cropping = choices.cropping
         allowMonochrome = choices.allowMonochrome
         output = choices.output
-        photographers = choices.photographers
         if clocks != choices.clocks { setClocks(choices.clocks) }
     }
 
@@ -115,8 +116,12 @@ public extension ImportSession {
         return editPhotos(Set(versions.keys)) { photo in
             guard let version = versions[photo.id] else { return }
             if isWhole {
-                photo.override = version.override
-                photo.reviewedInBulk = version.reviewedInBulk
+                // As estrelas que você deu no Lightroom continuam no arquivo: se
+                // dizem o mesmo que a versão, continuam sendo decisão sua.
+                if photo.written?.hasYourStars != true || photo.override != version.verdict {
+                    photo.override = version.override
+                    photo.reviewedInBulk = version.reviewedInBulk
+                }
                 photo.highlight = version.highlight
                 // Uma foto analisada depois não perde a decisão que já tem.
                 if version.decision != nil || photo.analysis == nil { photo.decision = version.decision }

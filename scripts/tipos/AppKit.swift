@@ -229,7 +229,9 @@ public final class NSEvent: NSObject {
     public struct EventTypeMask: OptionSet, Sendable { public let rawValue: UInt64; public init(rawValue: UInt64) { self.rawValue = rawValue }; public static let scrollWheel = EventTypeMask(rawValue: 1), keyDown = EventTypeMask(rawValue: 2), leftMouseDown = EventTypeMask(rawValue: 4), flagsChanged = EventTypeMask(rawValue: 8), mouseMoved = EventTypeMask(rawValue: 16), keyUp = EventTypeMask(rawValue: 32), leftMouseUp = EventTypeMask(rawValue: 64), any = EventTypeMask(rawValue: .max) }
     public struct ModifierFlags: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let command = ModifierFlags(rawValue: 1), shift = ModifierFlags(rawValue: 2), option = ModifierFlags(rawValue: 4), control = ModifierFlags(rawValue: 8), function = ModifierFlags(rawValue: 16), numericPad = ModifierFlags(rawValue: 32), capsLock = ModifierFlags(rawValue: 64), deviceIndependentFlagsMask = ModifierFlags(rawValue: 0xff) }
     public struct Phase: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let began = Phase(rawValue: 1), changed = Phase(rawValue: 2), ended = Phase(rawValue: 4), cancelled = Phase(rawValue: 8), mayBegin = Phase(rawValue: 16), stationary = Phase(rawValue: 32) }
+    public enum EventSubtype: Int16, Sendable { case mouseEvent = 0, tabletPoint, tabletProximity, touch }
     public var type: EventType { .keyDown }
+    public var subtype: EventSubtype { .mouseEvent }
     @MainActor public var window: NSWindow? { nil }
     public var windowNumber: Int { 0 }
     public var locationInWindow: NSPoint { .zero }

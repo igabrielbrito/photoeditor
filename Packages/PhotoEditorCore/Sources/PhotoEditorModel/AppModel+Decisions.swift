@@ -13,6 +13,8 @@ public extension AppModel {
         let before = change(Set(photoIDs), in: id) { photo in
             photo.override = verdict
             photo.reviewedInBulk = nil
+            // De volta ao app, ele também escolhe se é destaque.
+            if verdict == nil { photo.highlight = nil }
         }
         guard !before.isEmpty else { return }
         let photos = before.count == 1 ? tr("Foto") : tr("\(Format.number(before.count)) Fotos")

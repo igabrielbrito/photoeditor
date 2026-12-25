@@ -44,6 +44,17 @@ public struct WrittenSidecar: Equatable, Codable, Sendable {
     /// A nota e o rótulo que o app tinha pedido.
     var requested: Marks { appMarks ?? Marks(rating: rating, label: label) }
 
+    /// A nota que está no arquivo continua sendo nova para o app: ela só vira
+    /// decisão na próxima conferência.
+    mutating func keepsMarksAsNew(since before: WrittenSidecar) {
+        rating = before.rating
+        label = before.label
+        pick = before.pick
+        appMarks = before.requested
+        // Diferente do arquivo: a conferência não passa direto por ele.
+        hash = ""
+    }
+
     /// As estrelas do arquivo são suas (dadas no Lightroom), e não as do app.
     public var hasYourStars: Bool { (rating ?? 0) != (requested.rating ?? 0) }
 

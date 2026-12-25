@@ -140,6 +140,39 @@ final class CamerasTests: XCTestCase {
         XCTAssertEqual(stage.contents(of: id), files)
     }
 
+    /// Marcar um destaque é manter a foto: um ajuste da seleção não a rejeita depois.
+    @MainActor
+    func testTheSelectionNeverRejectsYourHighlight() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        try stage.shoot(12)
+        await stage.open()
+        let id = try await stage.importEvent { $0.culling.enabled = false }, model = stage.model
+        // Fora de foco: com a seleção ligada, o app rejeita as duas.
+        let mine = "IMG_0005.CR2", other = "IMG_0010.CR2"
+        model.setHighlight(true, for: [mine], in: id)
+        var rules = model.cullingSettings(for: model.session(id)!)
+        (rules.enabled, rules.blur, rules.focusLevel) = (true, .reject, .normal)
+        model.applyCulling(rules, to: id)
+        try await stage.idle(id)
+        XCTAssertEqual(stage.photo(other, of: id)?.verdict, .reject)
+        XCTAssertEqual(stage.photo(mine, of: id)?.decision?.verdict, .reject, "o app rejeitaria")
+        XCTAssertEqual(stage.photo(mine, of: id)?.verdict, .keep)
+        XCTAssertEqual(stage.photo(mine, of: id)?.isHighlight, true)
+        XCTAssertEqual([try stage.rating(mine, of: id), try stage.rating(other, of: id)], [2, -1])
+        XCTAssertNil(stage.photo(mine, of: id)?.override, "marcar destaque não é revisar")
+
+        // Tirar o destaque devolve a escolha para o app, e o ⌘Z traz tudo de volta.
+        model.setVerdict(.keep, for: [mine], in: id)
+        model.setVerdict(nil, for: [mine], in: id)
+        XCTAssertEqual(stage.photo(mine, of: id)?.verdict, .reject)
+        await model.undoNow()
+        await model.undoNow()
+        try await stage.idle(id)
+        XCTAssertEqual(stage.photo(mine, of: id)?.isHighlight, true)
+        XCTAssertEqual(try stage.rating(mine, of: id), 2)
+    }
+
     @MainActor
     func testHighlightsOfPhotosYouEdited() async throws {
         let stage = try Stage()

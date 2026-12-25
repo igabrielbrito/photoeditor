@@ -240,6 +240,74 @@ final class ConclusionTests: XCTestCase {
         XCTAssertEqual(model.sessionStore.loadVersion(version.id, of: id)?.photos.first { $0.id == "IMG_0002.CR2" }?.override, .reject)
     }
 
+    /// Voltar a uma versão regrava os XMP. A nota que você deu depois de
+    /// concluir não muda o evento fechado: ela espera você voltar a editar.
+    @MainActor
+    func testStarsWaitWhileTheAppWrites() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        let id = try await concluded(stage), model = stage.model, star = "IMG_0002.CR2", edited = "IMG_0003.CR2"
+        let first = try XCTUnwrap(model.session(id)?.conclusion?.current)
+        model.reopen(id)
+        // A versão nova tem outra edição em todas as fotos.
+        var choice = model.editChoice(for: model.session(id)!)
+        choice.intensity = .natural
+        model.applyEditing(choice, to: id)
+        try await stage.idle(id)
+        let done = await model.conclude(id)
+        XCTAssertTrue(done)
+        let mine = try Sidecar.parse(stage.text(star, of: id)).settings.values["Contrast2012"]
+        try stage.editInLightroom(star, of: id, rating: -1)
+        try stage.editInLightroom(edited, of: id, ["Exposure2012": "+1.70"], rating: 5)
+
+        let went = await model.returnToVersion(first.id, of: id)
+        XCTAssertTrue(went)
+        try await stage.idle(id)
+        for name in [star, edited] {
+            XCTAssertNil(stage.photo(name, of: id)?.override, "concluído, fica como a versão")
+        }
+        XCTAssertEqual([try stage.rating(star, of: id), try stage.rating(edited, of: id)], [-1, 5], "as notas continuam no arquivo")
+        XCTAssertNotEqual(try Sidecar.parse(stage.text(star, of: id)).settings.values["Contrast2012"], mine, "a edição é a da versão")
+        XCTAssertEqual(try Sidecar.parse(stage.text(edited, of: id)).settings.values["Exposure2012"], "+1.70")
+
+        model.reopen(id)
+        try await stage.wait { stage.photo(star, of: id)?.override == .reject && stage.photo(edited, of: id)?.override == .keep }
+    }
+
+    /// Você deu 5 estrelas no Lightroom depois de concluir, e voltou à versão
+    /// concluída: as estrelas continuam lá, e a foto continua sua. (Sem isto, um
+    /// ajuste da seleção rejeitava aqui uma foto com 5 estrelas lá.)
+    @MainActor
+    func testStarsGivenAfterTheVersionStillCount() async throws {
+        let stage = try Stage()
+        defer { stage.close() }
+        try stage.shoot(12)
+        await stage.open()
+        let id = try await stage.importEvent { $0.culling.enabled = false }, model = stage.model
+        let mine = "IMG_0005.CR2", other = "IMG_0010.CR2"
+        let done = await model.conclude(id)
+        XCTAssertTrue(done)
+        let version = try XCTUnwrap(model.session(id)?.conclusion?.current)
+        model.reopen(id)
+        try stage.editInLightroom(mine, of: id, rating: 5)
+        await model.checkLightroom(id)
+        XCTAssertEqual(stage.photo(mine, of: id)?.override, .keep)
+        let went = await model.returnToVersion(version.id, of: id)
+        XCTAssertTrue(went)
+        try await stage.idle(id)
+        XCTAssertEqual(try stage.rating(mine, of: id), 5)
+
+        // Agora com a seleção ligada: as duas estão fora de foco.
+        model.reopen(id)
+        var rules = model.cullingSettings(for: model.session(id)!)
+        (rules.enabled, rules.blur, rules.focusLevel) = (true, .reject, .normal)
+        model.applyCulling(rules, to: id)
+        try await stage.idle(id)
+        XCTAssertEqual(stage.photo(other, of: id)?.verdict, .reject)
+        XCTAssertEqual(stage.photo(mine, of: id)?.verdict, .keep)
+        XCTAssertEqual([try stage.rating(mine, of: id), try stage.rating(other, of: id)], [5, -1])
+    }
+
     @MainActor
     func testTheEventStaysOpenWhenTheVersionCannotBeSaved() async throws {
         let stage = try Stage()

@@ -9,8 +9,19 @@ import Foundation
 public enum GestureSensitivity: Int, CaseIterable, Codable, Sendable {
     case veryFirm = 1, firm, balanced, light, veryLight
 
+    /// Quanto o ponteiro deste Mac corre além do normal. Com ele rápido nos
+    /// Ajustes do Sistema, a mesma mão anda mais na tela, e a distância pedida
+    /// cresce junto: um centímetro do dedo vale quase o mesmo em qualquer Mac.
+    /// - Parameter speed: "Velocidade do cursor", de 0 a 3. O Mac vem em 0,6875
+    ///   (nil = ninguém mudou).
+    public static func reach(pointerSpeed speed: Double?) -> Double {
+        // Negativo é a aceleração desligada, com um mouse.
+        guard let speed, speed >= 0, speed.isFinite else { return 1 }
+        return min(1.6, max(0.8, 1 + (speed - 0.6875) * 0.26))
+    }
+
     /// Só movendo o ponteiro, sem clicar.
-    public func pointerDistance(width: Double) -> Double {
+    public func pointerDistance(width: Double, reach: Double = 1) -> Double {
         let (part, least, most): (Double, Double, Double)
         switch self {
         case .veryFirm: (part, least, most) = (0.28, 300, 430)
@@ -20,7 +31,7 @@ public enum GestureSensitivity: Int, CaseIterable, Codable, Sendable {
         case .veryLight: (part, least, most) = (0.08, 100, 170)
         }
         // Numa janela estreita, o gesto ainda cabe a partir do meio.
-        return min(width * 0.36, min(most, max(least, width * part)))
+        return min(width * 0.36, min(most, max(least, width * part)) * reach)
     }
 
     /// Tremor da mão que ainda conta como parado, em pontos.

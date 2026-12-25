@@ -69,6 +69,26 @@ final class PointerGestureTests: XCTestCase {
         XCTAssertEqual(run(rested(path(from: center, to: (560, 395), in: 0.2, rate: 60))), [.left], "mouse de 60 Hz")
     }
 
+    /// Com o cursor rápido nos Ajustes do Sistema, o mesmo dedo anda mais na
+    /// tela: o gesto pede mais caminho, e o que era um toque não vira decisão.
+    func testAFastPointerNeedsAWiderStroke() {
+        XCTAssertEqual(GestureSensitivity.reach(pointerSpeed: nil), 1)
+        XCTAssertEqual(GestureSensitivity.reach(pointerSpeed: 0.6875), 1, accuracy: 0.001)
+        XCTAssertEqual(GestureSensitivity.reach(pointerSpeed: 3), 1.6, accuracy: 0.01)
+        XCTAssertEqual(GestureSensitivity.reach(pointerSpeed: 0), 0.82, accuracy: 0.01)
+        XCTAssertEqual(GestureSensitivity.reach(pointerSpeed: -1), 1, "mouse sem aceleração")
+
+        var fast = PointerGesture(.balanced)
+        fast.reach = GestureSensitivity.reach(pointerSpeed: 3)
+        let usual = GestureSensitivity.balanced.pointerDistance(width: width)
+        let stroke = rested(path(from: (500, 380), to: (500 + usual + 20, 380), in: 0.25))
+        XCTAssertEqual(run(stroke, after: PointerGesture(.balanced)), [.right])
+        XCTAssertEqual(run(stroke, after: fast), [])
+        XCTAssertEqual(run(rested(path(from: (400, 380), to: (400 + usual * 1.6 + 20, 380), in: 0.3)), after: fast), [.right])
+        // Numa janela estreita, o gesto ainda cabe a partir do meio.
+        XCTAssertLessThanOrEqual(GestureSensitivity.veryFirm.pointerDistance(width: 900, reach: 1.6), 324)
+    }
+
     func testTheWayBackNeverCounts() {
         let stroke = rested(path(from: center, to: (920, 380), in: 0.25))
         let end = stroke.last?.t ?? 0

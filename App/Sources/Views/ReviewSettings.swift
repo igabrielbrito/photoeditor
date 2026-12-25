@@ -32,7 +32,7 @@ struct ReviewSettings: View {
             } header: {
                 Text("Gestos")
             } footer: {
-                Text("Firme: a mão anda mais antes de decidir. Leve: anda menos. Com dois dedos no trackpad, a foto só é decidida quando você solta.")
+                Text("Firme: a mão anda mais antes de decidir. Leve: anda menos. Com dois dedos no trackpad, a foto só é decidida quando você solta. O app já conta com a velocidade do cursor deste Mac.")
             }
         }
         .formStyle(.grouped)
