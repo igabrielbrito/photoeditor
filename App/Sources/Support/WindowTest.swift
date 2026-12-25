@@ -29,7 +29,7 @@ enum WindowTest {
 
     private static func run(_ note: @escaping (String) -> Void) async {
         note("abriu")
-        LayoutWatch.start(note)
+        if !Demo.hides("caixa") { LayoutWatch.start(note) }
         let trips = AppInfo.argument("--drags").flatMap(Int.init)
         await wait(trips == nil ? 4000 : 2500)
         let windows = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain && $0.frame.width > 300 }
@@ -43,6 +43,7 @@ enum WindowTest {
             defer { sizes.stop() }
             note("como abriu: \(sizes.now), a partir de \(sizes.least)")
             if trips > 0 { await dragCorner(of: window, sizes, trips: trips, note) } else { await sweep(window, sizes, note) }
+            note("erros do macOS: \(LayoutWatch.errorCount)")
             return note("fim")
         }
         if window.isReview {
@@ -114,12 +115,12 @@ enum WindowTest {
             let milliseconds = [900, 300, 500, 200][trip % 4]
             await hands.move("arrastar \(Int(700 - window.frame.width)) \(Int(450 - window.frame.height)) \(milliseconds)")
             await wait(200)
-            note("pelo canto, até o menor: \(sizes.taken())")
+            note("pelo canto, até o menor: \(sizes.taken())\(LayoutWatch.waiting(in: window))")
             if trip == 0 { note("no menor: \(LayoutWatch.state(of: window))") }
             let end = CGPoint(x: window.frame.maxX - 2, y: screen.frame.maxY - window.frame.minY - 2)
             await hands.move("ir \(Int(end.x)) \(Int(end.y))", "arrastar \(Int(corner.x - end.x)) \(Int(corner.y - end.y)) \(milliseconds)")
             await wait(200)
-            note("e de volta: \(sizes.taken())")
+            note("e de volta: \(sizes.taken())\(LayoutWatch.waiting(in: window))")
             if trip == 0 { note("no maior: \(LayoutWatch.state(of: window))") }
         }
     }

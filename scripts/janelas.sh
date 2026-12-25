@@ -18,6 +18,7 @@ screens=(home session lightroom several selection edit progress done profiles re
 [[ "${1:-}" == prova ]] && screens=() && PROVA=1
 failed=0
 last=""
+DEBUG="-NSViewLayoutFeedbackLoopDebuggingThreshold 100"
 
 # Quem arrasta a janela pelo canto quando o app pede.
 xcrun swiftc -O "$HERE/maos.swift" -o "$HANDS/programa" && { "$HANDS/programa" "$HANDS" & }
@@ -41,8 +42,9 @@ check() {
   local screen="$1" name="$2" notes="$OUT/$2.txt" start crash
   shift 2
   start=$(date "+%Y-%m-%d %H:%M:%S")
+  # shellcheck disable=SC2086
   open -n --stderr "$OUT/$name.err" "$APP" --args -AppleLanguages "(pt-BR)" --demo --screen "$screen" --window-test "$notes" --hands "$HANDS" \
-    -NSViewLayoutFeedbackLoopDebuggingThreshold 100 ${1+"$@"}
+    $DEBUG ${1+"$@"}
   sleep 2
   for _ in $(seq 1 180); do
     pgrep -f "$PROCESS" >/dev/null || break
@@ -53,7 +55,7 @@ check() {
     echo "$name: passou por $(wc -l < "$notes" | tr -d ' ') passos"
     # As colunas com tudo aberto (na menor janela, no meio e na maior) e o que
     # mudou de tamanho sem ninguém pedir.
-    grep -E "^(960|1240|1920):|vezes|de volta|pelo canto|ajuda|no menor|no maior" "$notes" | cut -c1-300 | head -16
+    grep -E "^(960|1240|1920):|vezes|de volta|pelo canto|ajuda|no menor|no maior|ESPERANDO|erros do macOS" "$notes" | cut -c1-300 | (if [[ -n "${PROVA:-}" ]]; then grep -E "ESPERANDO|erros do macOS" | tail -8; else head -16; fi)
   else
     failed=1
     echo "::error::O app fechou sozinho (ou travou) no teste da janela: $name"
@@ -87,22 +89,30 @@ if [[ -n "${PROVA:-}" ]] && swift "$HERE/tela.swift" 1920 1080; then
     "$HANDS/Minima.app/Contents/Info.plist" >/dev/null
   xcrun swiftc -O -parse-as-library "$HERE/janela-minima.swift" -o "$HANDS/Minima.app/Contents/MacOS/minima" || true
   minima() {
-    local name="minima-$1-$2"
+    local name="$1"
     : > "$OUT/$name.txt"
-    open -n --stderr "$OUT/$name.err" "$HANDS/Minima.app" --args "$1" "$OUT/$name.txt" "$HANDS" 24
+    # shellcheck disable=SC2086
+    open -n --stderr "$OUT/$name.err" "$HANDS/Minima.app" --args swiftui "$OUT/$name.txt" "$HANDS" 24 $DEBUG
     sleep 2
-    for _ in $(seq 1 130); do pgrep -f MacOS/minima >/dev/null || break; sleep 0.5; done
+    for _ in $(seq 1 150); do pgrep -f MacOS/minima >/dev/null || break; sleep 0.5; done
     pkill -f MacOS/minima || true
     if [[ "$(tail -1 "$OUT/$name.txt")" == fim ]]; then echo "$name: passou"; else
       echo "$name: FECHOU depois de $(grep -c "×" "$OUT/$name.txt") arrastos"
       grep -v "^$" "$OUT/$name.err" | cut -c1-300 | head -12
     fi
   }
-  for round in 1 2 3; do
-    check review-edit "revisao-$round" --drags 16
-    minima swiftui "$round"
-    check review-edit "revisao-$round-b" --drags 16
-    [[ $round == 3 ]] || minima swiftui-sem-barra "$round"
+  # O defeito aparece por causa do diagnóstico que o próprio teste liga?
+  limit="$DEBUG"
+  for round in 1 2; do
+    DEBUG="$limit"
+    check review-edit "com-diagnostico-$round" --drags 24
+    check review-edit "sem-trava-$round" --drags 24 -NSWindowAssertWhenDisplayCycleLimitReached NO
+    minima "minima-com-diagnostico-$round"
+    DEBUG=""
+    check review-edit "sem-diagnostico-$round" --drags 24
+    check review-edit "sem-diagnostico-$round-b" --drags 24
+    check review-edit "sem-nada-$round" --drags 24 --without-caixa
+    minima "minima-sem-diagnostico-$round"
   done
 elif swift "$HERE/tela.swift" 1920 1080; then
   for round in 1 2 3 4 5; do check review "review-grande-$round"; done

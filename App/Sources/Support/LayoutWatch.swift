@@ -93,19 +93,39 @@ enum LayoutWatch {
 
     nonisolated(unsafe) private static var nextWatcher: objc_exception_preprocessor?
     nonisolated(unsafe) private static var errors: [(String, [NSNumber])] = []
+    nonisolated(unsafe) private(set) static var errorCount = 0
+    private static var opened = false
 
     nonisolated private static func thrown(_ exception: Any) {
         let what = (exception as? NSException).map { "\($0.name.rawValue): \($0.reason ?? "")" } ?? "\(exception)"
-        errors.append((what, Thread.callStackReturnAddresses))
+        errorCount += 1
+        if errors.count < 6 { errors.append((what, Thread.callStackReturnAddresses)) }
         guard Thread.isMainThread else { return }
-        MainActor.assumeIsolated { mark("ERRO \(errors.count)") }
+        MainActor.assumeIsolated {
+            mark("ERRO \(errorCount)")
+            if what.contains("has been marked as needing another") { openBox() }
+        }
+    }
+
+    /// As vistas que continuam esperando, com a janela já parada.
+    static func waiting(in window: NSWindow) -> String {
+        guard let frame = window.contentView?.superview else { return "" }
+        var waiting: [String] = []
+        func visit(_ view: NSView) {
+            if view.needsLayout || view.needsUpdateConstraints { waiting.append(name(view)) }
+            view.subviews.forEach(visit)
+        }
+        visit(frame)
+        return waiting.isEmpty ? "" : ", ESPERANDO \(waiting.count): \(waiting.prefix(4).joined(separator: " | "))"
     }
 
     /// O macOS vai fechar o app: quem ainda pede para ser arrumado, e tudo o que
     /// a janela fez por último.
     private static func openBox() {
-        for (index, error) in errors.enumerated().prefix(6) {
-            note?("caixa: erro \(index + 1) de \(errors.count): \(error.0.replacingOccurrences(of: "\n", with: " ").prefix(700))")
+        guard !opened else { return }
+        opened = true
+        for (index, error) in errors.enumerated() {
+            note?("caixa: erro \(index + 1) de \(errorCount): \(error.0.replacingOccurrences(of: "\n", with: " ").prefix(700))")
             error.1.dropFirst(2).prefix(60).forEach { note?("caixa:     \(function(at: $0.uintValue))") }
         }
         guard let window, let frame = window.contentView?.superview else { return }
