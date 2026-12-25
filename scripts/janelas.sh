@@ -16,9 +16,24 @@ OUT="$(cd "$OUT" && pwd)"
 defaults write com.apple.CrashReporter DialogType none
 [[ $# -gt 0 ]] && screens=("$@") || screens=(home session lightroom several selection edit progress done profiles review)
 failed=0
+last=""
 
 # Quem arrasta a janela pelo canto quando o app pede.
 xcrun swiftc -O "$HERE/maos.swift" -o "$HANDS/programa" && { "$HANDS/programa" "$HANDS" & }
+
+# O relatório de falha traz só os endereços das funções do sistema. O mesmo Mac
+# sabe os nomes, com o app aberto de novo.
+name_frames() {
+  local addresses id
+  addresses=$(python3 -I "$HERE/pilha.py" "$1") || return 0
+  open -n "$APP" --args --demo --screen home
+  sleep 5
+  id=$(pgrep -nf "$PROCESS") || return 0
+  # shellcheck disable=SC2086
+  sudo atos -p "$id" $addresses 2>/dev/null | cut -c1-230 | uniq -c
+  pkill -f "$PROCESS" || true
+  sleep 1
+}
 
 # check <tela> <nome do resultado>
 check() {
@@ -45,7 +60,11 @@ check() {
     log show --start "$start" --style compact --predicate "process == \"$EXE\" AND (category CONTAINS \"Layout\" OR subsystem CONTAINS \"Layout\")" 2>/dev/null | cut -c1-1500 | head -60
     sleep 3
     crash=$(ls -t "$HOME"/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1 || true)
-    [[ -n "$crash" ]] && cp "$crash" "$OUT/$name.crash.ips"
+    if [[ -n "$crash" && "$crash" != "$last" ]]; then
+      last="$crash"
+      cp "$crash" "$OUT/$name.crash.ips"
+      name_frames "$crash"
+    fi
   fi
 }
 

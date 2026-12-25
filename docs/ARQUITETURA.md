@@ -118,7 +118,9 @@ Cartão (DCIM) ──► ImportScanner ──► ImportPlanner ──► FileCop
 - O painel do evento é uma coluna do app (`SidePanel`), e não o `.inspector` do sistema: no macOS 27, ele e a barra
   lateral disputam espaço sem parar na mesma janela, e o macOS fecha o app. Pelo mesmo motivo, a largura mínima de
   cada tela é fixa (`Columns` e `.column(minWidth:)`), e a barra do evento usa só a medida da janela (`BarRoom`).
-  O CI passa a janela por dezenas de tamanhos em cada tela (`--window-test`, `scripts/janelas.sh`).
+  O CI passa a janela por dezenas de tamanhos em cada tela (`--window-test`, `scripts/janelas.sh`), e a de revisão
+  também numa tela grande e com o mouse, pelo canto. Quando uma janela não para de mudar de tamanho, o teste
+  escreve entre quais tamanhos ela ficou.
 - `--demo` carrega dados de exemplo numa pasta separada; `--screen <tela>` escolhe a tela (lista em
   `DemoData.open`); `--window 1512x945`, o tamanho; `--snapshot arquivo.png` salva a janela e fecha.
   Só existem no canal Dev, e quem usa é o CI (`scripts/capturas.sh`).
