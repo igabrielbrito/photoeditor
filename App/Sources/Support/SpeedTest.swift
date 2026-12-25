@@ -161,16 +161,11 @@ enum SpeedTest {
             if event.type == .leftMouseUp { isReleased = true }
             return event
         }
-        var trace: [String] = []
-        let began = ProcessInfo.processInfo.systemUptime
-        GridScroll.trace = { trace.append("\(Int((ProcessInfo.processInfo.systemUptime - began) * 1000)) \($0)") }
-        ScrollWatch.start { GridScroll.trace?($0) }
         await measure("arrastar na linha do tempo") { await hands.move("arrastar \(far) 0 1200") }
         // Numa máquina ocupada, os movimentos podem chegar depois.
         for _ in 0..<60 where !isReleased { await wait(50) }
         await wait(600)
         monitor.map(NSEvent.removeMonitor)
-        GridScroll.trace = nil
         if place() != before { note("  ::warning::arrastar mexeu na janela: de \(before) para \(place())") }
         // A foto da hora em que o ponteiro soltou precisa estar à vista.
         if case let .session(id)? = AppModel.shared.selection, let photos = AppModel.shared.session(id)?.photos, let day = EventTimeline(photos) {
@@ -180,7 +175,6 @@ enum SpeedTest {
                  : "  ::warning::arrastar da foto \(Int(start)) não levou à foto \(Int(photo)) (à vista: \(shown())); janela \(place()), linha do tempo de \(Int(area.minX)) a \(Int(area.maxX)), grade em \(Int(scroll.window.top)) de \(Int(scroll.window.content))")
             if !isRight || AppInfo.argument("--samples") != nil { note("  o ponteiro e a grade, em \(path.count) passos\(isReleased ? "" : ", sem soltar"): \(path.enumerated().filter { $0.offset % 6 == 0 || $0.offset > path.count - 5 }.map(\.element).joined(separator: " "))") }
         }
-        (trace.prefix(60) + ["…"] + trace.dropFirst(60).suffix(90)).forEach { note("  > " + $0.replacingOccurrences(of: "\n", with: "\n  >     ")) }
         await hands.move("ir \(Int(area.midX)) 2")
         scroll.center(0)
         await wait(400)

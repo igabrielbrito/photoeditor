@@ -49,7 +49,7 @@ enum LayoutWatch {
 
     fileprivate static func trade(_ original: Selector, _ watched: Selector, in type: AnyClass = NSView.self) {
         guard let original = class_getInstanceMethod(type, original),
-              let watched = class_getInstanceMethod(type === NSClipView.self ? NSView.self : type, watched) else { return note?("sem \(watched)") ?? () }
+              let watched = class_getInstanceMethod(type, watched) else { return note?("sem \(watched)") ?? () }
         method_exchangeImplementations(original, watched)
     }
 
@@ -140,22 +140,6 @@ enum LayoutWatch {
     }
 }
 
-/// EXPERIÊNCIA: quem muda a rolagem de repente, e por qual caminho.
-@MainActor
-enum ScrollWatch {
-    private static var note: ((String) -> Void)?
-
-    static func start(_ note: @escaping (String) -> Void) {
-        self.note = note
-        LayoutWatch.trade(#selector(NSView.setBoundsOrigin(_:)), #selector(NSView.watchedOrigin(_:)), in: NSClipView.self)
-    }
-
-    fileprivate static func moved(_ view: NSView, from old: CGFloat) {
-        guard abs(view.bounds.minY - old) > 3000 else { return }
-        note?("salto de \(Int(old)) para \(Int(view.bounds.minY)): \(LayoutWatch.calls(26))")
-    }
-}
-
 private extension NSWindow {
     private func mark(_ event: String) { if self === LayoutWatch.window { LayoutWatch.mark(event) } }
 
@@ -183,12 +167,6 @@ private extension NSWindow {
 }
 
 private extension NSView {
-    @objc func watchedOrigin(_ origin: NSPoint) {
-        let old = bounds.minY
-        watchedOrigin(origin)
-        if self is NSClipView { ScrollWatch.moved(self, from: old) }
-    }
-
     /// Trocadas com as do AppKit: aqui dentro, o mesmo nome chama a original.
     @objc func watchedLayout(_ needed: Bool) {
         watchedLayout(needed)

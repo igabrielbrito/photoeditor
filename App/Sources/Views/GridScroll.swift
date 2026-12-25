@@ -65,14 +65,10 @@ final class GridScroll {
 
     // MARK: - Medidas
 
-    /// EXPERIÊNCIA: quem leva a grade para onde.
-    static var trace: ((String) -> Void)?
-
     /// A rolagem andou ou o conteúdo mudou de tamanho.
     fileprivate func moved() {
         guard let view else { return }
         let shown = view.contentView.bounds, content = Double(view.documentView?.frame.height ?? 0), inset = Double(view.contentInsets.top)
-        if abs(Double(shown.minY) + inset - window.top) > 400 || abs(content - window.content) > 1 { Self.trace?("y=\(Int(Double(shown.minY) + inset)) h=\(Int(content)) grid=\(Int(grid.bottom)) inset=\(Int(inset))") }
         window = Window(top: Double(shown.minY) + inset, content: content, inset: inset, isLong: content > Double(shown.height) + 1)
         measure()
         keepPlace()
@@ -88,7 +84,6 @@ final class GridScroll {
         // A janela, o painel ou as miniaturas mudaram de tamanho.
         let isResized = scale != nil && self.grid.count == grid.count
             && (self.grid.columns != grid.columns || abs(self.grid.frame.width - grid.frame.width) > 0.5)
-        Self.trace?("grid=\(Int(grid.frame.width))×\(Int(grid.frame.height)) y=\(Int(grid.frame.minY)) c=\(grid.columns) n=\(grid.count) \(isResized ? "RESIZED" : "")")
         self.grid = grid
         measure()
         if isResized, let place = wanted ?? place(keeping: selected()) { go(to: place) }
@@ -139,7 +134,6 @@ final class GridScroll {
 
     private func go(to place: Place) {
         guard scale != nil, height > 0 else { return }
-        Self.trace?("ask \(place)")
         wanted = place
         go()
         settling?.cancel()
@@ -161,7 +155,6 @@ final class GridScroll {
 
     /// Você rolou a grade ou andou pelas fotos: o lugar pedido antes não vale mais.
     func letGo() {
-        Self.trace?("letGo")
         settling?.cancel()
         wanted = nil
     }
@@ -176,7 +169,6 @@ final class GridScroll {
 
     private func go() {
         guard let target, let view else { return }
-        Self.trace?("scrollTo \(Int(target))")
         view.contentView.scroll(to: NSPoint(x: view.contentView.bounds.minX, y: target - window.inset))
         view.reflectScrolledClipView(view.contentView)
     }
@@ -230,9 +222,6 @@ struct GridScrolling: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onScrollGeometryChange(for: [Int].self) { [Int($0.contentOffset.y + $0.contentInsets.top), Int($0.contentSize.height), Int($0.contentInsets.top)] } action: { old, new in
-                if abs(new[0] - old[0]) > 400 || new[1] != old[1] { GridScroll.trace?("SwiftUI y=\(new[0]) h=\(new[1]) inset=\(new[2])") }
-            }
             .onScrollPhaseChange { _, phase in
                 if phase == .tracking || phase == .interacting { scroll.letGo() }
             }
