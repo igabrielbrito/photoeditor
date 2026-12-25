@@ -72,7 +72,7 @@ final class EventConclusionTests: XCTestCase {
         XCTAssertNotNil(session.photos[4].written, "o que está gravado nos XMP não é da versão")
 
         // E dá para desfazer a volta.
-        session.apply(mess)
+        _ = session.apply(mess)
         XCTAssertEqual(session.allowMonochrome, false)
         XCTAssertNotEqual(session.photos.map(\.verdict), concluded.photos.map(\.verdict))
     }
@@ -86,7 +86,7 @@ final class EventConclusionTests: XCTestCase {
         try store.save(session)
         try store.saveVersion(id, of: session)
         session.photos.append(EventClocksTests.photo("NOVA", 5000, camera: "Canon EOS 5D Mark III", verdict: .reject))
-        session.apply(try XCTUnwrap(store.loadVersion(id, of: session.id)))
+        _ = session.apply(try XCTUnwrap(store.loadVersion(id, of: session.id)))
         XCTAssertEqual(session.photos.last?.decision?.verdict, .reject)
         XCTAssertEqual(session.photos.count, 121)
     }

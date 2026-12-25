@@ -2,7 +2,8 @@ import XCTest
 @testable import PhotoEditorCore
 
 /// Os caminhos do ponteiro que decidiam foto sem querer, e os gestos que
-/// precisam continuar valendo.
+/// precisam continuar valendo. As distâncias são as do nível mais leve, que é
+/// o gesto da 0.11.
 final class PointerGestureTests: XCTestCase {
     private struct Point { var t, x, y: Double }
     private let width = 1440.0, height = 760.0
@@ -24,7 +25,7 @@ final class PointerGestureTests: XCTestCase {
     }
 
     /// Faz o caminho como o app faz: cada movimento e, com o ponteiro parado, o aviso.
-    private func run(_ points: [Point], after gesture: PointerGesture = PointerGesture()) -> [PointerGesture.Direction] {
+    private func run(_ points: [Point], after gesture: PointerGesture = PointerGesture(.veryLight)) -> [PointerGesture.Direction] {
         var gesture = gesture, decisions: [PointerGesture.Direction] = [], settlesAt: Double?
         for point in points {
             if let due = settlesAt, due <= point.t {
@@ -98,7 +99,7 @@ final class PointerGestureTests: XCTestCase {
 
     /// Quem arrasta a foto com o botão apertado volta depressa para pegar a próxima.
     func testComingBackToGrabTheNextPhotoNeverDecides() {
-        var dragged = PointerGesture()
+        var dragged = PointerGesture(.veryLight)
         dragged.release(toward: .right)
         let spot = (x: 950.0, y: 390.0), trembling = [Point(t: 0, x: 951, y: 390), Point(t: 0.02, x: 952, y: 391)]
         let back = path(from: spot, to: center, in: 0.25, at: 0.8)
@@ -111,33 +112,120 @@ final class PointerGestureTests: XCTestCase {
     }
 
     func testProgressFollowsThePointer() {
-        var gesture = PointerGesture()
+        var gesture = PointerGesture(.veryLight)
         _ = gesture.move(x: 720, y: 380, at: 0, width: width, height: height)
         XCTAssertEqual(gesture.move(x: 730, y: 380, at: 0.3, width: width, height: height).progress, 10 / 115.2, accuracy: 0.001)
         XCTAssertEqual(gesture.move(x: 777.6, y: 380, at: 0.35, width: width, height: height).progress, 0.5, accuracy: 0.001)
         XCTAssertEqual(gesture.move(x: 780, y: 440, at: 0.4, width: width, height: height).progress, 0, "desviou")
     }
 
-    // MARK: - Trackpad
+    // MARK: - Sensibilidade
 
-    func testASwipeDecidesOnePhotoOnly() {
-        var swipe = SwipeGesture(), actions: [SwipeGesture.Action] = []
-        for _ in 0..<40 { if let action = swipe.scroll(dx: 12, dy: 1, inverted: false) { actions.append(action) } }
-        XCTAssertEqual(actions, [.decide(.right)])
-        XCTAssertEqual(swipe.progress, 0, "a foto já saiu")
+    /// "Só de eu tocar o meu dedo ela já vai como aprovada ou reprovada."
+    func testATouchDoesNotDecideByDefault() {
+        for distance in [20.0, 60, 100, 121, 150] {
+            for duration in [0.06, 0.12, 0.2] {
+                let end = (x: center.x + distance, y: center.y + distance * 0.05)
+                XCTAssertEqual(run(rested(path(from: center, to: end, in: duration)), after: PointerGesture()), [], "\(distance) pontos em \(duration) s")
+            }
+        }
     }
 
-    func testSwipeFollowsTheFingersWithNaturalScrollingOff() {
-        var natural = SwipeGesture(), classic = SwipeGesture()
-        XCTAssertEqual(natural.scroll(dx: 90, dy: 0, inverted: false), .decide(.right))
-        XCTAssertEqual(classic.scroll(dx: -90, dy: 0, inverted: true), .decide(.right))
+    func testTheDefaultSitsBetweenTheTwoVersionsCloserToTheLightOne() {
+        // Numa janela de 1.512 pontos: 605 na primeira versão, 121 na 0.11.
+        let distance = GestureSensitivity.balanced.pointerDistance(width: 1512)
+        XCTAssertGreaterThan(distance, 1.8 * 121)
+        XCTAssertLessThan(distance, 605 / 2)
+        XCTAssertEqual(GestureSensitivity.veryLight.pointerDistance(width: 1512), 120.96, accuracy: 0.01)
+    }
+
+    func testEachLevelAsksForMoreThanTheLighterOne() {
+        for width in [700.0, 1100, 1512, 2560] {
+            for (firmer, lighter) in zip(GestureSensitivity.allCases, GestureSensitivity.allCases.dropFirst()) {
+                XCTAssertGreaterThanOrEqual(firmer.pointerDistance(width: width), lighter.pointerDistance(width: width))
+                XCTAssertGreaterThan(firmer.swipeDistance, lighter.swipeDistance)
+                XCTAssertGreaterThan(firmer.dragDistance(width: width), lighter.dragDistance(width: width))
+                XCTAssertGreaterThan(firmer.flingDistance(width: width), lighter.flingDistance(width: width))
+            }
+        }
+    }
+
+    func testEveryLevelHasAStrokeThatDecidesAndOneThatDoesNot() {
+        for level in GestureSensitivity.allCases {
+            let distance = level.pointerDistance(width: width), start = (x: center.x - distance / 2, y: center.y)
+            func stroke(_ part: Double) -> [PointerGesture.Direction] {
+                run(rested(path(from: start, to: (start.x + distance * part, start.y), in: distance * part / 900)), after: PointerGesture(level))
+            }
+            XCTAssertEqual(stroke(1.15), [.right], "\(level)")
+            XCTAssertEqual(stroke(0.85), [], "\(level)")
+            // Voltar com calma não decide, em nenhum nível.
+            let go = rested(path(from: start, to: (start.x + distance * 1.15, start.y), in: distance / 900))
+            let back = path(from: (start.x + distance * 1.15, start.y), to: start, in: distance / 400, at: (go.last?.t ?? 0) + 0.5)
+            XCTAssertEqual(run(go + back, after: PointerGesture(level)), [.right], "\(level)")
+        }
+    }
+
+    func testGoingSomewhereElseNeverDecidesInAnyLevel() {
+        for level in GestureSensitivity.allCases {
+            for end in [(1390.0, 5.0), (1000, 5), (300, 755), (1500, 400)] {
+                XCTAssertEqual(run(rested(path(from: center, to: end, in: 0.5)), after: PointerGesture(level)), [], "\(level) até \(end)")
+            }
+        }
+    }
+
+    func testThePhotoBarelyMovesAtTheStart() {
+        XCTAssertEqual(GestureSensitivity.follow(0), 0)
+        XCTAssertEqual(GestureSensitivity.follow(1), 1, accuracy: 1e-9)
+        XCTAssertEqual(GestureSensitivity.follow(-3), -1, accuracy: 1e-9)
+        XCTAssertLessThan(GestureSensitivity.follow(0.25), 0.15)
+        XCTAssertEqual(GestureSensitivity.follow(-0.5), -GestureSensitivity.follow(0.5))
+        for step in 0..<20 { XCTAssertLessThan(GestureSensitivity.follow(Double(step) / 20), GestureSensitivity.follow(Double(step + 1) / 20)) }
+    }
+
+    // MARK: - Trackpad
+
+    /// Os dedos andam por passos iguais e soltam.
+    private func swipe(_ dx: Double, _ dy: Double = 0, steps: Int, every interval: Double = 1.0 / 120, pause: Double = 0, inverted: Bool = false, _ level: GestureSensitivity = .balanced) -> PointerGesture.Direction? {
+        var gesture = SwipeGesture(level), time = 0.0
+        for _ in 0..<steps { time += interval; _ = gesture.scroll(dx: dx, dy: dy, inverted: inverted, at: time) }
+        return gesture.release(at: time + pause)
+    }
+
+    func testASwipeDecidesWhenTheFingersLeave() {
+        XCTAssertEqual(swipe(12, 1, steps: 40), .right)
+        XCTAssertEqual(swipe(-12, 1, steps: 40), .left)
+        XCTAssertEqual(swipe(-12, 0, steps: 40, inverted: true), .right, "com a rolagem natural desligada, a foto segue os dedos do mesmo jeito")
+    }
+
+    func testChangingYourMindBeforeLettingGoCancels() {
+        var gesture = SwipeGesture()
+        for step in 0..<30 { XCTAssertEqual(gesture.scroll(dx: 10, dy: 0, inverted: false, at: Double(step) * 0.01), 0) }
+        XCTAssertEqual(gesture.progress, 1)
+        for step in 30..<58 { _ = gesture.scroll(dx: -10, dy: 0, inverted: false, at: Double(step) * 0.01) }
+        XCTAssertNil(gesture.release(at: 0.6))
+    }
+
+    func testAQuickThrowCountsAndATouchDoesNot() {
+        // 70 pontos em 60 ms, soltando em movimento.
+        XCTAssertEqual(swipe(10, steps: 7), .right)
+        // Os mesmos 70 pontos, parando antes de soltar.
+        XCTAssertNil(swipe(10, steps: 7, pause: 0.2))
+        // A mão encostou: rápido, mas andou só 30 pontos.
+        XCTAssertNil(swipe(10, steps: 3))
+        for level in GestureSensitivity.allCases {
+            let distance = level.swipeDistance
+            XCTAssertEqual(swipe(distance * 1.05 / 30, steps: 30, pause: 0.2, level), .right, "\(level)")
+            XCTAssertNil(swipe(distance * 0.9 / 30, steps: 30, pause: 0.2, level), "\(level)")
+        }
     }
 
     func testScrollingUpAndDownOnlyWalks() {
-        var swipe = SwipeGesture()
-        XCTAssertNil(swipe.scroll(dx: 2, dy: -20, inverted: false))
-        XCTAssertEqual(swipe.scroll(dx: 60, dy: -30, inverted: false), .step(1), "começou para baixo: não decide mais")
-        XCTAssertNil(swipe.scroll(dx: 200, dy: 0, inverted: false))
-        XCTAssertEqual(swipe.scroll(dx: 0, dy: 100, inverted: false), .step(-2))
+        var gesture = SwipeGesture()
+        XCTAssertEqual(gesture.scroll(dx: 2, dy: -20, inverted: false, at: 0), 0)
+        XCTAssertEqual(gesture.scroll(dx: 60, dy: -30, inverted: false, at: 0.01), 1)
+        XCTAssertEqual(gesture.scroll(dx: 200, dy: 0, inverted: false, at: 0.02), 0, "começou para baixo: não decide mais")
+        XCTAssertEqual(gesture.progress, 0)
+        XCTAssertEqual(gesture.scroll(dx: 0, dy: 100, inverted: false, at: 0.03), -2)
+        XCTAssertNil(gesture.release(at: 0.04))
     }
 }

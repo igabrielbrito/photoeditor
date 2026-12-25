@@ -36,8 +36,6 @@ public struct PointerGesture: Sendable {
 
     /// Parar por este tempo arma o próximo gesto.
     static let rest = 0.12
-    /// Tremor da mão que ainda conta como parado, em pontos.
-    static let tremor = 6.0
     /// Velocidade média mínima, em pontos por segundo.
     static let minimumSpeed = 450.0
     /// A mesma, para o lado contrário do último gesto: voltar com calma não decide.
@@ -46,11 +44,14 @@ public struct PointerGesture: Sendable {
     static let maximumSlope = tan(25 * Double.pi / 180)
     /// Abaixo desta velocidade o ponteiro está chegando, não passando.
     static let arrivalSpeed = 250.0
-    /// Tempo para o ponteiro sair da foto antes de o gesto valer.
-    static let confirmation = 0.25
+    /// Andou o bastante, mas continua correndo por mais este tempo: está
+    /// passando, não decidindo.
+    static let longestStroke = 0.6
     /// Faixa perto da borda em que o gesto não vale.
     static let margin = 70.0
 
+    /// Quanto a mão precisa andar.
+    public let sensitivity: GestureSensitivity
     private var last: Sample?
     /// Onde o ponteiro está parado, e desde quando.
     private var still: Sample?
@@ -65,10 +66,7 @@ public struct PointerGesture: Sendable {
     private var dropped: Direction?
     private var dropSpot: Sample?
 
-    public init() {}
-
-    /// Quanto o ponteiro anda para decidir, conforme a largura da foto.
-    public static func distance(width: Double) -> Double { min(170, max(100, width * 0.08)) }
+    public init(_ sensitivity: GestureSensitivity = .balanced) { self.sensitivity = sensitivity }
 
     /// O ponteiro se mexeu dentro da área da foto.
     public mutating func move(x: Double, y: Double, at time: Double, width: Double, height: Double) -> Update {
@@ -78,7 +76,7 @@ public struct PointerGesture: Sendable {
         if dropped != nil, dropSpot == nil { dropSpot = now }
         // Saiu de onde estava parado? Se ficou o bastante, o gesto começa ali.
         var rested: Sample?
-        if let spot = still, hypot(x - spot.x, y - spot.y) < Self.tremor {
+        if let spot = still, hypot(x - spot.x, y - spot.y) < sensitivity.tremor {
             // Continua parado.
         } else {
             if let spot = still, time - spot.time >= Self.rest { rested = spot }
@@ -91,10 +89,12 @@ public struct PointerGesture: Sendable {
             return Update()
         }
         if let candidate {
-            if speed < Self.arrivalSpeed || time - candidate.time >= Self.confirmation { return decide(candidate) }
-            return waiting(candidate, since: time)
+            if speed < Self.arrivalSpeed { return decide(candidate) }
+            if time - candidate.time <= Self.longestStroke { return waiting(candidate, since: time) }
+            self.candidate = nil
+            return Update()
         }
-        let distance = Self.distance(width: width)
+        let distance = sensitivity.pointerDistance(width: width)
         if let rested, isInside(rested, width: width, height: height) {
             anchor = rested
             startedAt = time
@@ -163,7 +163,7 @@ public struct PointerGesture: Sendable {
     }
 
     private func waiting(_ candidate: Candidate, since time: Double) -> Update {
-        Update(progress: candidate.direction == .right ? 1 : -1, settlesAt: min(time + Self.rest, candidate.time + Self.confirmation))
+        Update(progress: candidate.direction == .right ? 1 : -1, settlesAt: time + Self.rest)
     }
 
     private func isInside(_ point: Sample, width: Double, height: Double) -> Bool {
@@ -174,50 +174,60 @@ public struct PointerGesture: Sendable {
 
 /// Dois dedos no trackpad: para os lados decide, para cima e para baixo anda
 /// pelas fotos.
+///
+/// A foto acompanha os dedos e só é decidida quando eles saem do trackpad:
+/// quem se arrepende volta antes de soltar.
 public struct SwipeGesture: Sendable {
-    public enum Action: Equatable, Sendable {
-        case decide(PointerGesture.Direction)
-        /// Quantas fotos andar (positivo: para frente).
-        case step(Int)
-    }
-
-    /// Quanto os dedos andam para decidir.
-    public static let distance = 80.0
     /// Quanto andam para passar uma foto.
     static let stepDistance = 45.0
+    /// Menos que isto pode ser só a mão encostando.
+    static let minimumMove = 16.0
+    /// Soltar em movimento vale como andar mais este tempo.
+    static let throwTime = 0.12
+    /// Uma jogada curta ainda precisa andar esta parte do caminho.
+    static let minimumThrow = 0.45
 
+    private struct Sample: Sendable { var time, x: Double }
     private enum Axis { case horizontal, vertical }
+
+    public let sensitivity: GestureSensitivity
     private var axis: Axis?
     private var x = 0.0
     private var y = 0.0
-    private var decided = false
+    /// Os últimos movimentos, para saber a velocidade ao soltar.
+    private var trail: [Sample] = []
 
-    public init() {}
+    public init(_ sensitivity: GestureSensitivity = .balanced) { self.sensitivity = sensitivity }
 
     /// Quanto falta para decidir (−1 esquerda … 1 direita).
-    public var progress: Double { axis == .horizontal && !decided ? max(-1, min(1, x / Self.distance)) : 0 }
+    public var progress: Double { axis == .horizontal ? max(-1, min(1, x / sensitivity.swipeDistance)) : 0 }
 
     /// Os dedos andaram. `inverted`: rolagem natural desligada nos Ajustes do
     /// macOS, que troca o sinal: a foto segue os dedos do mesmo jeito.
-    public mutating func scroll(dx: Double, dy: Double, inverted: Bool) -> Action? {
-        let sign = inverted ? -1.0 : 1.0
-        x += dx * sign
+    /// - Returns: quantas fotos andar (positivo: para frente).
+    public mutating func scroll(dx: Double, dy: Double, inverted: Bool, at time: Double) -> Int {
+        x += dx * (inverted ? -1 : 1)
         // Para cima e para baixo vale o sentido da rolagem do Mac.
         y += dy
-        if axis == nil, max(abs(x), abs(y)) >= 10 { axis = abs(x) > abs(y) ? .horizontal : .vertical }
-        switch axis {
-        case .horizontal:
-            guard !decided, abs(x) >= Self.distance else { return nil }
-            // Um deslize decide uma foto só, por mais longo que seja.
-            decided = true
-            return .decide(x > 0 ? .right : .left)
-        case .vertical:
-            let steps = Int(-y / Self.stepDistance)
-            guard steps != 0 else { return nil }
-            y += Double(steps) * Self.stepDistance
-            return .step(steps)
-        case nil:
-            return nil
+        if axis == nil, max(abs(x), abs(y)) >= Self.minimumMove { axis = abs(x) > abs(y) ? .horizontal : .vertical }
+        trail.append(Sample(time: time, x: x))
+        trail.removeAll { time - $0.time > 0.1 }
+        guard axis == .vertical else { return 0 }
+        let steps = Int(-y / Self.stepDistance)
+        y += Double(steps) * Self.stepDistance
+        return steps
+    }
+
+    /// Os dedos saíram do trackpad: para que lado a foto vai (nil = volta para o lugar).
+    public func release(at time: Double) -> PointerGesture.Direction? {
+        guard axis == .horizontal else { return nil }
+        var speed = 0.0
+        // Quem parou antes de soltar não jogou a foto.
+        if let first = trail.first, let last = trail.last, last.time > first.time, time - last.time < 0.06 {
+            speed = (last.x - first.x) / (last.time - first.time)
         }
+        let distance = sensitivity.swipeDistance, landing = x + speed * Self.throwTime
+        guard abs(x) >= distance * Self.minimumThrow, abs(landing) >= distance, (landing > 0) == (x > 0) else { return nil }
+        return x > 0 ? .right : .left
     }
 }
