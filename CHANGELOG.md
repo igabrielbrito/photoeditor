@@ -10,6 +10,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **Uma linha para cada fotógrafo**, quando houver mais de um: clique na seta ao lado.
 - **As fotos agora seguem a hora em que foram feitas**, na grade e na revisão. Antes, seguiam a ordem em que cada cartão foi importado.
 - **A grade não sai mais do lugar** quando você abre o painel, aumenta as miniaturas ou muda o tamanho da janela: a foto escolhida continua onde estava.
+- **A grade para na hora em que você solta o mouse**, mesmo com o Mac ocupado.
 - Para esconder: Visualizar › Linha do Tempo (⌥⌘T).
 
 ### Vários fotógrafos (0.12.0)

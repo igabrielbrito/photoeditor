@@ -142,7 +142,9 @@ Um evento tem 3.000 fotos ou mais, e cada decisão muda uma delas. O que mantém
   copiar ou comparar o evento inteiro só olha os endereços.
 - **A linha do tempo é uma conta só** (`EventTimeline`): o dia vira barras, com os
   intervalos longos encolhidos, e só é refeito quando as fotos mudam. Rolar a
-  grade mexe só na lente (`GridScroll`), sem redesenhar as barras.
+  grade mexe só na lente (`GridScroll`), sem redesenhar as barras. O `GridScroll` fala
+  direto com a rolagem do AppKit: com o Mac ocupado, a do SwiftUI volta sozinha para
+  um lugar pedido antes.
 - **Cada tela lê só o que mostra.** A foto escolhida e a ordem da grade ficam no `EventScreen`; a fila da revisão,
   no `ReviewList`. Andar refaz a foto e duas miniaturas, e não a barra de ferramentas nem a grade.
 - **As outras janelas esperam.** Com a revisão na frente, a janela principal lê `AppModel.shown`, que só acompanha
