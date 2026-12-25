@@ -1,0 +1,604 @@
+abriu
+laço: medir ToolbarItemHostingView<_ViewList_View> 360×36 < NSToolbarItemViewer 364×52 < NSView 360×36 < ContentHolderView 360×36 < NSGlassEffectView 360×36 < NSToolbarPlatterView 360×36 < NSView 1440×52 < NSGlassContainerView 1440×52 < NSToolbarView 1440×52
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | 43CFF 258×36 | eItem | C575F 46×36 | 7DF94 37×36 | 1A409 39×36 | eItem | 0FFEB 157×36 | C213D 134×38 | eItem | 07832 36×36 | 5931F 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC14setNeedsUpdateyyF + 176
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF + 256
+   SwiftUICore $s7SwiftUI9GraphHostC17graphInvalidation4fromySo11AGAttributeaSg_tF + 324
+   SwiftUICore $s7SwiftUI9GraphHostC11updateGroup4dataAcA06UpdateF0C_AC4DataVtcfcySo11AGAttributeacfU0_ + 72
+   AttributeGraph _ZN2AG5Graph7Context17call_invalidationENS_11AttributeIDE + 120
+   AttributeGraph _ZN2AG5Graph15propagate_dirtyENS_11AttributeIDE + 748
+   SwiftUICore $s7SwiftUI18StoredLocationBaseC11beginUpdate33_4F21368B1C1680817451AC25B55A8D48LLyyF + 296
+   SwiftUICore $s7SwiftUI18StoredLocationBaseC11BeginUpdate33_4F21368B1C1680817451AC25B55A8D48LLV5applyyyF + 36
+   SwiftUICore $s7SwiftUI9GraphHostC17flushTransactionsyyF + 668
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_yAA9GraphHostCXEfU_ + 24
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlFqd__AA0cD0CXEfU_TA + 28
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF + 252
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF + 180
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_ + 168
+   SwiftUICore $sIeg_ytIegr_TR + 28
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE14flushObserversyyFZTf4d_n + 340
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE11addObserveryyyycFZySo05CFRunbF3RefaSg_So0gB8ActivityVSvSgtcfU_To + 36
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+   CoreFoundation __CFRunLoopDoObservers + 648
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 592
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+   AppKit NSApplicationMain + 880
+   SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+   SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+   SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ + 224
+   PhotoEditor Dev main + 64
+laço: arrumar ToolbarItemHostingView<_ViewList_View> 360×36 < NSToolbarItemViewer 364×52 < NSView 360×36 < ContentHolderView 360×36 < NSGlassEffectView 360×36 < NSToolbarPlatterView 360×36 < NSView 1440×52 < NSGlassContainerView 1440×52 < NSToolbarView 1440×52
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | 43CFF 258×36 | eItem | C575F 46×36 | 7DF94 37×36 | 1A409 39×36 | eItem | 0FFEB 157×36 | C213D 134×38 | eItem | 07832 36×36 | 5931F 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF + 256
+   SwiftUICore $s7SwiftUI9GraphHostC17graphInvalidation4fromySo11AGAttributeaSg_tF + 324
+   SwiftUICore $s7SwiftUI9GraphHostC11updateGroup4dataAcA06UpdateF0C_AC4DataVtcfcySo11AGAttributeacfU0_ + 72
+   AttributeGraph _ZN2AG5Graph7Context17call_invalidationENS_11AttributeIDE + 120
+   AttributeGraph _ZN2AG5Graph15propagate_dirtyENS_11AttributeIDE + 748
+   SwiftUICore $s7SwiftUI18StoredLocationBaseC11beginUpdate33_4F21368B1C1680817451AC25B55A8D48LLyyF + 296
+   SwiftUICore $s7SwiftUI18StoredLocationBaseC11BeginUpdate33_4F21368B1C1680817451AC25B55A8D48LLV5applyyyF + 36
+   SwiftUICore $s7SwiftUI9GraphHostC17flushTransactionsyyF + 668
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_yAA9GraphHostCXEfU_ + 24
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlFqd__AA0cD0CXEfU_TA + 28
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF + 252
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF + 180
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_ + 168
+   SwiftUICore $sIeg_ytIegr_TR + 28
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE14flushObserversyyFZTf4d_n + 340
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE11addObserveryyyycFZySo05CFRunbF3RefaSg_So0gB8ActivityVSvSgtcfU_To + 36
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+   CoreFoundation __CFRunLoopDoObservers + 648
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 592
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+   AppKit NSApplicationMain + 880
+   SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+   SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+   SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ + 224
+   PhotoEditor Dev main + 64
+   dyld start + 6688
+laço: medir AppKitWindowHostingView<ModifiedContent<LazyView<PresentedWindowContent<UUID, Op 1440×940 < NSThemeFrame 1440×940
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | 43CFF 258×36 | eItem | C575F 46×36 | 7DF94 37×36 | 1A409 39×36 | eItem | 0FFEB 157×36 | C213D 134×38 | eItem | 07832 36×36 | 5931F 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC14setNeedsUpdateyyF + 176
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI19LazyLayoutViewCacheC14signalPrefetchyyFyycfU_ + 248
+   SwiftUICore $s7SwiftUI11UpdateGroupC6Action33_6733BA79212FB37D3E5D979DE425452BLLV14callAsFunctionyyF + 184
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF0E0L_yyF + 420
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF + 340
+   SwiftUICore $s7SwiftUI11UpdateGroupC3endyyF + 232
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE14flushObserversyyFZTf4d_n + 84
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE11addObserveryyyycFZySo05CFRunbF3RefaSg_So0gB8ActivityVSvSgtcfU_To + 36
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+   CoreFoundation __CFRunLoopDoObservers + 648
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 592
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+   AppKit NSApplicationMain + 880
+   SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+   SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+   SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ + 224
+   PhotoEditor Dev main + 64
+   dyld start + 6688
+laço: arrumar AppKitWindowHostingView<ModifiedContent<LazyView<PresentedWindowContent<UUID, Op 1440×940 < NSThemeFrame 1440×940
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | 43CFF 258×36 | eItem | C575F 46×36 | 7DF94 37×36 | 1A409 39×36 | eItem | 0FFEB 157×36 | C213D 134×38 | eItem | 07832 36×36 | 5931F 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI19LazyLayoutViewCacheC14signalPrefetchyyFyycfU_ + 248
+   SwiftUICore $s7SwiftUI11UpdateGroupC6Action33_6733BA79212FB37D3E5D979DE425452BLLV14callAsFunctionyyF + 184
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF0E0L_yyF + 420
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF + 340
+   SwiftUICore $s7SwiftUI11UpdateGroupC3endyyF + 232
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE14flushObserversyyFZTf4d_n + 84
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE11addObserveryyyycFZySo05CFRunbF3RefaSg_So0gB8ActivityVSvSgtcfU_To + 36
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+   CoreFoundation __CFRunLoopDoObservers + 648
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 592
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+   AppKit NSApplicationMain + 880
+   SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+   SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+   SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ + 224
+   PhotoEditor Dev main + 64
+   dyld start + 6688
+laço: arrumar NSHostingView<ModifiedContent<ColumnView, NavigationPaneModifier<ContainerStyleC 1320×860 < _NSSplitViewItemViewWrapper 1320×860 < NSSplitView 1320×860 < NSView 1320×860 < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<NavigationSplitRepresent 1320×860 < AppKitWindowHostingView<ModifiedContent<ModifiedContent<ModifiedContent<Modified 1320×860 < NSThemeFrame 1320×860
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | 43CFF 258×36 | eItem | C575F 46×36 | 7DF94 37×36 | 1A409 39×36 | eItem | 0FFEB 157×36 | C213D 134×38 | eItem | 07832 36×36 | 5931F 41×36
+   AppKit __swift_memcpy18_8 + 13128
+   AppKit __swift_memcpy18_8 + 6528
+   libswiftObservation.dylib $s11Observation0A8TrackingV08_installB07options_7willSet03didF06deinityAC7OptionsV_ACyACYbcSgAKyyYbcSgtFZAC2IdVAC5EntryVXEfU_ys10AnyKeyPathCYbcfU0_TATm + 104
+   libswiftObservation.dylib $ss10AnyKeyPathCIeghg_ABytIeghnr_TRTA + 32
+   libswiftObservation.dylib $s11Observation0A9RegistrarV7ContextV7willSet_7keyPathyx_s03KeyG0Cyxq_GtAA10ObservableRzr0_lFTf4dnn_nTm + 148
+   libswiftObservation.dylib $s11Observation0A9RegistrarV12withMutation2of7keyPath_q0_x_s03KeyG0Cyxq_Gq0_yKXEtKAA10ObservableRzr1_lF + 152
+   PhotoEditor Dev $s15PhotoEditor_Dev10GridScrollC7measure33_5AB9994EF6656BD12FC7B8B05CA46AFBLLyyF + 400
+   PhotoEditor Dev $s15PhotoEditor_Dev16GridScrollFinderV0F0C4find33_5AB9994EF6656BD12FC7B8B05CA46AFBLLyyFSo8NSObject_pSo18NSNotificationNamea_So6NSViewCtXEfU_y10Foundation12NotificationVYb
+   PhotoEditor Dev $s15PhotoEditor_Dev16GridScrollFinderV0F0C4find33_5AB9994EF6656BD12FC7B8B05CA46AFBLLyyFSo8NSObject_pSo18NSNotificationNamea_So6NSViewCtXEfU_y10Foundation12NotificationVYb
+   PhotoEditor Dev $sScM14assumeIsolated_4file4linexxyKScMYcXE_s12StaticStringVSutKs8SendableRzlFZytSg_Tg5 + 128
+   PhotoEditor Dev $s15PhotoEditor_Dev16GridScrollFinderV0F0C4find33_5AB9994EF6656BD12FC7B8B05CA46AFBLLyyFSo8NSObject_pSo18NSNotificationNamea_So6NSViewCtXEfU_y10Foundation12NotificationVYb
+   PhotoEditor Dev $s10Foundation12NotificationVIeghn_So14NSNotificationCIeyBhy_TR + 116
+   CoreFoundation __CFNOTIFICATIONCENTER_IS_CALLING_OUT_TO_AN_OBSERVER__ + 128
+   CoreFoundation ___CFXRegistrationPost_block_invoke + 92
+   CoreFoundation _CFXRegistrationPost + 440
+   CoreFoundation _CFXNotificationPost + 688
+   Foundation -[NSNotificationCenter postNotificationName:object:userInfo:] + 88
+   AppKit -[NSView _postBoundsChangeNotification] + 96
+   AppKit -[NSView translateOriginToPoint:] + 268
+   AppKit -[NSClipView _immediateScrollToPoint:] + 448
+   AppKit -[NSScrollAnimationHelper setCurrentProgress:] + 224
+   AppKit __43-[NSAnimation _advanceTimeWithDisplayLink:]_block_invoke + 36
+   AppKit NSPerformVisuallyAtomicChange + 128
+   AppKit -[NSAnimation _advanceTimeWithDisplayLink:] + 188
+   AppKit -[_NSDisplayLinkForwarder displayLinkDidFire:] + 216
+   QuartzCore _ZN2CA7Display15DisplayLinkItem9dispatch_ERNS_8SignPost8IntervalILNS2_11CAEventCodeE835322056EEE + 64
+   QuartzCore _ZN2CA7Display11DisplayLink14dispatch_itemsEyyy + 860
+   QuartzCore _ZN2CA7Display11DisplayLink31dispatch_deferred_display_linksEj + 364
+   AppKit stepTransactionFlush + 364
+   UpdateCycle _ZN2UC10DriverCore18continueProcessingEv + 84
+   CoreFoundation __CFMachPortPerform + 288
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE1_PERFORM_FUNCTION__ + 60
+   CoreFoundation __CFRunLoopDoSource1 + 604
+   CoreFoundation __CFRunLoopRun + 2208
+laço: medir NSHostingView<ModifiedContent<ColumnView, NavigationPaneModifier<ContainerStyleC 1320×860 < _NSSplitViewItemViewWrapper 1320×860 < NSSplitView 1320×860 < NSView 1320×860 < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<NavigationSplitRepresent 1320×860 < AppKitWindowHostingView<ModifiedContent<ModifiedContent<ModifiedContent<Modified 1320×860 < NSThemeFrame 1320×860
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | 43CFF 258×36 | eItem | C575F 46×36 | 7DF94 37×36 | 1A409 39×36 | eItem | 0FFEB 157×36 | C213D 134×38 | eItem | 07832 36×36 | 5931F 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC14setNeedsUpdateyyF + 176
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI9ViewGraphC22requestImmediateUpdateyyF + 92
+   SwiftUI $s7SwiftUI24ScrollViewCommitMutationV6commit11layoutState05phaseI013containerSize11isPreferred11transaction11translation6reasonyAA06Systemc6LayoutI0V5value_14AttributeGra
+   SwiftUICore $s7SwiftUI11UpdateGroupC6Action33_6733BA79212FB37D3E5D979DE425452BLLV14callAsFunctionyyF + 184
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF0E0L_yyF + 420
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF + 340
+   SwiftUICore $s7SwiftUI11UpdateGroupC3endyyF + 232
+   SwiftUICore $s7SwiftUI11UpdateGroupC13enqueueAction6reason_s6UInt32VAA16CustomEventTraceV0fJ4TypeO6ReasonOSg_yyctF + 212
+   SwiftUI $s7SwiftUI16ScrollViewHelperC16updateGraphState11isPreferredySb_tF + 3804
+   SwiftUI $s7SwiftUI17HostingScrollViewC018didFinishAnimatingD0yyF + 116
+   SwiftUI $s7SwiftUI12DocumentView33_6B9589E2B2301F373BAB5CF17408C384LLC24_finishedAnimatingScrollyyFTo + 108
+   AppKit -[NSScrollAnimationHelper setCurrentProgress:] + 432
+   AppKit __43-[NSAnimation _advanceTimeWithDisplayLink:]_block_invoke + 36
+   AppKit NSPerformVisuallyAtomicChange + 128
+   AppKit -[NSAnimation _advanceTimeWithDisplayLink:] + 188
+   AppKit -[_NSDisplayLinkForwarder displayLinkDidFire:] + 216
+   QuartzCore _ZN2CA7Display15DisplayLinkItem9dispatch_ERNS_8SignPost8IntervalILNS2_11CAEventCodeE835322056EEE + 64
+   QuartzCore _ZN2CA7Display11DisplayLink14dispatch_itemsEyyy + 860
+   QuartzCore _ZN2CA7Display11DisplayLink31dispatch_deferred_display_linksEj + 364
+   AppKit stepTransactionFlush + 364
+   UpdateCycle _ZN2UC10DriverCore18continueProcessingEv + 84
+   CoreFoundation __CFMachPortPerform + 288
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE1_PERFORM_FUNCTION__ + 60
+   CoreFoundation __CFRunLoopDoSource1 + 604
+   CoreFoundation __CFRunLoopRun + 2208
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 536
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+como abriu: 1440×940, a partir de 900×652
+pelo canto, até o menor: 900×652 (24 vezes: 1035×652 em 20,377 → 963×652 em 20,377 → 910×652 em 20,377 → 900×652 em 20,377)
+no menor: 900×652, topo 52, mínimo 900×652, barra: FCD10 360×36 | eItem | 11A66 36×36 | CDCDE 36×36 | 0E2DE 37×36 | eItem | 673CA 77×36
+e de volta: 1880×931 (15 vezes: 1822×914 em 20,115 → 1865×927 em 20,102 → 1871×929 em 20,100 → 1880×931 em 20,98)
+no maior: 1880×931, topo 52, mínimo 900×652, barra: FCD10 360×36 | eItem | 11A66 36×36 | CDCDE 36×36 | 0E2DE 37×36 | eItem | 673CA 77×36
+pelo canto, até o menor: 900×652 (7 vezes: 1657×840 em 20,189 → 1388×730 em 20,299 → 1097×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (6 vezes: 1589×848 em 20,181 → 1626×859 em 20,170 → 1807×910 em 20,119 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (12 vezes: 1319×703 em 20,326 → 1115×652 em 20,377 → 980×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (9 vezes: 1689×876 em 20,153 → 1832×917 em 20,112 → 1873×929 em 20,100 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (5 vezes: 1574×806 em 20,223 → 1436×750 em 20,279 → 1216×661 em 20,368 → 900×652 em 20,377)
+e de volta: 1880×931 (3 vezes: 1390×791 em 20,238 → 1807×910 em 20,119 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (18 vezes: 1097×652 em 20,377 → 1021×652 em 20,377 → 936×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (19 vezes: 1846×921 em 20,108 → 1865×927 em 20,102 → 1876×930 em 20,99 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (7 vezes: 1764×884 em 20,145 → 1006×652 em 20,377 → 963×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (7 vezes: 1349×780 em 20,249 → 1431×803 em 20,226 → 1756×896 em 20,133 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (6 vezes: 1115×652 em 20,377 → 1032×652 em 20,377 → 931×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (11 vezes: 1689×876 em 20,153 → 1778×902 em 20,127 → 1832×917 em 20,112 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (6 vezes: 1696×856 em 20,173 → 1006×652 em 20,377 → 943×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (5 vezes: 1210×740 em 20,289 → 1679×874 em 20,155 → 1838×919 em 20,110 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (21 vezes: 1081×652 em 20,377 → 1021×652 em 20,377 → 936×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (23 vezes: 1815×912 em 20,117 → 1829×916 em 20,113 → 1878×930 em 20,99 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (6 vezes: 1574×806 em 20,223 → 1436×750 em 20,279 → 923×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (7 vezes: 1349×780 em 20,249 → 1431×803 em 20,226 → 1661×869 em 20,160 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (12 vezes: 1144×652 em 20,377 → 1032×652 em 20,377 → 931×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (14 vezes: 1778×902 em 20,127 → 1843×920 em 20,109 → 1868×927 em 20,102 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (5 vezes: 1637×832 em 20,197 → 1574×806 em 20,223 → 1216×661 em 20,368 → 900×652 em 20,377)
+e de volta: 1880×931 (6 vezes: 1626×859 em 20,170 → 1807×910 em 20,119 → 1861×926 em 20,103 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (22 vezes: 991×652 em 20,377 → 977×652 em 20,377 → 910×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (19 vezes: 1706×881 em 20,148 → 1856×924 em 20,105 → 1874×929 em 20,100 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (7 vezes: 1339×711 em 20,318 → 1050×652 em 20,377 → 923×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (8 vezes: 1589×848 em 20,181 → 1829×916 em 20,113 → 1871×929 em 20,100 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (13 vezes: 1144×652 em 20,377 → 1115×652 em 20,377 → 931×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (20 vezes: 1843×920 em 20,109 → 1868×927 em 20,102 → 1879×931 em 20,98 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (6 vezes: 1436×750 em 20,279 → 1144×652 em 20,377 → 943×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (7 vezes: 1570×843 em 20,186 → 1770×900 em 20,129 → 1838×919 em 20,110 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (33 vezes: 963×652 em 20,377 → 949×652 em 20,377 → 910×652 em 20,377 → 900×652 em 20,377)
+caixa: erro 1 de 2: NSGenericException: Degenerate layout! Layout feedback loop suspected in subtree of <NSThemeFrame: 0x787bd5b800; frame = (0 0; 1650 865); >, but the information is incomplete. More info may be available in the log for com.apple.AppKit.LayoutLoop
+caixa:     PhotoEditor Dev $s15PhotoEditor_Dev11LayoutWatchO5startyyySScFZypypcfU0_To
+caixa:     libobjc.A.dylib objc_exception_throw
+caixa:     CoreFoundation _CFBundleGetValueForInfoKey
+caixa:     AppKit -[_NSViewLayoutFeedbackLoopDebugger dumpInfoWithInfoCollectionSuccess:]
+caixa:     AppKit -[_NSViewLayoutFeedbackLoopDebugger willSendLayoutSubviewsToView:]
+caixa:     AppKit ___NSViewLayout_block_invoke
+caixa:     AppKit NSPerformVisuallyAtomicChange
+caixa:     AppKit _NSViewLayout
+caixa:     AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke
+caixa:     AppKit NSPerformVisuallyAtomicChange
+caixa:     AppKit -[NSView _layoutSubtreeWithOldSize:]
+caixa:     AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke
+caixa:     AppKit NSPerformVisuallyAtomicChange
+caixa:     AppKit -[NSView _layoutSubtreeWithOldSize:]
+caixa:     AppKit __56-[NSView _layoutSubtreeIfNeededAndAllowTemporaryEngine:]_block_invoke
+caixa:     AppKit NSPerformVisuallyAtomicChange
+caixa:     AppKit -[NSView _layoutSubtreeIfNeededAndAllowTemporaryEngine:]
+caixa:     AppKit NSPerformVisuallyAtomicChange
+caixa:     AppKit -[NSView layoutSubtreeIfNeeded]
+caixa:     AppKit -[NSWindow(NSConstraintBasedLayoutInternal) _layoutViewTree]
+caixa:     PhotoEditor Dev $sSo8NSWindowC15PhotoEditor_DevE17watchedLayoutTree33_CC4BD14E3767E1EC60F9F2534C460483LLyyF
+caixa:     PhotoEditor Dev $sSo8NSWindowC15PhotoEditor_DevE17watchedLayoutTree33_CC4BD14E3767E1EC60F9F2534C460483LLyyFTo
+caixa:     AppKit -[NSWindow _oldPlaceWindow:fromServer:]
+caixa:     AppKit -[NSWindow _setFrameCommon:display:fromServer:]
+caixa:     AppKit -[NSWindow(NSWindowResizing) _resizeChangedForDirectTouch:locationInWindow:incrementalDelta:modifierFlags:]
+caixa:     AppKit -[NSApplication(NSResponder) sendAction:to:from:]
+caixa:     AppKit _NSGestureRecognizerSendOneAction
+caixa:     AppKit _NSGestureRecognizerSendActions
+caixa:     AppKit -[NSGestureRecognizer _updateGesture]
+caixa:     AppKit -[_NSGFGestureEnvironment _updateGestureRecognizer:]
+caixa:     AppKit -[NSGestureRecognizer gestureNode:didUpdatePhase:]
+caixa:     Gestures GFGestureNodeDefaultValue
+caixa:     Gestures block_destroy_helper.6
+caixa:     Gestures block_destroy_helper.6
+caixa:     Gestures __swift_closure_destructor.20
+caixa:     Gestures __swift_closure_destructor
+caixa:     AppKit -[_NSGFGestureEnvironment _routeMouseEventToActiveGestureRecognizers:]
+caixa:     AppKit -[_NSGestureEnvironmentBase _sendMouseEventToGestureRecognizers:requireAcceptsFirstMouse:]
+caixa:     AppKit -[_NSGestureEnvironmentBase sendEventToGestureRecognizers:requireAcceptsFirstMouse:]
+caixa:     AppKit -[NSWindow(NSEventRouting) sendEvent:]
+caixa:     AppKit -[NSApplication(NSEventRouting) sendEvent:]
+caixa:     AppKit -[NSApplication _handleEvent:]
+caixa:     AppKit -[NSApplication run]
+caixa:     AppKit NSApplicationMain
+caixa:     SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm
+caixa:     SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF
+caixa:     SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ
+caixa:     PhotoEditor Dev main
+caixa:     dyld start
+caixa: erro 2 de 2: NSGenericException: The window has been marked as needing another Layout Window pass, but it has already had more Layout Window passes than there are views in the window.  <SwiftUI.AppKitWindow: 0x787a6a8c00> 0x2d (45) {{20, 164}, {1650, 865}} pt-BR
+caixa:     PhotoEditor Dev $s15PhotoEditor_Dev11LayoutWatchO5startyyySScFZypypcfU0_To
+caixa:     libobjc.A.dylib objc_exception_throw
+caixa:     CoreFoundation +[NSException exceptionWithName:reason:userInfo:]
+caixa:     AppKit -[NSWindow(NSDisplayCycle) _postWindowNeedsLayout]
+caixa:     PhotoEditor Dev $sSo8NSWindowC15PhotoEditor_DevE17watchedPostLayout33_CC4BD14E3767E1EC60F9F2534C460483LLyyFTo
+caixa:     AppKit -[NSWindow(NSConstraintBasedLayoutInternal) _layoutViewTree]
+caixa:     PhotoEditor Dev $sSo8NSWindowC15PhotoEditor_DevE17watchedLayoutTree33_CC4BD14E3767E1EC60F9F2534C460483LLyyF
+caixa:     PhotoEditor Dev $sSo8NSWindowC15PhotoEditor_DevE17watchedLayoutTree33_CC4BD14E3767E1EC60F9F2534C460483LLyyFTo
+caixa:     AppKit -[NSWindow(NSConstraintBasedLayoutInternal) layoutIfNeeded]
+caixa:     AppKit __NSWindowGetDisplayCycleObserverForLayout_block_invoke
+caixa:     AppKit NSDisplayCycleObserverInvoke
+caixa:     AppKit NSDisplayCycleFlush
+caixa:     QuartzCore _ZN2CA11Transaction19run_commit_handlersE18CATransactionPhase
+caixa:     QuartzCore _ZN2CA11Transaction6commitEv
+caixa:     QuartzCore _ZN2CA11Transaction5flushEv
+caixa:     QuartzCore _ZN2CA11Transaction25flush_as_runloop_observerEb
+caixa:     AppKit stepTransactionFlush
+caixa:     UpdateCycle _ZN2UC10DriverCore18continueProcessingEv
+caixa:     CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__
+caixa:     CoreFoundation __CFRunLoopDoObservers
+caixa:     CoreFoundation _CFRunLoopRunSpecificWithOptions
+caixa:     HIToolbox RunCurrentEventLoopInMode
+caixa:     HIToolbox ReceiveNextEventCommon
+caixa:     HIToolbox _BlockUntilNextEventMatchingListInMode
+caixa:     AppKit _DPSBlockUntilNextEventMatchingListInMode
+caixa:     AppKit _DPSNextEvent
+caixa:     AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:]
+caixa:     AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:]
+caixa:     AppKit -[NSApplication run]
+caixa:     AppKit NSApplicationMain
+caixa:     SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm
+caixa:     SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF
+caixa:     SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ
+caixa:     PhotoEditor Dev main
+caixa:     dyld start
+caixa: 91 vistas em 1650×865; esperando: AppKitWindowHostingVie 1650×865 arrumar | HostingScrollView 1576×104 arrumar | NSTitlebarContainerVie 1650×52 arrumar | NSTitlebarView 1650×52 arrumar | NSToolbarView 1650×52 arrumar | NSGlassContainerView 1650×52 arrumar | ToolbarItemHostingView 77×36 arrumar | ToolbarItemHostingView 36×36 arrumar | ToolbarItemHostingView 36×36 arrumar | ToolbarItemHostingView 37×36 arrumar | ToolbarItemHostingView 360×36 arrumar | _NSCoreHostingView<App 360×36 arrumar | _NSCoreHostingView<Roo 1576×52 arrumar | _NSCoreHostingView<The 14×14 arrumar | _NSCoreHostingView<The 14×14 arrumar | _NSCoreHostingView<The 14×14 arrumar | _NSTitlebarDecorationV 1650×52 arrumar
+caixa: MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · } · MEDE{ (e mais 1 vezes) · }
+caixa: ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ (e mais 1 vezes) · } · ARRUMA{ · PEDE-ARRUMAR
+caixa: } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{
+caixa: } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · } · MEDE{ (e mais 1 vezes) · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{
+caixa: PEDE-ARRUMAR · } · MEDE{ (e mais 1 vezes) · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · }
+caixa: MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · } · MEDE{ (e mais 1 vezes) · }
+caixa: ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ (e mais 1 vezes) · } · ARRUMA{ · PEDE-ARRUMAR
+caixa: } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{
+caixa: } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · } · MEDE{ (e mais 1 vezes) · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{
+caixa: PEDE-ARRUMAR · } · MEDE{ (e mais 1 vezes) · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · }
+caixa: MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · } · MEDE{ (e mais 1 vezes) · }
+caixa: ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ (e mais 1 vezes) · } · ARRUMA{ · PEDE-ARRUMAR
+caixa: } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{
+caixa: } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · } · MEDE{ (e mais 1 vezes) · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{
+caixa: PEDE-ARRUMAR · } · MEDE{ (e mais 1 vezes) · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · }
+caixa: MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR (e mais 1 vezes) · } · MEDE{ · }
+caixa: ARRUMA{ · PEDE-ARRUMAR · } · MEDE{ · } · ARRUMA{ · PEDE-ARRUMAR · ERRO 2
+caixa: quem pediu arrumar(ToolbarItemHostingView 37×36)
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC19invalidateTransformSbyF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC15updateTransformyyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyFyyXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF
+caixa:     SwiftUICore $s7SwiftUI9GraphHostC11updateGroup4dataAcA06UpdateF0C_AC4DataVtcfcyycfU_
+caixa:     AttributeGraph _ZN2AG5Graph7Context11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph16update_attributeENS_4data3ptrINS_4NodeEEEj
+caixa:     AttributeGraph _ZNK2AG5Graph14resolve_offsetENS_11AttributeIDEPK15AGSwiftMetadataj
+caixa:     AttributeGraph _ZN2AG5Graph9value_refENS_11AttributeIDEjPK15AGSwiftMetadataRh
+caixa:     AttributeGraph AGGraphGetWeakValue
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC14layoutComputer33_7D9EDEF832940A362646A6E979F296C8LLAA06LayoutF0VSgvg
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVFAfA0cD0CXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC7minSize33_32B6F54841135BB466A5C1362EB89D05LLSo6CGSizeVyFTm
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC15SizeConstraints33_32B6F54841135BB466A5C1362EB89D05LLV6update4fromyACyxG_tF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit __82-[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]_block_invoke
+caixa:     CoreAutoLayout -[NSISEngine withBehaviors:performModifications:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa: quem pediu medir(ToolbarItemHostingView 37×36)
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC19invalidateTransformSbyF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC15updateTransformyyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyFyyXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF
+caixa:     SwiftUICore $s7SwiftUI9GraphHostC11updateGroup4dataAcA06UpdateF0C_AC4DataVtcfcyycfU_
+caixa:     AttributeGraph _ZN2AG5Graph7Context11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph16update_attributeENS_4data3ptrINS_4NodeEEEj
+caixa:     AttributeGraph _ZNK2AG5Graph14resolve_offsetENS_11AttributeIDEPK15AGSwiftMetadataj
+caixa:     AttributeGraph _ZN2AG5Graph9value_refENS_11AttributeIDEjPK15AGSwiftMetadataRh
+caixa:     AttributeGraph AGGraphGetWeakValue
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC14layoutComputer33_7D9EDEF832940A362646A6E979F296C8LLAA06LayoutF0VSgvg
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVFAfA0cD0CXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC7minSize33_32B6F54841135BB466A5C1362EB89D05LLSo6CGSizeVyFTm
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC15SizeConstraints33_32B6F54841135BB466A5C1362EB89D05LLV6update4fromyACyxG_tF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit __82-[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]_block_invoke
+caixa:     CoreAutoLayout -[NSISEngine withBehaviors:performModifications:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa: quem pediu arrumar(AppKitWindowHostingVie 1650×865)
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC16setContainerSizeyyAA0cG0VF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC19updateContainerSizeyyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyFyyXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF
+caixa:     SwiftUICore $s7SwiftUI9GraphHostC11updateGroup4dataAcA06UpdateF0C_AC4DataVtcfcyycfU_
+caixa:     AttributeGraph _ZN2AG5Graph7Context11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph16update_attributeENS_4data3ptrINS_4NodeEEEj
+caixa:     AttributeGraph _ZNK2AG5Graph14resolve_offsetENS_11AttributeIDEPK15AGSwiftMetadataj
+caixa:     AttributeGraph _ZN2AG5Graph9value_refENS_11AttributeIDEjPK15AGSwiftMetadataRh
+caixa:     AttributeGraph AGGraphGetWeakValue
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC14layoutComputer33_7D9EDEF832940A362646A6E979F296C8LLAA06LayoutF0VSgvg
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVFAfA0cD0CXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC7minSize33_32B6F54841135BB466A5C1362EB89D05LLSo6CGSizeVyFTm
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC15SizeConstraints33_32B6F54841135BB466A5C1362EB89D05LLV6update4fromyACyxG_tF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit __82-[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]_block_invoke
+caixa:     CoreAutoLayout -[NSISEngine withBehaviors:performModifications:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa: quem pediu medir(AppKitWindowHostingVie 1650×865)
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC16setContainerSizeyyAA0cG0VF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC19updateContainerSizeyyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyFyyXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF
+caixa:     SwiftUICore $s7SwiftUI9GraphHostC11updateGroup4dataAcA06UpdateF0C_AC4DataVtcfcyycfU_
+caixa:     AttributeGraph _ZN2AG5Graph7Context11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph16update_attributeENS_4data3ptrINS_4NodeEEEj
+caixa:     AttributeGraph _ZNK2AG5Graph14resolve_offsetENS_11AttributeIDEPK15AGSwiftMetadataj
+caixa:     AttributeGraph _ZN2AG5Graph9value_refENS_11AttributeIDEjPK15AGSwiftMetadataRh
+caixa:     AttributeGraph AGGraphGetWeakValue
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC14layoutComputer33_7D9EDEF832940A362646A6E979F296C8LLAA06LayoutF0VSgvg
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVFAfA0cD0CXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC7minSize33_32B6F54841135BB466A5C1362EB89D05LLSo6CGSizeVyFTm
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC15SizeConstraints33_32B6F54841135BB466A5C1362EB89D05LLV6update4fromyACyxG_tF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit __82-[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]_block_invoke
+caixa:     CoreAutoLayout -[NSISEngine withBehaviors:performModifications:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa: quem pediu arrumar(ToolbarItemHostingView 36×36)
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC19invalidateTransformSbyF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC15updateTransformyyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyFyyXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF
+caixa:     SwiftUICore $s7SwiftUI9GraphHostC11updateGroup4dataAcA06UpdateF0C_AC4DataVtcfcyycfU_
+caixa:     AttributeGraph _ZN2AG5Graph7Context11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph16update_attributeENS_4data3ptrINS_4NodeEEEj
+caixa:     AttributeGraph _ZNK2AG5Graph14resolve_offsetENS_11AttributeIDEPK15AGSwiftMetadataj
+caixa:     AttributeGraph _ZN2AG5Graph9value_refENS_11AttributeIDEjPK15AGSwiftMetadataRh
+caixa:     AttributeGraph AGGraphGetWeakValue
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC14layoutComputer33_7D9EDEF832940A362646A6E979F296C8LLAA06LayoutF0VSgvg
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVFAfA0cD0CXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC7minSize33_32B6F54841135BB466A5C1362EB89D05LLSo6CGSizeVyFTm
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC15SizeConstraints33_32B6F54841135BB466A5C1362EB89D05LLV6update4fromyACyxG_tF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit __82-[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]_block_invoke
+caixa:     CoreAutoLayout -[NSISEngine withBehaviors:performModifications:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa: quem pediu medir(ToolbarItemHostingView 36×36)
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC19invalidateTransformSbyF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC15updateTransformyyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyFyyXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD0yyF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF
+caixa:     SwiftUICore $s7SwiftUI9GraphHostC11updateGroup4dataAcA06UpdateF0C_AC4DataVtcfcyycfU_
+caixa:     AttributeGraph _ZN2AG5Graph7Context11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph11call_updateEv
+caixa:     AttributeGraph _ZN2AG5Graph16update_attributeENS_4data3ptrINS_4NodeEEEj
+caixa:     AttributeGraph _ZNK2AG5Graph14resolve_offsetENS_11AttributeIDEPK15AGSwiftMetadataj
+caixa:     AttributeGraph _ZN2AG5Graph9value_refENS_11AttributeIDEjPK15AGSwiftMetadataRh
+caixa:     AttributeGraph AGGraphGetWeakValue
+caixa:     SwiftUICore $s7SwiftUI9ViewGraphC14layoutComputer33_7D9EDEF832940A362646A6E979F296C8LLAA06LayoutF0VSgvg
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVFAfA0cD0CXEfU_
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF
+caixa:     SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE13_sizeThatFitsySo6CGSizeVAA08ProposedC4SizeVF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC7minSize33_32B6F54841135BB466A5C1362EB89D05LLSo6CGSizeVyFTm
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC15SizeConstraints33_32B6F54841135BB466A5C1362EB89D05LLV6update4fromyACyxG_tF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI13NSHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyF
+caixa:     SwiftUI $s7SwiftUI22ToolbarItemHostingViewC32_willUpdateConstraintsForSubtreeyyFTo
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit __82-[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]_block_invoke
+caixa:     CoreAutoLayout -[NSISEngine withBehaviors:performModifications:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+caixa:     AppKit -[NSView _updateConstraintsForSubtreeIfNeededCollectingViewsWithInvalidBaselines:]
+e de volta: 1880×931 (17 vezes: 1815×912 em 20,117 → 1856×924 em 20,105 → 1876×930 em 20,99 → 1880×931 em 20,98), ESPERANDO 19: NSThemeFrame 1880×931 | AppKitWindowHostingVie 1880×931 | HostingScrollView 1576×104 | NSTitlebarContainerVie 1880×52
+pelo canto, até o menor: 900×652 (4 vezes: 1818×906 em 20,123 → 1574×806 em 20,223 → 1241×670 em 20,359 → 900×652 em 20,377), ESPERANDO 19: NSThemeFrame 900×652 | AppKitWindowHostingVie 900×652 | HostingScrollView 1576×104 | NSTitlebarContainerVie 900×52
+laço: medir AppKitWindowHostingView<ModifiedContent<LazyView<PresentedWindowContent<UUID, Op 1880×931 < NSThemeFrame 1880×931
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | 43CFF 258×36 | eItem | C575F 46×36 | 7DF94 37×36 | 1A409 39×36 | eItem | 0FFEB 157×36 | C213D 134×38 | eItem | 07832 36×36 | 5931F 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC14setNeedsUpdateyyF + 176
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF + 256
+   SwiftUICore $s7SwiftUI9GraphHostC17flushTransactionsyyF + 1156
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_yAA9GraphHostCXEfU_ + 24
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlFqd__AA0cD0CXEfU_TA + 28
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF + 252
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF + 180
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_ + 168
+   SwiftUICore $sIeg_ytIegr_TR + 28
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE14flushObserversyyFZTf4d_n + 340
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE11addObserveryyyycFZySo05CFRunbF3RefaSg_So0gB8ActivityVSvSgtcfU_To + 36
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+   CoreFoundation __CFRunLoopDoObservers + 648
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 592
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+   AppKit NSApplicationMain + 880
+   SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+   SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+   SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ + 224
+   PhotoEditor Dev main + 64
+   dyld start + 6688
+laço: arrumar AppKitWindowHostingView<ModifiedContent<LazyView<PresentedWindowContent<UUID, Op 1880×931 < NSThemeFrame 1880×931
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | 43CFF 258×36 | eItem | C575F 46×36 | 7DF94 37×36 | 1A409 39×36 | eItem | 0FFEB 157×36 | C213D 134×38 | eItem | 07832 36×36 | 5931F 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF + 256
+   SwiftUICore $s7SwiftUI9GraphHostC17flushTransactionsyyF + 1156
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_yAA9GraphHostCXEfU_ + 24
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlFqd__AA0cD0CXEfU_TA + 28
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF + 252
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF + 180
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_ + 168
+   SwiftUICore $sIeg_ytIegr_TR + 28
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE14flushObserversyyFZTf4d_n + 340
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE11addObserveryyyycFZySo05CFRunbF3RefaSg_So0gB8ActivityVSvSgtcfU_To + 36
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+   CoreFoundation __CFRunLoopDoObservers + 648
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 592
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+   AppKit NSApplicationMain + 880
+   SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+   SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+   SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ + 224
+   PhotoEditor Dev main + 64
+   dyld start + 6688
+e de volta: 1880×931 (5 vezes: 1309×768 em 20,261 → 1626×859 em 20,170 → 1783×903 em 20,126 → 1880×931 em 20,98), ESPERANDO 19: NSThemeFrame 1880×931 | AppKitWindowHostingVie 1880×931 | HostingScrollView 1576×104 | NSTitlebarContainerVie 1880×52
+pelo canto, até o menor: 900×652 (8 vezes: 1261×678 em 20,351 → 1087×652 em 20,377 → 980×652 em 20,377 → 900×652 em 20,377), ESPERANDO 19: NSThemeFrame 900×652 | AppKitWindowHostingVie 900×652 | HostingScrollView 1576×104 | NSTitlebarContainerVie 900×52
+e de volta: 1880×931 (9 vezes: 1727×887 em 20,142 → 1820×914 em 20,115 → 1879×931 em 20,98 → 1880×931 em 20,98), ESPERANDO 19: NSThemeFrame 1880×931 | AppKitWindowHostingVie 1880×931 | HostingScrollView 1576×104 | NSTitlebarContainerVie 1880×52
+pelo canto, até o menor: 900×652 (3 vezes: 1793×895 em 20,134 → 1290×691 em 20,338 → 900×652 em 20,377), ESPERANDO 19: NSThemeFrame 900×652 | AppKitWindowHostingVie 900×652 | HostingScrollView 1576×104 | NSTitlebarContainerVie 900×52
+e de volta: 1880×931 (3 vezes: 1154×724 em 20,305 → 1770×900 em 20,129 → 1880×931 em 20,98), ESPERANDO 19: NSThemeFrame 1880×931 | AppKitWindowHostingVie 1880×931 | HostingScrollView 1576×104 | NSTitlebarContainerVie 1880×52
+pelo canto, até o menor: 900×652 (11 vezes: 1128×652 em 20,377 → 1021×652 em 20,377 → 949×652 em 20,377 → 900×652 em 20,377), ESPERANDO 19: NSThemeFrame 900×652 | AppKitWindowHostingVie 900×652 | HostingScrollView 1576×104 | NSTitlebarContainerVie 900×52
+e de volta: 1880×931 (13 vezes: 1775×901 em 20,128 → 1841×920 em 20,109 → 1874×929 em 20,100 → 1880×931 em 20,98), ESPERANDO 19: NSThemeFrame 1880×931 | AppKitWindowHostingVie 1880×931 | HostingScrollView 1576×104 | NSTitlebarContainerVie 1880×52
+pelo canto, até o menor: 900×652 (4 vezes: 1840×915 em 20,114 → 1436×750 em 20,279 → 963×652 em 20,377 → 900×652 em 20,377), ESPERANDO 19: NSThemeFrame 900×652 | AppKitWindowHostingVie 900×652 | HostingScrollView 1576×104 | NSTitlebarContainerVie 900×52
+e de volta: 1880×931 (5 vezes: 1471×815 em 20,214 → 1783×903 em 20,126 → 1846×921 em 20,108 → 1880×931 em 20,98), ESPERANDO 19: NSThemeFrame 1880×931 | AppKitWindowHostingVie 1880×931 | HostingScrollView 1576×104 | NSTitlebarContainerVie 1880×52
+pelo canto, até o menor: 900×652 (6 vezes: 1520×784 em 20,245 → 1290×691 em 20,338 → 1006×652 em 20,377 → 900×652 em 20,377), ESPERANDO 19: NSThemeFrame 900×652 | AppKitWindowHostingVie 900×652 | HostingScrollView 1576×104 | NSTitlebarContainerVie 900×52
+e de volta: 1880×931 (8 vezes: 1535×833 em 20,196 → 1689×876 em 20,153 → 1820×914 em 20,115 → 1880×931 em 20,98), ESPERANDO 19: NSThemeFrame 1880×931 | AppKitWindowHostingVie 1880×931 | HostingScrollView 1576×104 | NSTitlebarContainerVie 1880×52
+pelo canto, até o menor: 900×652 (3 vezes: 1793×895 em 20,134 → 1073×652 em 20,377 → 900×652 em 20,377), ESPERANDO 19: NSThemeFrame 900×652 | AppKitWindowHostingVie 900×652 | HostingScrollView 1576×104 | NSTitlebarContainerVie 900×52
+e de volta: 1880×931 (3 vezes: 1101×709 em 20,320 → 1679×874 em 20,155 → 1880×931 em 20,98), ESPERANDO 19: NSThemeFrame 1880×931 | AppKitWindowHostingVie 1880×931 | HostingScrollView 1576×104 | NSTitlebarContainerVie 1880×52
+erros do macOS: 197
+fim

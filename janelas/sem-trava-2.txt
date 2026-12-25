@@ -1,0 +1,253 @@
+abriu
+laço: medir ToolbarItemHostingView<_ViewList_View> 360×36 < NSToolbarItemViewer 364×52 < NSView 360×36 < ContentHolderView 360×36 < NSGlassEffectView 360×36 < NSToolbarPlatterView 360×36 < NSView 1440×52 < NSGlassContainerView 1440×52 < NSToolbarView 1440×52
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | C9F2A 258×36 | eItem | 54AC8 46×36 | 2F55F 37×36 | DE7C4 39×36 | eItem | 8F1E0 157×36 | 321CA 134×38 | eItem | D95F4 36×36 | B4250 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC14setNeedsUpdateyyF + 176
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF + 256
+   SwiftUICore $s7SwiftUI9GraphHostC17graphInvalidation4fromySo11AGAttributeaSg_tF + 324
+   SwiftUICore $s7SwiftUI9GraphHostC11updateGroup4dataAcA06UpdateF0C_AC4DataVtcfcySo11AGAttributeacfU0_ + 72
+   AttributeGraph _ZN2AG5Graph7Context17call_invalidationENS_11AttributeIDE + 120
+   AttributeGraph _ZN2AG5Graph15propagate_dirtyENS_11AttributeIDE + 748
+   SwiftUICore $s7SwiftUI18StoredLocationBaseC11beginUpdate33_4F21368B1C1680817451AC25B55A8D48LLyyF + 296
+   SwiftUICore $s7SwiftUI18StoredLocationBaseC11BeginUpdate33_4F21368B1C1680817451AC25B55A8D48LLV5applyyyF + 36
+   SwiftUICore $s7SwiftUI9GraphHostC17flushTransactionsyyF + 668
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_yAA9GraphHostCXEfU_ + 24
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlFqd__AA0cD0CXEfU_TA + 28
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF + 252
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF + 180
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_ + 168
+   SwiftUICore $sIeg_ytIegr_TR + 28
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE14flushObserversyyFZTf4d_n + 340
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE11addObserveryyyycFZySo05CFRunbF3RefaSg_So0gB8ActivityVSvSgtcfU_To + 36
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+   CoreFoundation __CFRunLoopDoObservers + 648
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 592
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+   AppKit NSApplicationMain + 880
+   SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+   SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+   SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ + 224
+   PhotoEditor Dev main + 64
+laço: arrumar ToolbarItemHostingView<_ViewList_View> 360×36 < NSToolbarItemViewer 364×52 < NSView 360×36 < ContentHolderView 360×36 < NSGlassEffectView 360×36 < NSToolbarPlatterView 360×36 < NSView 1440×52 < NSGlassContainerView 1440×52 < NSToolbarView 1440×52
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | C9F2A 258×36 | eItem | 54AC8 46×36 | 2F55F 37×36 | DE7C4 39×36 | eItem | 8F1E0 157×36 | 321CA 134×38 | eItem | D95F4 36×36 | B4250 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE14graphDidChangeyyF + 256
+   SwiftUICore $s7SwiftUI9GraphHostC17graphInvalidation4fromySo11AGAttributeaSg_tF + 324
+   SwiftUICore $s7SwiftUI9GraphHostC11updateGroup4dataAcA06UpdateF0C_AC4DataVtcfcySo11AGAttributeacfU0_ + 72
+   AttributeGraph _ZN2AG5Graph7Context17call_invalidationENS_11AttributeIDE + 120
+   AttributeGraph _ZN2AG5Graph15propagate_dirtyENS_11AttributeIDE + 748
+   SwiftUICore $s7SwiftUI18StoredLocationBaseC11beginUpdate33_4F21368B1C1680817451AC25B55A8D48LLyyF + 296
+   SwiftUICore $s7SwiftUI18StoredLocationBaseC11BeginUpdate33_4F21368B1C1680817451AC25B55A8D48LLV5applyyyF + 36
+   SwiftUICore $s7SwiftUI9GraphHostC17flushTransactionsyyF + 668
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_yAA9GraphHostCXEfU_ + 24
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlFqd__AA0cD0CXEfU_TA + 28
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE07_updatecD04bodyqd__Sgqd__AA0cD0CXE_tlF + 252
+   SwiftUICore $s7SwiftUI25ViewGraphRootValueUpdaterPAAE06updateD04bodyqd__qd__AA0D4HostCXE_tlF + 180
+   SwiftUI $s7SwiftUI13NSHostingViewC16beginTransactionyyFyycfU_yycfU_ + 168
+   SwiftUICore $sIeg_ytIegr_TR + 28
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE14flushObserversyyFZTf4d_n + 340
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE11addObserveryyyycFZySo05CFRunbF3RefaSg_So0gB8ActivityVSvSgtcfU_To + 36
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+   CoreFoundation __CFRunLoopDoObservers + 648
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 592
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+   AppKit NSApplicationMain + 880
+   SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+   SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+   SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ + 224
+   PhotoEditor Dev main + 64
+   dyld start + 6688
+laço: medir AppKitWindowHostingView<ModifiedContent<LazyView<PresentedWindowContent<UUID, Op 1440×940 < NSThemeFrame 1440×940
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | C9F2A 258×36 | eItem | 54AC8 46×36 | 2F55F 37×36 | DE7C4 39×36 | eItem | 8F1E0 157×36 | 321CA 134×38 | eItem | D95F4 36×36 | B4250 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC14setNeedsUpdateyyF + 176
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI19LazyLayoutViewCacheC14signalPrefetchyyFyycfU_ + 248
+   SwiftUICore $s7SwiftUI11UpdateGroupC6Action33_6733BA79212FB37D3E5D979DE425452BLLV14callAsFunctionyyF + 184
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF0E0L_yyF + 420
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF + 340
+   SwiftUICore $s7SwiftUI11UpdateGroupC3endyyF + 232
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE14flushObserversyyFZTf4d_n + 84
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE11addObserveryyyycFZySo05CFRunbF3RefaSg_So0gB8ActivityVSvSgtcfU_To + 36
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+   CoreFoundation __CFRunLoopDoObservers + 648
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 592
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+   AppKit NSApplicationMain + 880
+   SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+   SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+   SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ + 224
+   PhotoEditor Dev main + 64
+   dyld start + 6688
+laço: arrumar AppKitWindowHostingView<ModifiedContent<LazyView<PresentedWindowContent<UUID, Op 1440×940 < NSThemeFrame 1440×940
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | C9F2A 258×36 | eItem | 54AC8 46×36 | 2F55F 37×36 | DE7C4 39×36 | eItem | 8F1E0 157×36 | 321CA 134×38 | eItem | D95F4 36×36 | B4250 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI19LazyLayoutViewCacheC14signalPrefetchyyFyycfU_ + 248
+   SwiftUICore $s7SwiftUI11UpdateGroupC6Action33_6733BA79212FB37D3E5D979DE425452BLLV14callAsFunctionyyF + 184
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF0E0L_yyF + 420
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF + 340
+   SwiftUICore $s7SwiftUI11UpdateGroupC3endyyF + 232
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE14flushObserversyyFZTf4d_n + 84
+   SwiftUICore $sSo9NSRunLoopC7SwiftUIE11addObserveryyyycFZySo05CFRunbF3RefaSg_So0gB8ActivityVSvSgtcfU_To + 36
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+   CoreFoundation __CFRunLoopDoObservers + 648
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 592
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+   AppKit NSApplicationMain + 880
+   SwiftUI $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+   SwiftUI $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+   SwiftUI $s7SwiftUI3AppPAAE4mainyyFZ + 224
+   PhotoEditor Dev main + 64
+   dyld start + 6688
+laço: medir NSHostingView<ModifiedContent<ColumnView, NavigationPaneModifier<ContainerStyleC 1320×860 < _NSSplitViewItemViewWrapper 1320×860 < NSSplitView 1320×860 < NSView 1320×860 < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<NavigationSplitRepresent 1320×860 < AppKitWindowHostingView<ModifiedContent<ModifiedContent<ModifiedContent<Modified 1320×860 < NSThemeFrame 1320×860
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | C9F2A 258×36 | eItem | 54AC8 46×36 | 2F55F 37×36 | DE7C4 39×36 | eItem | 8F1E0 157×36 | 321CA 134×38 | eItem | D95F4 36×36 | B4250 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC14setNeedsUpdateyyF + 176
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI9ViewGraphC22requestImmediateUpdateyyF + 92
+   SwiftUI $s7SwiftUI24ScrollViewCommitMutationV6commit11layoutState05phaseI013containerSize11isPreferred11transaction11translation6reasonyAA06Systemc6LayoutI0V5value_14AttributeGra
+   SwiftUICore $s7SwiftUI11UpdateGroupC6Action33_6733BA79212FB37D3E5D979DE425452BLLV14callAsFunctionyyF + 184
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF0E0L_yyF + 420
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF + 340
+   SwiftUICore $s7SwiftUI11UpdateGroupC3endyyF + 232
+   SwiftUICore $s7SwiftUI11UpdateGroupC13enqueueAction6reason_s6UInt32VAA16CustomEventTraceV0fJ4TypeO6ReasonOSg_yyctF + 212
+   SwiftUI $s7SwiftUI16ScrollViewHelperC16updateGraphState11isPreferredySb_tF + 3804
+   SwiftUI $s7SwiftUI17HostingScrollViewC018didFinishAnimatingD0yyF + 116
+   SwiftUI $s7SwiftUI12DocumentView33_6B9589E2B2301F373BAB5CF17408C384LLC24_finishedAnimatingScrollyyFTo + 108
+   AppKit -[NSScrollAnimationHelper setCurrentProgress:] + 432
+   AppKit __43-[NSAnimation _advanceTimeWithDisplayLink:]_block_invoke + 36
+   AppKit NSPerformVisuallyAtomicChange + 128
+   AppKit -[NSAnimation _advanceTimeWithDisplayLink:] + 188
+   AppKit -[_NSDisplayLinkForwarder displayLinkDidFire:] + 216
+   QuartzCore _ZN2CA7Display15DisplayLinkItem9dispatch_ERNS_8SignPost8IntervalILNS2_11CAEventCodeE835322056EEE + 64
+   QuartzCore _ZN2CA7Display11DisplayLink14dispatch_itemsEyyy + 860
+   QuartzCore _ZN2CA7Display11DisplayLink31dispatch_deferred_display_linksEj + 364
+   AppKit stepTransactionFlush + 364
+   UpdateCycle _ZN2UC10DriverCore18continueProcessingEv + 84
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 28
+   CoreFoundation __CFRunLoopDoSource0 + 224
+   CoreFoundation __CFRunLoopDoSources0 + 332
+   CoreFoundation __CFRunLoopRun + 832
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 536
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+laço: arrumar NSHostingView<ModifiedContent<ColumnView, NavigationPaneModifier<ContainerStyleC 1320×860 < _NSSplitViewItemViewWrapper 1320×860 < NSSplitView 1320×860 < NSView 1320×860 < AppKitPlatformViewHost<PlatformViewRepresentableAdaptor<NavigationSplitRepresent 1320×860 < AppKitWindowHostingView<ModifiedContent<ModifiedContent<ModifiedContent<Modified 1320×860 < NSThemeFrame 1320×860
+   estado: 1320×860, topo 52, mínimo 960×672, barra: eItem | debar 36×36 | tor-0✗ | C9F2A 258×36 | eItem | 54AC8 46×36 | 2F55F 37×36 | DE7C4 39×36 | eItem | 8F1E0 157×36 | 321CA 134×38 | eItem | D95F4 36×36 | B4250 41×36
+   SwiftUI $s7SwiftUI13NSHostingViewC13requestUpdate5afterySd_tF + 624
+   SwiftUICore $s7SwiftUI9ViewGraphC22requestImmediateUpdateyyF + 92
+   SwiftUI $s7SwiftUI24ScrollViewCommitMutationV6commit11layoutState05phaseI013containerSize11isPreferred11transaction11translation6reasonyAA06Systemc6LayoutI0V5value_14AttributeGra
+   SwiftUICore $s7SwiftUI11UpdateGroupC6Action33_6733BA79212FB37D3E5D979DE425452BLLV14callAsFunctionyyF + 184
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF0E0L_yyF + 420
+   SwiftUICore $s7SwiftUI11UpdateGroupC15dispatchActionsyyF + 340
+   SwiftUICore $s7SwiftUI11UpdateGroupC3endyyF + 232
+   SwiftUICore $s7SwiftUI11UpdateGroupC13enqueueAction6reason_s6UInt32VAA16CustomEventTraceV0fJ4TypeO6ReasonOSg_yyctF + 212
+   SwiftUI $s7SwiftUI16ScrollViewHelperC16updateGraphState11isPreferredySb_tF + 3804
+   SwiftUI $s7SwiftUI17HostingScrollViewC018didFinishAnimatingD0yyF + 116
+   SwiftUI $s7SwiftUI12DocumentView33_6B9589E2B2301F373BAB5CF17408C384LLC24_finishedAnimatingScrollyyFTo + 108
+   AppKit -[NSScrollAnimationHelper setCurrentProgress:] + 432
+   AppKit __43-[NSAnimation _advanceTimeWithDisplayLink:]_block_invoke + 36
+   AppKit NSPerformVisuallyAtomicChange + 128
+   AppKit -[NSAnimation _advanceTimeWithDisplayLink:] + 188
+   AppKit -[_NSDisplayLinkForwarder displayLinkDidFire:] + 216
+   QuartzCore _ZN2CA7Display15DisplayLinkItem9dispatch_ERNS_8SignPost8IntervalILNS2_11CAEventCodeE835322056EEE + 64
+   QuartzCore _ZN2CA7Display11DisplayLink14dispatch_itemsEyyy + 860
+   QuartzCore _ZN2CA7Display11DisplayLink31dispatch_deferred_display_linksEj + 364
+   AppKit stepTransactionFlush + 364
+   UpdateCycle _ZN2UC10DriverCore18continueProcessingEv + 84
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 28
+   CoreFoundation __CFRunLoopDoSource0 + 224
+   CoreFoundation __CFRunLoopDoSources0 + 332
+   CoreFoundation __CFRunLoopRun + 832
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 536
+   HIToolbox RunCurrentEventLoopInMode + 320
+   HIToolbox ReceiveNextEventCommon + 492
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 48
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 292
+   AppKit _DPSNextEvent + 580
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+   AppKit -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+   AppKit -[NSApplication run] + 396
+como abriu: 1440×940, a partir de 900×652
+pelo canto, até o menor: 900×652 (18 vezes: 1066×652 em 20,377 → 977×652 em 20,377 → 923×652 em 20,377 → 900×652 em 20,377)
+no menor: 900×652, topo 52, mínimo 900×652, barra: 4815B 360×36 | eItem | EAFDE 36×36 | 15E93 36×36 | FD6C1 37×36 | eItem | 4DC7B 77×36
+e de volta: 1880×931 (23 vezes: 1861×926 em 20,103 → 1868×928 em 20,101 → 1878×930 em 20,99 → 1880×931 em 20,98)
+no maior: 1880×931, topo 52, mínimo 900×652, barra: 4815B 360×36 | eItem | EAFDE 36×36 | 15E93 36×36 | FD6C1 37×36 | eItem | 4DC7B 77×36
+pelo canto, até o menor: 900×652 (8 vezes: 1339×711 em 20,318 → 1290×691 em 20,338 → 1006×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (9 vezes: 1756×896 em 20,133 → 1829×916 em 20,113 → 1878×930 em 20,99 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (12 vezes: 1202×655 em 20,374 → 1087×652 em 20,377 → 931×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (14 vezes: 1778×902 em 20,127 → 1820×914 em 20,115 → 1868×927 em 20,102 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (5 vezes: 1436×750 em 20,279 → 1216×661 em 20,368 → 1073×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (2 vezes: 1727×887 em 20,142 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (19 vezes: 1021×652 em 20,377 → 1006×652 em 20,377 → 936×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (27 vezes: 1846×921 em 20,108 → 1865×927 em 20,102 → 1878×930 em 20,99 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (8 vezes: 1436×750 em 20,279 → 1192×652 em 20,377 → 1050×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (11 vezes: 1756×896 em 20,133 → 1783×903 em 20,126 → 1861×926 em 20,103 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (11 vezes: 1231×666 em 20,363 → 1115×652 em 20,377 → 955×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (16 vezes: 1807×910 em 20,119 → 1868×927 em 20,102 → 1879×931 em 20,98 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (6 vezes: 1436×750 em 20,279 → 1290×691 em 20,338 → 943×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (7 vezes: 1626×859 em 20,170 → 1727×887 em 20,142 → 1861×926 em 20,103 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (24 vezes: 1066×652 em 20,377 → 1006×652 em 20,377 → 923×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (30 vezes: 1865×927 em 20,102 → 1876×930 em 20,99 → 1879×931 em 20,98 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (8 vezes: 1241×670 em 20,359 → 1097×652 em 20,377 → 1050×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (13 vezes: 1807×910 em 20,119 → 1861×926 em 20,103 → 1878×930 em 20,99 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (15 vezes: 1115×652 em 20,377 → 1006×652 em 20,377 → 931×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (20 vezes: 1820×914 em 20,115 → 1843×920 em 20,109 → 1868×927 em 20,102 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (6 vezes: 1574×806 em 20,223 → 1436×750 em 20,279 → 1144×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (8 vezes: 1570×843 em 20,186 → 1770×900 em 20,129 → 1861×926 em 20,103 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (25 vezes: 1050×652 em 20,377 → 1021×652 em 20,377 → 949×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (29 vezes: 1861×926 em 20,103 → 1876×930 em 20,99 → 1879×931 em 20,98 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (10 vezes: 1290×691 em 20,338 → 1144×652 em 20,377 → 1006×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (8 vezes: 1756×896 em 20,133 → 1846×921 em 20,108 → 1878×930 em 20,99 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (11 vezes: 1202×655 em 20,374 → 1060×652 em 20,377 → 980×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (17 vezes: 1820×914 em 20,115 → 1853×923 em 20,106 → 1873×929 em 20,100 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (5 vezes: 1637×832 em 20,197 → 1364×720 em 20,309 → 1073×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (5 vezes: 1570×843 em 20,186 → 1770×900 em 20,129 → 1875×930 em 20,99 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (23 vezes: 977×652 em 20,377 → 936×652 em 20,377 → 923×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (29 vezes: 1865×927 em 20,102 → 1871×929 em 20,100 → 1879×931 em 20,98 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (8 vezes: 1192×652 em 20,377 → 1050×652 em 20,377 → 923×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (8 vezes: 1551×837 em 20,192 → 1846×921 em 20,108 → 1871×929 em 20,100 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (12 vezes: 1115×652 em 20,377 → 1060×652 em 20,377 → 1006×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (10 vezes: 1708×882 em 20,147 → 1820×914 em 20,115 → 1873×929 em 20,100 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (5 vezes: 1637×832 em 20,197 → 1290×691 em 20,338 → 1144×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (5 vezes: 1210×740 em 20,289 → 1679×874 em 20,155 → 1770×900 em 20,129 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (20 vezes: 1021×652 em 20,377 → 991×652 em 20,377 → 923×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (29 vezes: 1865×927 em 20,102 → 1878×930 em 20,99 → 1879×931 em 20,98 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (9 vezes: 1241×670 em 20,359 → 1097×652 em 20,377 → 1006×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (10 vezes: 1695×878 em 20,151 → 1807×910 em 20,119 → 1871×929 em 20,100 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (14 vezes: 1032×652 em 20,377 → 1006×652 em 20,377 → 907×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (16 vezes: 1832×917 em 20,112 → 1861×926 em 20,103 → 1879×931 em 20,98 → 1880×931 em 20,98)
+pelo canto, até o menor: 900×652 (6 vezes: 1436×750 em 20,279 → 1290×691 em 20,338 → 1073×652 em 20,377 → 900×652 em 20,377)
+e de volta: 1880×931 (4 vezes: 1329×774 em 20,255 → 1679×874 em 20,155 → 1838×919 em 20,110 → 1880×931 em 20,98)
+erros do macOS: 0
+fim

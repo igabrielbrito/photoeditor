@@ -1,0 +1,43 @@
+*** Terminating app due to uncaught exception 'NSGenericException', reason: 'The window has been marked as needing another Layout Window pass, but it has already had more Layout Window passes than there are views in the window. 
+<SwiftUI.AppKitWindow: 0x76846d0c00> 0x53 (83) {{20, 103}, {1861, 926}} pt-BR'
+*** First throw call stack:
+(
+	0   CoreFoundation                      0x0000000198e128c0 __exceptionPreprocess + 176
+	1   PhotoEditor Dev                     0x000000010418d358 $s15PhotoEditor_Dev11LayoutWatchO5startyyySScFZypypcfU0_ + 76
+	2   PhotoEditor Dev                     0x000000010418d6f4 $s15PhotoEditor_Dev11LayoutWatchO5startyyySScFZypypcfU0_To + 52
+	3   libobjc.A.dylib                     0x000000019887060c objc_exception_throw + 88
+	4   CoreFoundation                      0x0000000198e127b0 +[NSException exceptionWithName:reason:userInfo:] + 0
+	5   AppKit                              0x000000019dca80e4 -[NSWindow(NSDisplayCycle) _postWindowNeedsLayout] + 1732
+	6   PhotoEditor Dev                     0x000000010418ea04 $sSo8NSWindowC15PhotoEditor_DevE17watchedPostLayout33_CC4BD14E3767E1EC60F9F2534C460483LLyyFTo + 116
+	7   AppKit                              0x000000019e09878c -[NSWindow(NSConstraintBasedLayoutInternal) _layoutViewTree] + 164
+	8   PhotoEditor Dev                     0x000000010418eb28 $sSo8NSWindowC15PhotoEditor_DevE17watchedLayoutTree33_CC4BD14E3767E1EC60F9F2534C460483LLyyF + 100
+	9   PhotoEditor Dev                     0x000000010418eba0 $sSo8NSWindowC15PhotoEditor_DevE17watchedLayoutTree33_CC4BD14E3767E1EC60F9F2534C460483LLyyFTo + 24
+	10  AppKit                              0x000000019e098950 -[NSWindow(NSConstraintBasedLayoutInternal) layoutIfNeeded] + 240
+	11  AppKit                              0x000000019d3fdca8 __NSWindowGetDisplayCycleObserverForLayout_block_invoke + 364
+	12  AppKit                              0x000000019d3fd1d8 NSDisplayCycleObserverInvoke + 152
+	13  AppKit                              0x000000019d3fce64 NSDisplayCycleFlush + 656
+	14  QuartzCore                          0x00000001a342908c _ZN2CA11Transaction19run_commit_handlersE18CATransactionPhase + 120
+	15  QuartzCore                          0x00000001a342768c _ZN2CA11Transaction6commitEv + 324
+	16  QuartzCore                          0x00000001a3427370 _ZN2CA11Transaction5flushEv + 84
+	17  QuartzCore                          0x00000001a365521c _ZN2CA11Transaction25flush_as_runloop_observerEb + 140
+	18  AppKit                              0x000000019d866d18 stepTransactionFlush + 588
+	19  UpdateCycle                         0x00000002b82125fc _ZN2UC10DriverCore18continueProcessingEv + 84
+	20  CoreFoundation                      0x0000000198da1cc4 __CFRUNLOOP_IS_CALLING_OUT_TO_AN_OBSERVER_CALLBACK_FUNCTION__ + 36
+	21  CoreFoundation                      0x0000000198da1bbc __CFRunLoopDoObservers + 648
+	22  CoreFoundation                      0x0000000198e7b7fc _CFRunLoopRunSpecificWithOptions + 488
+	23  HIToolbox                           0x00000001a61d4590 RunCurrentEventLoopInMode + 320
+	24  HIToolbox                           0x00000001a61d791c ReceiveNextEventCommon + 492
+	25  HIToolbox                           0x00000001a635a380 _BlockUntilNextEventMatchingListInMode + 48
+	26  AppKit                              0x000000019d69b29c _DPSBlockUntilNextEventMatchingListInMode + 292
+	27  AppKit                              0x000000019d3584fc _DPSNextEvent + 580
+	28  AppKit                              0x000000019dbd0748 -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 780
+	29  AppKit                              0x000000019dbd026c -[NSApplication(NSEventRouting) nextEventMatchingMask:untilDate:inMode:dequeue:] + 292
+	30  AppKit                              0x000000019d34b90c -[NSApplication run] + 396
+	31  AppKit                              0x000000019d323c4c NSApplicationMain + 880
+	32  SwiftUI                             0x00000001d135cc84 $s7SwiftUI6runAppys5NeverOSo21NSApplicationDelegate_So11NSResponderCXcFTf4e_nAA07TestingdG0C_Tg5Tm + 140
+	33  SwiftUI                             0x00000001d176fc68 $s7SwiftUI6runAppys5NeverOxAA0D0RzlF + 108
+	34  SwiftUI                             0x00000001d1a4a8b8 $s7SwiftUI3AppPAAE4mainyyFZ + 224
+	35  PhotoEditor Dev                     0x00000001041ba5bc main + 64
+	36  dyld                                0x000000019890be80 start + 6688
+)
+libc++abi: terminating due to uncaught exception of type NSException
