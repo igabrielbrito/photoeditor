@@ -27,7 +27,7 @@ struct Found {
 
 /// Onde o português fica no código e não aparece para ninguém: testes, registro
 /// e diagnóstico (que quem cuida do app lê).
-let testFiles = ["ImportTest", "ImportTestGestures", "DemoData", "DemoDay", "SpeedTest", "WindowTest", "TestHands", "Snapshot", "AnalysisSimulator", "SampleImages", "StallLog", "ActivityLog"]
+let testFiles = ["AnalysisSimulator", "SampleImages", "StallLog", "ActivityLog"]
 /// Nomes que são dado, e não texto do app: categorias do Vision, nomes de preset
 /// em P&B, palavras-chave gravadas nas fotos, o título lido da release e o nome
 /// de cada idioma nele mesmo, os dias da semana do nome dos eventos.
@@ -212,8 +212,9 @@ for root in ["App/Sources", "Packages/PhotoEditorCore/Sources"] {
 var found: [Found] = [], loose: [Found] = [], seenMarks = 0
 for file in files.sorted() {
     let base = (file as NSString).lastPathComponent.replacingOccurrences(of: ".swift", with: "")
-    guard !testFiles.contains(base) else { continue }
     let source = try String(contentsOfFile: file, encoding: .utf8)
+    // Os arquivos só dos testes começam assim e não têm textos para traduzir.
+    guard !testFiles.contains(base), !source.hasPrefix("#if DEMO") else { continue }
     let tree = Parser.parse(source: source)
     let finder = Finder(name: file, marks: marks[file] ?? Marks(), tree: tree)
     finder.walk(tree)
