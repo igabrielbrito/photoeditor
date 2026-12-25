@@ -147,8 +147,6 @@ enum Demo {
     static var timelinePlace: Double?
     static var settingsTab: SettingsView.Part?
     static var opensShortcuts = false
-    /// EXPERIÊNCIA: partes da revisão desligadas, para achar a causa de um defeito.
-    static func hides(_ part: String) -> Bool { ProcessInfo.processInfo.arguments.contains("--without-\(part)") }
     /// A captura é de outra janela, não da principal.
     static var opensWindow: Bool { settingsTab != nil || opensShortcuts }
 }

@@ -17,6 +17,7 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 - **Relógios das câmeras acertados.** Se as horas não combinam, o app procura fotos quase iguais entre as câmeras e sugere o acerto. Ou escolha você: o mesmo beijo, o mesmo abraço, uma foto de cada câmera. Fica em Evento › Acertar Relógios. Os arquivos das fotos não mudam.
 - **Relatório por fotógrafo**: quantas fotos cada um fez, quantas você usou, os destaques e os momentos que só ele registrou. Dá para ver um evento ou somar todos, em Evento › Relatório. Ele também mostra em quantas fotos você concordou com o app.
 - **O nome de quem fotografou com cada câmera** fica guardado para os próximos eventos.
+- Numa tela pequena, as janelas novas (relógios, relatório e prévia) mostram o título inteiro.
 
 ### Prévia (0.12.0)
 - **As melhores fotos para entregar primeiro, de momentos diferentes.** Escolha quantas quer em Evento › Prévia, troque uma por outra do mesmo momento e marque todas como destaque de uma vez.

@@ -11,7 +11,7 @@ import SwiftUI
 /// Quando a largura mínima de uma coluna depende do que a tela mostra, as
 /// colunas podem disputar espaço sem parar, e o macOS derruba o app. Se isso
 /// acontecer, o arquivo não termina com "fim", e o CI não publica o build
-/// (`scripts/janelas.sh`).
+/// (`scripts/janelas.sh`). Com `--drags <vezes>`, só arrasta o canto da janela.
 @MainActor
 enum WindowTest {
     static func startIfRequested() {
@@ -29,7 +29,6 @@ enum WindowTest {
 
     private static func run(_ note: @escaping (String) -> Void) async {
         note("abriu")
-        if !Demo.hides("caixa") { LayoutWatch.start(note) }
         let trips = AppInfo.argument("--drags").flatMap(Int.init)
         await wait(trips == nil ? 4000 : 2500)
         let windows = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain && $0.frame.width > 300 }
@@ -37,13 +36,11 @@ enum WindowTest {
             note("nenhuma janela")
             return
         }
-        LayoutWatch.window = window
         if let trips {
             let sizes = SizeWatch(window, note)
             defer { sizes.stop() }
             note("como abriu: \(sizes.now), a partir de \(sizes.least)")
-            if trips > 0 { await dragCorner(of: window, sizes, trips: trips, note) } else { await sweep(window, sizes, note) }
-            note("erros do macOS: \(LayoutWatch.errorCount)")
+            await dragCorner(of: window, sizes, trips: trips, note)
             return note("fim")
         }
         if window.isReview {
@@ -115,29 +112,11 @@ enum WindowTest {
             let milliseconds = [900, 300, 500, 200][trip % 4]
             await hands.move("arrastar \(Int(700 - window.frame.width)) \(Int(450 - window.frame.height)) \(milliseconds)")
             await wait(200)
-            note("pelo canto, até o menor: \(sizes.taken())\(LayoutWatch.waiting(in: window))")
-            if trip == 0 { note("no menor: \(LayoutWatch.state(of: window))") }
+            note("pelo canto, até o menor: \(sizes.taken())")
             let end = CGPoint(x: window.frame.maxX - 2, y: screen.frame.maxY - window.frame.minY - 2)
             await hands.move("ir \(Int(end.x)) \(Int(end.y))", "arrastar \(Int(corner.x - end.x)) \(Int(corner.y - end.y)) \(milliseconds)")
             await wait(200)
-            note("e de volta: \(sizes.taken())\(LayoutWatch.waiting(in: window))")
-            if trip == 0 { note("no maior: \(LayoutWatch.state(of: window))") }
-        }
-    }
-
-    /// Todos os tamanhos, de um em um ponto.
-    private static func sweep(_ window: NSWindow, _ sizes: SizeWatch, _ note: (String) -> Void) async {
-        note("a ajuda está \(window.childWindows?.isEmpty == false ? "aberta" : "fechada")")
-        let origin = NSPoint(x: 20, y: 60)
-        for width in Array(stride(from: 900.0, through: 1880, by: 1)) {
-            window.setFrame(NSRect(origin: origin, size: NSSize(width: width, height: 800)), display: true)
-            await wait(8)
-            if Int(width) % 98 == 0 { note("\(Int(width)): \(sizes.taken())") }
-        }
-        for height in stride(from: 931.0, through: 640, by: -1) {
-            window.setFrame(NSRect(origin: origin, size: NSSize(width: 1512, height: height)), display: true)
-            await wait(8)
-            if Int(height) % 49 == 0 { note("altura \(Int(height)): \(sizes.taken())") }
+            note("e de volta: \(sizes.taken())")
         }
     }
 
@@ -269,7 +248,6 @@ private final class SizeWatch {
     }
 
     private func changed() {
-        LayoutWatch.mark("janela \(now)")
         sizes.append("\(now) em \(Int(window.frame.minX)),\(Int(window.frame.minY))")
         guard sizes.count % 60 == 0, !window.inLiveResize else { return }
         note("não para de mudar: \(sizes.suffix(6).joined(separator: " → ")), a partir de \(least)")
