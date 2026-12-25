@@ -12,6 +12,9 @@
 # 3. Se o GitHub não tiver um Mac livre, pede outro sozinho (`de novo`). No
 #    macOS 26, um da fila de Macs com Intel, que é separada e mais vazia.
 # 4. Só com tudo certo, publica.
+#
+# As condições usam `!cancelled()`, e não `always()`: com `always()`, uma rodada
+# cancelada (ou trocada por um push novo) continuava até o fim e segurava um Mac.
 name: Build macOS
 
 on:
@@ -35,7 +38,7 @@ on:
       sdk:
         description: Com "Só compilar", em qual macOS
         type: choice
-        options: ["26", "27", "prova"]
+        options: ["26", "27"]
         default: "26"
       machine:
         description: Com "Só compilar", outra máquina (ex. macos-26-intel)
@@ -78,31 +81,6 @@ jobs:
     if: "!inputs.quick"
     uses: ./.github/workflows/ci.yml
 
-  # Provisório: com `!cancelled()`, o próximo trabalho ainda roda depois de um que
-  # o GitHub encerrou, e para quando a rodada é cancelada?
-  prova1:
-    if: inputs.sdk == 'prova'
-    runs-on: ubuntu-latest
-    timeout-minutes: 1
-    steps:
-      - run: sleep 200
-  prova2:
-    needs: prova1
-    if: always() && inputs.sdk == 'prova'
-    runs-on: ubuntu-latest
-    outputs:
-      again: ${{ steps.check.outputs.again }}
-    steps:
-      - run: 'echo "o primeiro terminou como: ${{ needs.prova1.result }}"'
-      - id: check
-        run: echo "again=true" >> "$GITHUB_OUTPUT"
-  prova3:
-    needs: prova2
-    if: "!cancelled() && needs.prova2.outputs.again == 'true'"
-    runs-on: ubuntu-latest
-    steps:
-      - run: sleep 200
-
   # macOS 26 (Xcode 26): garante o download.
   mac26:
     name: macOS 26
@@ -119,7 +97,7 @@ jobs:
   sem26:
     name: Faltou máquina? (macOS 26)
     needs: mac26
-    if: always() && needs.mac26.result != 'success' && needs.mac26.result != 'skipped'
+    if: "!cancelled() && needs.mac26.result != 'success' && needs.mac26.result != 'skipped'"
     runs-on: ubuntu-latest
     outputs:
       again: ${{ steps.check.outputs.again }}
@@ -133,7 +111,7 @@ jobs:
   mac26b:
     name: macOS 26, de novo
     needs: sem26
-    if: always() && needs.sem26.outputs.again == 'true'
+    if: "!cancelled() && needs.sem26.outputs.again == 'true'"
     uses: ./.github/workflows/mac.yml
     with:
       sdk: "26"
@@ -158,7 +136,7 @@ jobs:
   sem27:
     name: Faltou máquina? (macOS 27)
     needs: mac27
-    if: always() && needs.mac27.result != 'success' && needs.mac27.result != 'skipped'
+    if: "!cancelled() && needs.mac27.result != 'success' && needs.mac27.result != 'skipped'"
     runs-on: ubuntu-latest
     outputs:
       again: ${{ steps.check.outputs.again }}
@@ -172,7 +150,7 @@ jobs:
   mac27b:
     name: macOS 27, de novo
     needs: sem27
-    if: always() && needs.sem27.outputs.again == 'true'
+    if: "!cancelled() && needs.sem27.outputs.again == 'true'"
     uses: ./.github/workflows/mac.yml
     with:
       sdk: "27"
@@ -184,7 +162,7 @@ jobs:
   sem27b:
     name: Faltou máquina de novo? (macOS 27)
     needs: mac27b
-    if: always() && needs.mac27b.result != 'success' && needs.mac27b.result != 'skipped'
+    if: "!cancelled() && needs.mac27b.result != 'success' && needs.mac27b.result != 'skipped'"
     runs-on: ubuntu-latest
     outputs:
       again: ${{ steps.check.outputs.again }}
@@ -198,7 +176,7 @@ jobs:
   mac27c:
     name: macOS 27, terceira vez
     needs: sem27b
-    if: always() && needs.sem27b.outputs.again == 'true'
+    if: "!cancelled() && needs.sem27b.outputs.again == 'true'"
     uses: ./.github/workflows/mac.yml
     with:
       sdk: "27"
@@ -211,7 +189,7 @@ jobs:
   publica26:
     name: Publicar (macOS 26)
     needs: [tests, mac26, mac26b]
-    if: always() && github.event_name == 'push' && needs.tests.result == 'success' && (needs.mac26.result == 'success' || needs.mac26b.result == 'success')
+    if: "!cancelled() && github.event_name == 'push' && needs.tests.result == 'success' && (needs.mac26.result == 'success' || needs.mac26b.result == 'success')"
     uses: ./.github/workflows/publica.yml
     with:
       sdk: "26"
@@ -219,7 +197,7 @@ jobs:
   publica27:
     name: Publicar (macOS 27)
     needs: [tests, mac27, mac27b, mac27c]
-    if: always() && github.event_name == 'push' && needs.tests.result == 'success' && (needs.mac27.result == 'success' || needs.mac27b.result == 'success' || needs.mac27c.result == 'success')
+    if: "!cancelled() && github.event_name == 'push' && needs.tests.result == 'success' && (needs.mac27.result == 'success' || needs.mac27b.result == 'success' || needs.mac27c.result == 'success')"
     uses: ./.github/workflows/publica.yml
     with:
       sdk: "27"

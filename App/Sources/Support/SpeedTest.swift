@@ -152,13 +152,18 @@ enum SpeedTest {
         let far = Int(area.width) - 60
         await measure("passar o mouse na linha do tempo") { await hands.move("andar \(far) 0 900", "andar \(-far) 0 900") }
         let before = place()
-        // O caminho do ponteiro e o da grade: explicam quando ela não chega.
-        var path: [String] = []
+        // Onde o ponteiro e a grade estavam a cada movimento que chegou, e com
+        // quantos milésimos de atraso: explicam quando ela não vai até o fim.
+        var path: [String] = [], isReleased = false
         let monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
-            path.append("\(Int(event.locationInWindow.x)):\(Int(scroll.visible.lowerBound))")
+            path.append("\(Int(event.locationInWindow.x)):\(Int(scroll.visible.lowerBound))+\(Int((ProcessInfo.processInfo.systemUptime - event.timestamp) * 1000))")
+            if event.type == .leftMouseUp { isReleased = true }
             return event
         }
         await measure("arrastar na linha do tempo") { await hands.move("arrastar \(far) 0 1200") }
+        // Numa máquina ocupada, os movimentos podem chegar depois.
+        for _ in 0..<60 where !isReleased { await wait(50) }
+        await wait(600)
         monitor.map(NSEvent.removeMonitor)
         if place() != before { note("  ::warning::arrastar mexeu na janela: de \(before) para \(place())") }
         // A foto da hora em que o ponteiro soltou precisa estar à vista.
@@ -167,7 +172,7 @@ enum SpeedTest {
             let isRight = (scroll.visible.lowerBound - 2...scroll.visible.upperBound + 2).contains(photo)
             note(isRight ? "  arrastando, a grade foi até a foto certa (\(Int(photo)); à vista: \(shown()))"
                  : "  ::warning::arrastar da foto \(Int(start)) não levou à foto \(Int(photo)) (à vista: \(shown())); janela \(place()), linha do tempo de \(Int(area.minX)) a \(Int(area.maxX)), grade em \(Int(scroll.window.top)) de \(Int(scroll.window.content))")
-            if !isRight { note("  o ponteiro e a grade, em \(path.count) passos: \(path.enumerated().filter { $0.offset % 6 == 0 || $0.offset > path.count - 5 }.map(\.element).joined(separator: " "))") }
+            if !isRight || AppInfo.argument("--samples") != nil { note("  o ponteiro e a grade, em \(path.count) passos\(isReleased ? "" : ", sem soltar"): \(path.enumerated().filter { $0.offset % 6 == 0 || $0.offset > path.count - 5 }.map(\.element).joined(separator: " "))") }
         }
         await hands.move("ir \(Int(area.midX)) 2")
         scroll.center(0)

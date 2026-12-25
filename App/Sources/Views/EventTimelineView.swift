@@ -476,7 +476,9 @@ struct TimelineTouch: NSViewRepresentable {
         override func mouseUp(with event: NSEvent) {
             guard pressed != nil else { return }
             pressed = nil
-            if !isDragging { send(.click(place(event))) }
+            // Com a grade ocupada, os últimos movimentos podem não chegar: vale
+            // onde o botão foi solto.
+            send(isDragging ? .drag(place(event)) : .click(place(event)))
             // Soltou longe dela: o cartão some.
             if !bounds.contains(convert(event.locationInWindow, from: nil)) { send(.hover(nil)) }
         }

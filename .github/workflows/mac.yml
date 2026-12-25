@@ -51,6 +51,16 @@ jobs:
           swift --version
           swift scripts/tela.swift
 
+      - name: Compilador de Metal
+        # Vem à parte do Xcode, e às vezes a máquina começa sem ele: melhor saber
+        # agora do que no fim da compilação.
+        run: |
+          for _ in 1 2 3; do
+            xcrun metal --version && exit 0
+            xcodebuild -downloadComponent MetalToolchain || sleep 20
+          done
+          xcrun metal --version
+
       - name: XcodeGen
         # No Mac com Intel, o Homebrew não tem ele pronto: compilar leva dez minutos.
         run: |
