@@ -1,5 +1,15 @@
 import SwiftUI
 
+extension View {
+    /// Os botões de baixo de uma folha: grandes e com a mesma margem em todas.
+    func sheetFooter(top: Double = 4) -> some View {
+        controlSize(.large)
+            .padding(.horizontal, 20)
+            .padding(.top, top)
+            .padding(.bottom, 20)
+    }
+}
+
 /// Ícone em quadrado arredondado com a cor de destaque (cartão, perfil,
 /// assistente). Como os elementos do sistema, fica cinza quando a janela não
 /// está ativa.

@@ -19,6 +19,8 @@ struct SettingsView: View {
             Tab("Sobre", systemImage: "info.circle", value: Part.about) { page { AboutSettings() } }
         }
         .frame(width: 560)
+        // As capturas do CI pedem uma aba, e o macOS pode ter criado esta janela antes.
+        .onAppear { part = Demo.settingsTab ?? part }
     }
 
     /// Como nos apps do macOS, a janela fica do tamanho de cada aba.

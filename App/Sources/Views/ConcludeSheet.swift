@@ -83,10 +83,7 @@ struct ConcludeSheet: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(isWorking || !model.canConclude(session.id))
             }
-            .controlSize(.large)
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 20)
+            .sheetFooter()
         }
         .frame(width: 460)
         .task {

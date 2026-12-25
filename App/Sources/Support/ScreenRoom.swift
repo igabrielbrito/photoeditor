@@ -5,13 +5,15 @@ import SwiftUI
 /// com a tela pequena (ou com o texto grande nos Ajustes do Sistema).
 @MainActor
 enum ScreenRoom {
-    private static var height: Double { Double(NSScreen.main?.frame.height ?? 900) }
+    /// Sem a barra de menus e o Dock.
+    private static var height: Double { Double(NSScreen.main?.visibleFrame.height ?? 800) }
 
-    /// Uma folha presa à janela principal, sem contar a barra de botões dela.
-    static func sheet(_ wanted: Double) -> Double { min(wanted, height - 150) }
+    /// Uma folha presa à janela principal, que começa abaixo da barra de
+    /// ferramentas. `rest` é o que a folha tem além da parte medida.
+    static func sheet(_ wanted: Double, around rest: Double = 0) -> Double { min(wanted, height - 56 - rest) }
 
     /// Os Ajustes, sem contar as abas.
-    static var settings: Double { height - 190 }
+    static var settings: Double { height - 100 }
 }
 
 /// Dá ao conteúdo a altura que ele pede, até um limite: daí em diante, ele rola.

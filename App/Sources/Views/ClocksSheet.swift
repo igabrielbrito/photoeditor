@@ -27,45 +27,55 @@ struct ClocksSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if let bench {
-                finding(bench)
-                HStack(alignment: .top, spacing: 18) {
-                    side(.reference, bench)
-                    side(.other, bench)
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Acertar Relógios")
+                        .font(.title2.weight(.semibold))
+                    Text("Com as câmeras na mesma hora, as fotos ficam na ordem em que aconteceram. A hora gravada nos arquivos não muda.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                if let timeline { lanes(bench, timeline) }
-                Spacer(minLength: 0)
-                difference(bench)
-            } else {
-                ContentUnavailableView("Só uma câmera", systemImage: "camera", description: Text("Este evento tem fotos de uma câmera só."))
-            }
-        }
-        .padding(20)
-        .frame(width: 880, height: ScreenRoom.sheet(640))
-        .navigationTitle("Acertar Relógios")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancelar") { dismiss() }
-            }
-            ToolbarItem(placement: .automatic) {
-                Button("Voltar à Hora das Câmeras") { bench?.reset() }
-                    .disabled(bench?.clocks.isEmpty ?? true)
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Acertar") {
-                    if let bench { model.setClocks(bench.clocks, in: session.id) }
-                    dismiss()
+                if let bench {
+                    finding(bench)
+                    HStack(alignment: .top, spacing: 18) {
+                        side(.reference, bench)
+                        side(.other, bench)
+                    }
+                    if let timeline { lanes(bench, timeline) }
+                    Spacer(minLength: 0)
+                    difference(bench)
+                } else {
+                    ContentUnavailableView("Só uma câmera", systemImage: "camera", description: Text("Este evento tem fotos de uma câmera só."))
                 }
-                .disabled(bench == nil || bench?.clocks == session.clocks)
             }
+            .padding(20)
+            footer
         }
+        .frame(width: 880, height: ScreenRoom.sheet(750))
         .onAppear {
             if bench == nil { bench = ClockBench(session) }
             focus = .other
         }
         .onChange(of: bench?.clocks, initial: true) { measure() }
         .task(id: bench.map { $0.reference + "|" + $0.other }) { await search() }
+    }
+
+    private var footer: some View {
+        HStack {
+            Button("Voltar à Hora das Câmeras") { bench?.reset() }
+                .disabled(bench?.clocks.isEmpty ?? true)
+            Spacer()
+            Button("Cancelar", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button("Acertar") {
+                if let bench { model.setClocks(bench.clocks, in: session.id) }
+                dismiss()
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(bench == nil || bench?.clocks == session.clocks)
+        }
+        .sheetFooter()
     }
 
     private func measure() {
@@ -100,9 +110,11 @@ struct ClocksSheet: View {
             case .searching:
                 ProgressView().controlSize(.small).frame(width: 22)
                 Text("Procurando fotos quase iguais nas duas câmeras…")
+                Spacer(minLength: 0)
             case .nothing:
                 Image(systemName: "eye").foregroundStyle(.tint).frame(width: 22)
                 Text("Ache um momento que as duas pegaram (uma entrada, um abraço, uma luz que mudou) e clique em “É o Mesmo Momento”.")
+                Spacer(minLength: 0)
             case let .found(suggestion):
                 Image(systemName: "sparkles").foregroundStyle(.tint).frame(width: 22)
                 if abs(bench.difference - suggestion.offset) < 0.5 {
@@ -126,7 +138,6 @@ struct ClocksSheet: View {
                 .buttonBorderShape(.capsule)
                 .disabled(abs(bench.difference - suggestion.offset) < 0.5)
             }
-            Spacer(minLength: 0)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12)
@@ -294,7 +305,8 @@ struct ClocksSheet: View {
             Button("É o Mesmo Momento", systemImage: bench.isSameMoment ? "checkmark" : "link") {
                 withAnimation(.smooth(duration: 0.25)) { self.bench?.match() }
             }
-            .buttonStyle(.glassProminent)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
             .controlSize(.large)
             .disabled(bench.isSameMoment)
             .help("As duas fotos são do mesmo instante: o app acerta as outras por elas")

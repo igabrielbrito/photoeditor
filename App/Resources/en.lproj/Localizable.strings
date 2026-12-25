@@ -117,11 +117,12 @@
 "O que já foi feito fica salvo, e dá para continuar depois" = "What’s already done is saved, and you can continue later";
 
 /* ClocksSheet.swift */
+"Acertar Relógios" = "Sync Clocks";
+"Com as câmeras na mesma hora, as fotos ficam na ordem em que aconteceram. A hora gravada nos arquivos não muda." = "With every camera on the same time, your photos line up in the order they happened. The time saved in the files doesn’t change.";
 "Só uma câmera" = "Only One Camera";
 "Este evento tem fotos de uma câmera só." = "This event has photos from only one camera.";
-"Acertar Relógios" = "Sync Clocks";
-"Cancelar" = "Cancel";
 "Voltar à Hora das Câmeras" = "Go Back to the Cameras’ Time";
+"Cancelar" = "Cancel";
 "Acertar" = "Sync";
 "Procurando fotos quase iguais nas duas câmeras…" = "Looking for nearly identical photos from both cameras…";
 "Ache um momento que as duas pegaram (uma entrada, um abraço, uma luz que mudou) e clique em “É o Mesmo Momento”." = "Find a moment that both of them caught (an entrance, a hug, a light that changed) and click “It’s the Same Moment”.";
@@ -318,6 +319,7 @@
 "Tudo, desde a análise" = "Everything, from the analysis on";
 "Usa a análise que já existe, com o perfil como está agora. É rápido." = "Uses the analysis that already exists, with the profile as it is now. It’s quick.";
 "Lê cada foto outra vez (foco, rostos, luz e cena). Leva o mesmo tempo da primeira vez." = "Reads each photo again (focus, faces, light, and scene). It takes as long as the first time.";
+"Refazer o Evento" = "Reprocess Event";
 "O que refazer" = "What to reprocess";
 "O que você manteve ou rejeitou na revisão continua." = "What you kept or rejected in the review stays.";
 "Atualizar também a foto que você editou no Lightroom" = "Also update the photo you edited in Lightroom";
@@ -325,7 +327,6 @@
 "As suas edições ficam guardadas aqui e voltam com ⌘Z." = "Your edits are saved here and come back with ⌘Z.";
 "Ela fica como está." = "It stays as it is.";
 "Elas ficam como estão." = "They stay as they are.";
-"Refazer o Evento" = "Reprocess Event";
 
 /* EventTimelineView.swift */
 "Linha do tempo" = "Timeline";
@@ -443,13 +444,13 @@
 
 /* PicksSheet.swift */
 "Escolhendo as melhores…" = "Choosing the best…";
-"Prévia" = "Sneak Peek";
-"Marcar como Destaques" = "Mark as Highlights";
-"No Lightroom, elas ficam com 2 estrelas, e as outras mantidas com 1" = "In Lightroom, they get 2 stars, and the other kept photos get 1";
 "Uma de cada momento, pelas melhores notas. Troque ou tire as que quiser." = "One from each moment, by the best scores. Switch or remove any you like.";
 "Menos fotos" = "Fewer photos";
 "Mais fotos" = "More photos";
 "Quantas fotos" = "How many photos";
+"Marcar como Destaques" = "Mark as Highlights";
+"No Lightroom, elas ficam com 2 estrelas, e as outras mantidas com 1" = "In Lightroom, they get 2 stars, and the other kept photos get 1";
+"Prévia" = "Sneak Peek";
 "%@, de %@" = "%@, from %@";
 "Trocar por outra deste momento" = "Switch for another one from this moment";
 "Tirar da prévia" = "Remove from the sneak peek";
@@ -623,7 +624,6 @@
 
 /* ReportSheet.swift */
 "Contando as fotos…" = "Counting the photos…";
-"Relatório" = "Report";
 "Mostrar" = "Show";
 "Este Evento" = "This Event";
 "Todos os Eventos" = "All Events";

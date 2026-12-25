@@ -47,25 +47,11 @@ struct PicksSheet: View {
             .padding(20)
         }
         .safeAreaBar(edge: .top, spacing: 0) { header }
+        .safeAreaBar(edge: .bottom, spacing: 0) { footer }
         .overlay {
             if !isReady { ProgressView("Escolhendo as melhores…") }
         }
-        .frame(width: 820, height: ScreenRoom.sheet(640))
-        .navigationTitle("Prévia")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancelar") { dismiss() }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Marcar como Destaques") {
-                    model.setHighlights(picks.ids, in: session.id)
-                    dismiss()
-                    onDone()
-                }
-                .disabled(picks.ids.isEmpty)
-                .help("No Lightroom, elas ficam com 2 estrelas, e as outras mantidas com 1")
-            }
-        }
+        .frame(width: 820, height: ScreenRoom.sheet(720))
         .onAppear {
             guard count == 0 else { return }
             // As que você mesmo marcou como destaque já entram.
@@ -112,7 +98,25 @@ struct PicksSheet: View {
             .accessibilityLabel("Quantas fotos")
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.top, 18)
+        .padding(.bottom, 12)
+    }
+
+    private var footer: some View {
+        HStack {
+            Spacer()
+            Button("Cancelar", role: .cancel) { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button("Marcar como Destaques") {
+                model.setHighlights(picks.ids, in: session.id)
+                dismiss()
+                onDone()
+            }
+            .keyboardShortcut(.defaultAction)
+            .disabled(picks.ids.isEmpty)
+            .help("No Lightroom, elas ficam com 2 estrelas, e as outras mantidas com 1")
+        }
+        .sheetFooter(top: 14)
     }
 
     /// Os dois botões do mesmo tamanho, mesmo com o "−" mais baixo que o "+".

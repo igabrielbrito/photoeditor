@@ -192,10 +192,7 @@ struct ImportSheet: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(!draft.canStart(freeSpace: destination.freeSpace))
         }
-        .controlSize(.large)
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
-        .padding(.bottom, 20)
+        .sheetFooter()
     }
 
     private func whereItGoes(_ draft: ImportDraft) -> String {
@@ -316,7 +313,7 @@ private struct ImportOptions: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
-        .frame(height: ScreenRoom.sheet(500))
+        .frame(height: ScreenRoom.sheet(500, around: 130))
 
         HStack {
             Button("Voltar ao Perfil") { draft.resetOptions() }
@@ -326,10 +323,7 @@ private struct ImportOptions: View {
             Button("Pronto", action: onDone)
                 .keyboardShortcut(.defaultAction)
         }
-        .controlSize(.large)
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
-        .padding(.bottom, 20)
+        .sheetFooter()
     }
 
     private var selection: some View {

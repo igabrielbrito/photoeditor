@@ -21,10 +21,23 @@ defaults write com.apple.CrashReporter DialogType none
 problem() {
   echo "::error::Teste de importação: $1"
   screencapture -x -o "$OUT/importacao.screen.png" || true
+  explain
   pkill -9 -f "$PROCESS" || true
   hdiutil detach -force -quiet "$VOLUME" 2>/dev/null || true
   save
   exit 1
+}
+
+# O que o app registrou e onde a janela dele está parada.
+explain() {
+  local id
+  echo "--- registro do app"
+  tail -n 25 "$WORK/teste/Library/Application Support"/*/Logs/registro*.log 2>/dev/null | cut -c1-300
+  id=$(pgrep -f "$PROCESS" | head -1)
+  [[ -n "$id" ]] || { echo "--- o app não está aberto"; return 0; }
+  sample "$id" 1 -file "$OUT/parado.txt" >/dev/null 2>&1 || return 0
+  echo "--- a janela, em 1 segundo"
+  awk '/^Call graph:/ { on = 1; next } on && !NF { exit } on' "$OUT/parado.txt" | head -70 | cut -c1-190
 }
 
 save() {

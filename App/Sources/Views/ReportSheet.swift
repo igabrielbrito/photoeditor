@@ -33,22 +33,27 @@ struct ReportSheet: View {
                 AllEventsReport()
             }
         }
-        .navigationTitle("Relatório")
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Mostrar", selection: $part) {
-                    Text("Este Evento").tag(Part.event)
-                    Text("Todos os Eventos").tag(Part.all)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
+        .safeAreaBar(edge: .top, spacing: 0) {
+            Picker("Mostrar", selection: $part) {
+                Text("Este Evento").tag(Part.event)
+                Text("Todos os Eventos").tag(Part.all)
             }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("OK") { dismiss() }
-            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.top, 18)
+            .padding(.bottom, 10)
         }
-        .frame(width: 640, height: ScreenRoom.sheet(680))
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            HStack {
+                Spacer()
+                Button("OK") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .sheetFooter(top: 14)
+        }
+        .frame(width: 640, height: ScreenRoom.sheet(740))
+        .onExitCommand { dismiss() }
         .task(id: Source(summary: session.summary, clocks: session.clocks, edits: model.lightroomEdited[session.id]?.count)) {
             report = await model.report(of: session.id)
         }

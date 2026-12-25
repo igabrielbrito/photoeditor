@@ -43,15 +43,13 @@ struct SessionView: View {
                 .navigationSubtitle(subtitle(session))
                 .toolbar { toolbar(session) }
                 .sheet(item: Bindable(screen).sheet) { sheet in
-                    NavigationStack {
-                        switch sheet {
-                        case .report: ReportSheet(session: session)
-                        case let .redo(redo): RedoSheet(session: session, redo: redo)
-                        case .lesson: LessonSheet(sessionID: session.id)
-                        case .clocks: ClocksSheet(session: session)
-                        case .picks: PicksSheet(session: session) { screen.filter = EventFilter(onlyHighlights: true) }
-                        case .conclude: ConcludeSheet(session: session)
-                        }
+                    switch sheet {
+                    case .report: ReportSheet(session: session)
+                    case let .redo(redo): RedoSheet(session: session, redo: redo)
+                    case .lesson: LessonSheet(sessionID: session.id)
+                    case .clocks: ClocksSheet(session: session)
+                    case .picks: PicksSheet(session: session) { screen.filter = EventFilter(onlyHighlights: true) }
+                    case .conclude: ConcludeSheet(session: session)
                     }
                 }
                 .onChange(of: visible.map(\.id), initial: true) { old, new in

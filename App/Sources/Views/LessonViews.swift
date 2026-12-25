@@ -104,10 +104,7 @@ struct LessonSheet: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(parts.isEmpty)
             }
-            .controlSize(.large)
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
-            .padding(.bottom, 20)
+            .sheetFooter()
         }
         .frame(width: 500)
         .task {

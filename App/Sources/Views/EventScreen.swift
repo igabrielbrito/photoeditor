@@ -237,8 +237,28 @@ struct RedoSheet: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            Text(session.eventName.isEmpty ? "Refazer o Evento" : "Refazer \(session.eventName)")
+                .font(.title2.weight(.semibold))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 24)
+                .padding(.horizontal, 28)
+            options
+            HStack {
+                Spacer()
+                Button("Cancelar", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Refazer", action: run)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .sheetFooter()
+        }
+        .frame(width: 460)
+    }
+
+    private var options: some View {
         let edited = model.editedCount(session.id)
-        Form {
+        return Form {
             Section {
                 Picker("O que refazer", selection: $redo) {
                     ForEach(Redo.allCases) { Text($0.title).tag($0) }
@@ -263,17 +283,9 @@ struct RedoSheet: View {
             }
         }
         .formStyle(.grouped)
+        .scrollDisabled(true)
+        .scrollContentBackground(.hidden)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(width: 460)
-        .navigationTitle(session.eventName.isEmpty ? "Refazer o Evento" : "Refazer \(session.eventName)")
-        .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancelar") { dismiss() }
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Refazer", action: run)
-            }
-        }
     }
 
     private func run() {
