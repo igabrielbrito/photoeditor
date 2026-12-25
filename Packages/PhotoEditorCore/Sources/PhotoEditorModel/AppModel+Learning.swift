@@ -193,8 +193,9 @@ extension AppModel {
         log.write("treino com \(examples.count) exemplos")
         let presets = presets[profileID] ?? [], settings = profile.editing, started = Date()
         let context = PlanningContext(styleBook: profile.styleBook, recency: profile.editing.recency, now: started)
-        let revision = tools.analyzer(nil, false, true).printRevision
+        let analyzer = tools.analyzer(nil, false, true)
         let outcome = await Task.detached(priority: .utility) { [weak self] in
+            let revision = analyzer.printRevision
             var lastUpdate = Date.distantPast
             var outcome = LearningTrainer.run(examples: examples, presets: presets, settings: settings, context: context, printRevision: revision) { stage, fraction in
                 let now = Date()

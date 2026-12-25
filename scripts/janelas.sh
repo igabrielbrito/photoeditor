@@ -8,6 +8,8 @@ OUT="$2"
 shift 2
 EXE=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$APP/Contents/Info.plist")
 PROCESS="$APP/Contents/MacOS/$EXE"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+HANDS=$(mktemp -d)
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 # Sem a janela "fechou inesperadamente" do macOS por cima das próximas telas.
@@ -15,10 +17,14 @@ defaults write com.apple.CrashReporter DialogType none
 [[ $# -gt 0 ]] && screens=("$@") || screens=(home session lightroom several selection edit progress done profiles review)
 failed=0
 
-for name in "${screens[@]}"; do
-  notes="$OUT/$name.txt"
+# Quem arrasta a janela pelo canto quando o app pede.
+xcrun swiftc -O "$HERE/maos.swift" -o "$HANDS/programa" && { "$HANDS/programa" "$HANDS" & }
+
+# check <tela> <nome do resultado>
+check() {
+  local name="$2" notes="$OUT/$2.txt" start crash
   start=$(date "+%Y-%m-%d %H:%M:%S")
-  open -n --stderr "$OUT/$name.err" "$APP" --args -AppleLanguages "(pt-BR)" --demo --screen "$name" --window-test "$notes" \
+  open -n --stderr "$OUT/$name.err" "$APP" --args -AppleLanguages "(pt-BR)" --demo --screen "$1" --window-test "$notes" --hands "$HANDS" \
     -NSViewLayoutFeedbackLoopDebuggingThreshold 100
   sleep 2
   for _ in $(seq 1 180); do
@@ -28,17 +34,35 @@ for name in "${screens[@]}"; do
   pkill -f "$PROCESS" || true
   if [[ "$(tail -1 "$notes" 2>/dev/null)" == fim ]]; then
     echo "$name: passou por $(wc -l < "$notes" | tr -d ' ') passos"
-    # As colunas com tudo aberto: na menor janela, no meio e na maior.
-    grep -E "^(960|1240|1920):" "$notes" | head -3
+    # As colunas com tudo aberto (na menor janela, no meio e na maior) e o que
+    # mudou de tamanho sem ninguém pedir.
+    grep -E "^(960|1240|1920):|vezes|de volta|pelo canto" "$notes" | cut -c1-200 | head -8
   else
     failed=1
-    echo "::error::O app fechou sozinho (ou travou) no teste da janela, na tela $name"
-    tail -8 "$notes" 2>/dev/null
+    echo "::error::O app fechou sozinho (ou travou) no teste da janela: $name"
+    tail -12 "$notes" 2>/dev/null
     grep -v "^$" "$OUT/$name.err" 2>/dev/null | cut -c1-600 | head -20
     log show --start "$start" --style compact --predicate "process == \"$EXE\" AND (category CONTAINS \"Layout\" OR subsystem CONTAINS \"Layout\")" 2>/dev/null | cut -c1-1500 | head -60
     sleep 3
     crash=$(ls -t "$HOME"/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | head -1 || true)
     [[ -n "$crash" ]] && cp "$crash" "$OUT/$name.crash.ips"
   fi
-done
+}
+
+for screen in "${screens[@]}"; do check "$screen" "$screen"; done
+
+# Numa tela grande, como a de um MacBook Pro ou de um monitor: na do CI, pequena,
+# a janela de revisão já abre espremida.
+before=$(swift "$HERE/tela.swift" | sed -nE 's/^Agora: ([0-9]+)×([0-9]+).*/\1 \2/p')
+if swift "$HERE/tela.swift" 1920 1080; then
+  for round in 1 2 3; do
+    check review "review-grande-$round"
+    check review-edit "review-edit-grande-$round"
+  done
+  check session session-grande
+  # shellcheck disable=SC2086
+  [[ -z "$before" ]] || swift "$HERE/tela.swift" $before
+fi
+
+pkill -f "$HANDS/programa" || true
 exit $failed

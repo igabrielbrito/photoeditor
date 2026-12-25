@@ -225,6 +225,8 @@ struct ReviewStage: View {
     let thumbnails: URL
     let motion: ReviewMotion
     let mouseGestures: Bool
+    /// Com a ajuda aberta, mover o ponteiro até ela não decide nada.
+    let paused: Bool
     let closeUp: Bool
     /// Quem fotografou, com mais de uma câmera no evento.
     let photographer: (PhotoAnalysis) -> String?
@@ -267,7 +269,7 @@ struct ReviewStage: View {
             .overlay(alignment: .bottom) { if !closeUp { hints } }
             .gesture(drag(width: size.width))
             .onContinuousHover { phase in
-                motion.hover(phase, size: size, decides: mouseGestures && photo != nil && !closeUp, onDecide: onDecide)
+                motion.hover(phase, size: size, decides: mouseGestures && !paused && photo != nil && !closeUp, onDecide: onDecide)
             }
             .animation(.easeOut(duration: 0.12), value: closeUp)
             .onChange(of: closeUp) {

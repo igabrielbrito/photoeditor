@@ -27,7 +27,7 @@ enum WindowTest {
     /// Do menor tamanho até uma tela grande, com passos curtos onde aperta.
     private static let widths = Array(stride(from: Columns.window, through: 1240, by: 14)) + [1280, 1360, 1440, 1512, 1600, 1920]
 
-    private static func run(_ note: (String) -> Void) async {
+    private static func run(_ note: @escaping (String) -> Void) async {
         note("abriu")
         await wait(4000)
         let windows = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain && $0.frame.width > 300 }
@@ -67,15 +67,36 @@ enum WindowTest {
     }
 
     /// A janela de revisão: não tem colunas, só a foto e a tira de miniaturas.
-    private static func resizeReview(_ window: NSWindow, _ note: (String) -> Void) async {
+    private static func resizeReview(_ window: NSWindow, _ note: @escaping (String) -> Void) async {
+        let sizes = SizeWatch(window, note)
+        defer { sizes.stop() }
+        note("como abriu: \(sizes.now), a partir de \(sizes.least)")
+        // Com o mouse, pelo canto, como uma pessoa: além do menor tamanho e de volta.
+        if let hands = await TestHands(), let screen = window.screen {
+            window.setFrame(screen.visibleFrame.insetBy(dx: 20, dy: 20), display: true)
+            await wait(400)
+            let corner = CGPoint(x: window.frame.maxX - 2, y: screen.frame.maxY - window.frame.minY - 2)
+            await hands.move("ir \(Int(corner.x)) \(Int(corner.y))")
+            await wait(200)
+            for milliseconds in [900, 300] {
+                await hands.move("arrastar \(Int(700 - window.frame.width)) \(Int(450 - window.frame.height)) \(milliseconds)")
+                await wait(200)
+                note("pelo canto, até o menor: \(sizes.taken())")
+                let end = CGPoint(x: window.frame.maxX - 2, y: screen.frame.maxY - window.frame.minY - 2)
+                await hands.move("ir \(Int(end.x)) \(Int(end.y))", "arrastar \(Int(corner.x - end.x)) \(Int(corner.y - end.y)) \(milliseconds)")
+                await wait(200)
+                note("e de volta: \(sizes.taken())")
+            }
+        }
         for width in Array(stride(from: 900.0, through: 1400, by: 20)) + [1512, 1600, 1920] {
             resize(window, width: width)
             await wait(30)
-            note("\(Int(width)): \(Int(window.frame.width)) × \(Int(window.frame.height))")
+            note("\(Int(width)): \(sizes.taken())")
         }
         for height in stride(from: 1000.0, through: 600, by: -40) {
             window.setFrame(NSRect(origin: window.frame.origin, size: NSSize(width: 960, height: height)), display: true)
             await wait(30)
+            note("altura \(Int(height)): \(sizes.taken())")
         }
     }
 
@@ -175,6 +196,48 @@ enum WindowTest {
         let own = view.constraints.filter { $0.isActive && $0.firstItem === view && $0.secondItem == nil && $0.firstAttribute == .width && $0.relation != .lessThanOrEqual }
         let inside = depth == 0 ? 0 : view.subviews.map { minimumWidth(of: $0, depth: depth - 1) }.max() ?? 0
         return max(own.map(\.constant).max() ?? 0, inside)
+    }
+}
+
+/// Os tamanhos por que a janela passa. Quando ela não para de mudar, escreve na
+/// hora: o macOS fecha o app logo depois.
+@MainActor
+private final class SizeWatch {
+    private let window: NSWindow
+    private let note: (String) -> Void
+    private var sizes: [String] = []
+    private var observer: NSObjectProtocol?
+
+    init(_ window: NSWindow, _ note: @escaping (String) -> Void) {
+        self.window = window
+        self.note = note
+        observer = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: window, queue: nil) { [weak self] _ in
+            MainActor.assumeIsolated { self?.changed() }
+        }
+    }
+
+    func stop() { observer.map(NotificationCenter.default.removeObserver) }
+
+    var now: String { "\(Int(window.frame.width))×\(Int(window.frame.height))" }
+    var least: String { "\(Int(window.contentMinSize.width))×\(Int(window.contentMinSize.height))" }
+
+    /// Por onde ela passou desde a última vez (os últimos quatro).
+    func taken() -> String {
+        defer { sizes = [] }
+        return sizes.count > 1 ? "\(now) (\(sizes.count) vezes: \(sizes.suffix(4).joined(separator: " → ")))" : now
+    }
+
+    private func changed() {
+        sizes.append("\(now) em \(Int(window.frame.minX)),\(Int(window.frame.minY))")
+        guard sizes.count % 60 == 0, !window.inLiveResize else { return }
+        note("não para de mudar: \(sizes.suffix(6).joined(separator: " → ")), a partir de \(least)")
+        note("barra: \(bar)")
+    }
+
+    private var bar: String {
+        (window.toolbar?.visibleItems ?? []).map { item in
+            "\(item.itemIdentifier.rawValue.suffix(24)) \(item.view.map { "\(Int($0.frame.width))×\(Int($0.frame.height))" } ?? "-")"
+        }.joined(separator: " | ")
     }
 }
 

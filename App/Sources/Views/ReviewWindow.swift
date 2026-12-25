@@ -88,7 +88,8 @@ struct ReviewWindow: View {
                 folder: session.folderURL,
                 thumbnails: model.place.thumbnails(for: sessionID),
                 motion: motion,
-                mouseGestures: model.preferences.decidesWithPointer && !showingShortcuts,
+                mouseGestures: model.preferences.decidesWithPointer,
+                paused: showingShortcuts,
                 closeUp: closeUp,
                 showsEdit: showsEdit,
                 photographer: { analysis in session.summary.cameras.count > 1 ? model.photographer(analysis.camera, in: session) : nil },
@@ -420,6 +421,7 @@ private struct CurrentPhoto: View {
     let thumbnails: URL
     let motion: ReviewMotion
     let mouseGestures: Bool
+    let paused: Bool
     let closeUp: Bool
     let showsEdit: Bool
     let photographer: (PhotoAnalysis) -> String?
@@ -433,6 +435,7 @@ private struct CurrentPhoto: View {
             thumbnails: thumbnails,
             motion: motion,
             mouseGestures: mouseGestures,
+            paused: paused,
             closeUp: closeUp,
             photographer: photographer,
             editOf: showsEdit ? event : nil,

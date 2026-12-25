@@ -37,7 +37,8 @@ explain() {
   [[ -n "$id" ]] || { echo "--- o app não está aberto"; return 0; }
   sample "$id" 1 -file "$OUT/parado.txt" >/dev/null 2>&1 || return 0
   echo "--- a janela, em 1 segundo"
-  awk '/^Call graph:/ { on = 1; next } on && !NF { exit } on' "$OUT/parado.txt" | head -70 | cut -c1-190
+  # Sem os recuos: o que importa costuma estar no fundo da pilha.
+  awk '/^Call graph:/ { on = 1; next } on && !NF { exit } on && n++ < 130 { sub(/^[ +!:|]*/, ""); print substr($0, 1, 150) }' "$OUT/parado.txt"
 }
 
 save() {
@@ -45,6 +46,25 @@ save() {
   cp "$NOTES" "$WORK"/*.err "$OUT/" 2>/dev/null || true
   cat "$NOTES" 2>/dev/null
 }
+
+# Todo aviso do app leva o ícone dele, e quem entrega o ícone é um serviço do
+# macOS. Nos Macs com Intel do GitHub ele pode não responder (nem o Dock mostra o
+# ícone), e o app esperaria por ele sem fim: confere antes, e reinicia o serviço.
+icons_answer() {
+  osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.iconForFile("/System/Library/CoreServices/Finder.app").size.width' \
+    > "$WORK/icones.txt" 2>&1 &
+  for _ in $(seq 1 $(($1 * 2))); do
+    [[ -s "$WORK/icones.txt" ]] && return 0
+    sleep 0.5
+  done
+  pkill -f iconForFile || true
+  return 1
+}
+if ! icons_answer 30; then
+  echo "O serviço de ícones desta máquina não respondeu em 30 segundos: reiniciando"
+  sudo killall -9 iconservicesagent iconservicesd || true
+  icons_answer 60 || problem "o serviço de ícones desta máquina não responde"
+fi
 
 # As fotos e os dois cartões: o do começo do culto e o mesmo, com mais fotos.
 python3 -m venv "$WORK/python" >/dev/null && "$WORK/python/bin/pip" install -q --disable-pip-version-check numpy pillow \

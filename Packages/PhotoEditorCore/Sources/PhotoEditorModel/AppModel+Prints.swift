@@ -38,10 +38,11 @@ extension AppModel {
     /// - Returns: true = algum exemplo mudou.
     private func refreshExamplePrints(of id: UUID) async -> Bool {
         let store = profileStore, analyzer = tools.analyzer(nil, false, true)
-        let revision = analyzer.printRevision
-        let old = await Disk.run { () -> [ExampleRecord] in
-            guard store.examplesInfo(for: id).prints?.keys.contains(where: { $0 != revision }) == true else { return [] }
-            return store.loadExamples(for: id).filter { !$0.hasPrint(revision: revision) }
+        // Perguntar a versão ao Vision pode demorar na primeira vez: nunca com a janela esperando.
+        let (revision, old) = await Disk.run { () -> (Int, [ExampleRecord]) in
+            let revision = analyzer.printRevision
+            guard store.examplesInfo(for: id).prints?.keys.contains(where: { $0 != revision }) == true else { return (revision, []) }
+            return (revision, store.loadExamples(for: id).filter { !$0.hasPrint(revision: revision) })
         }
         guard !old.isEmpty else { return false }
         let images = Dictionary(old.map { ($0.id, pictures(of: $0)) }, uniquingKeysWith: { first, _ in first })
@@ -67,7 +68,8 @@ extension AppModel {
 
     /// As fotos de um evento aberto.
     func refreshPrints(ofEvent id: UUID) async {
-        let analyzer = tools.analyzer(nil, false, true), revision = analyzer.printRevision
+        let analyzer = tools.analyzer(nil, false, true)
+        let revision = await Disk.run { analyzer.printRevision }
         guard let session = session(id), session.isLoaded, !isBusy(id), !refreshingPrints.contains(id) else { return }
         let old = session.photos.filter { photo in
             photo.analysis.map { $0.featurePrint?.isEmpty == false && !$0.hasPrint(revision: revision) } ?? false

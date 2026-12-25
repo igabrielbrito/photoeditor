@@ -120,6 +120,21 @@ extension NSApplicationDelegate {
     public func applicationWillTerminate(_ notification: Notification) {}
 }
 public struct NSUserInterfaceItemIdentifier: Hashable, Sendable { public var rawValue: String; public init(_ v: String) { rawValue = v }; public init(rawValue: String) { self.rawValue = rawValue } }
+@MainActor open class NSToolbar: NSObject {
+    public var visibleItems: [NSToolbarItem]? { nil }
+    public var items: [NSToolbarItem] { [] }
+}
+
+@MainActor open class NSToolbarItem: NSObject {
+    public struct Identifier: Hashable, RawRepresentable, Sendable {
+        public let rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+        public init(_ rawValue: String) { self.rawValue = rawValue }
+    }
+    public var itemIdentifier: Identifier { Identifier("") }
+    public var view: NSView?
+}
+
 @MainActor open class NSWindow: NSResponder {
     public var isVisible: Bool { true }
     public var isKeyWindow: Bool { true }
@@ -141,6 +156,9 @@ public struct NSUserInterfaceItemIdentifier: Hashable, Sendable { public var raw
     public var backingScaleFactor: CGFloat { 2 }
     public var attachedSheet: NSWindow? { nil }
     public var sheetParent: NSWindow? { nil }
+    public var toolbar: NSToolbar?
+    public var inLiveResize: Bool { false }
+    public class var didResizeNotification: NSNotification.Name { NSNotification.Name("NSWindowDidResizeNotification") }
     public var isOpaque = true
     public var backgroundColor: NSColor!
     public var isReleasedWhenClosed = false

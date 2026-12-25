@@ -55,7 +55,7 @@ enum Snapshot {
         for _ in 0..<50 where Demo.opensWindow && windows.count < 2 { try? await Task.sleep(for: .milliseconds(100)) }
         let windows = windows
         // A janela da revisão, quando aberta, é o que a captura quer mostrar.
-        let review = windows.first(where: { $0.title.hasPrefix("Revisão") })
+        let review = windows.first(where: \.isReview)
         let main = review ?? windows.first(where: { $0.attachedSheet != nil }) ?? windows.max(by: { $0.frame.width < $1.frame.width })
         // Ajustes e atalhos têm janela própria, na frente da principal.
         if Demo.opensWindow, let front = windows.filter({ $0 !== main }).max(by: { $0.frame.width < $1.frame.width }) {

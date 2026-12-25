@@ -147,8 +147,12 @@ enum SpeedTest {
         let far = Int(area.width) - 60
         await measure("passar o mouse na linha do tempo") { await hands.move("andar \(far) 0 900", "andar \(-far) 0 900") }
         await measure("arrastar na linha do tempo") { await hands.move("arrastar \(far) 0 1200") }
-        note("  arrastando até o fim, à vista: \(Int(scroll.visible.lowerBound)) a \(Int(scroll.visible.upperBound)) de \(count)")
-        if scroll.visible.upperBound < Double(count) * 0.8 { note("  ::warning::arrastar na linha do tempo não levou ao fim") }
+        // A foto da hora em que o ponteiro soltou precisa estar à vista.
+        if case let .session(id)? = AppModel.shared.selection, let photos = AppModel.shared.session(id)?.photos, let day = EventTimeline(photos) {
+            let photo = day.shownIndex(at: Double(30 + far) / Double(area.width)), shown = "à vista: \(Int(scroll.visible.lowerBound)) a \(Int(scroll.visible.upperBound))"
+            let isRight = (scroll.visible.lowerBound - 2...scroll.visible.upperBound + 2).contains(photo)
+            note(isRight ? "  arrastando, a grade foi até a foto certa (\(Int(photo)); \(shown))" : "  ::warning::arrastar não levou à foto \(Int(photo)) (\(shown))")
+        }
         await hands.move("ir \(Int(area.midX)) 2")
         scroll.center(0)
         await wait(400)

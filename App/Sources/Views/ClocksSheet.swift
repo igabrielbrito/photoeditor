@@ -42,6 +42,8 @@ struct ClocksSheet: View {
                         side(.reference, bench)
                         side(.other, bench)
                     }
+                    // As fotos ficam com toda a altura que sobrar.
+                    .layoutPriority(1)
                     if let timeline { lanes(bench, timeline) }
                     Spacer(minLength: 0)
                     difference(bench)
@@ -321,8 +323,9 @@ private struct BenchPhoto: View {
     @State private var image: NSImage?
 
     var body: some View {
+        // Numa tela baixa, ela encolhe só na altura.
         Color.clear
-            .aspectRatio(3 / 2, contentMode: .fit)
+            .frame(maxWidth: .infinity, minHeight: 90, maxHeight: 274)
             .overlay {
                 ZStack {
                     Rectangle().fill(.black.opacity(0.85))
