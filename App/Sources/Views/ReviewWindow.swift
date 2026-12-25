@@ -28,22 +28,7 @@ struct ReviewWindow: View {
 
     private var session: ImportSession? { model.session(sessionID) }
 
-    /// EXPERIÊNCIA
-    @ViewBuilder private func holder(@ViewBuilder _ content: () -> some View) -> some View {
-        if Demo.hides("pilha") {
-            NavigationStack { content() }
-        } else if Demo.hides("lateral") {
-            NavigationSplitView(columnVisibility: .constant(.detailOnly)) { Color.clear.toolbar(removing: .sidebarToggle) } detail: { content() }
-        } else {
-            content()
-        }
-    }
-
     var body: some View {
-        holder { window(for: session) }
-    }
-
-    private func window(for session: ImportSession?) -> some View {
         Group {
             if let session {
                 if let list, session.isLoaded {
@@ -95,7 +80,7 @@ struct ReviewWindow: View {
         }
     }
 
-    private func photoAndStrip(_ session: ImportSession, _ list: ReviewList) -> some View {
+    private func review(_ session: ImportSession, _ list: ReviewList) -> some View {
         VStack(spacing: 0) {
             CurrentPhoto(
                 list: list,
@@ -116,10 +101,6 @@ struct ReviewWindow: View {
             }
             Filmstrip(list: list, thumbnails: model.place.thumbnails(for: sessionID))
         }
-    }
-
-    private func review(_ session: ImportSession, _ list: ReviewList) -> some View {
-        photoAndStrip(session, list)
         .overlay {
             ReviewGlow(motion: motion)
                 .ignoresSafeArea()
