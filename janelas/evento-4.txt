@@ -1,0 +1,303 @@
+abriu
+como abriu: 1880×919, a partir de 960×672
+laço: arrumar ToolbarItemHostingView<_ViewList_View> 119×36 < NSToolbarItemViewer 127×52 < NSToolbarView 960×52 < NSTitlebarView 960×52 < NSTitlebarContainerView 960×52 < NSThemeFrame 960×672
+   AppKit -[NSView _viewDidChangeAppearance:] + 330
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit +[NSAppearance _performWithCurrentAppearance:usingBlock:] + 68
+   AppKit -[NSView setAppearance:] + 129
+   AppKit __38-[NSToolbarPlatterView initWithFrame:]_block_invoke + 272
+   AppKit -[NSEffectiveAppearanceChangeHandlingView viewDidChangeEffectiveAppearance] + 114
+   AppKit -[NSView _viewDidChangeAppearance:] + 433
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit -[NSView _setSuperview:] + 1539
+   AppKit -[NSView addSubview:] + 189
+   AppKit -[NSView addSubview:positioned:relativeTo:] + 250
+   AppKit -[NSToolbarView layout] + 1441
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2113
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2147
+   AppKit block_destroy_helper + 8549
+   AppKit block_destroy_helper + 10037
+   AppKit ___NSViewLayout_block_invoke + 629
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit _NSViewLayout + 65
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 348
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __56-[NSView _layoutSubtreeIfNeededAndAllowTemporaryEngine:]_block_invoke + 1166
+laço: medir ToolbarItemHostingView<_ViewList_View> 119×36 < NSToolbarItemViewer 127×52 < NSToolbarView 960×52 < NSTitlebarView 960×52 < NSTitlebarContainerView 960×52 < NSThemeFrame 960×672
+   SwiftUI SwiftUIGlueClass + 4248220
+   SwiftUI SwiftUIGlueClass + 4309865
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6127750
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6124597
+   SwiftUI SwiftUIGlueClass + 4250853
+   SwiftUI SwiftUIGlueClass + 4313037
+   SwiftUI SwiftUIGlueClass + 4313379
+   CoreFoundation __CFSetApplyFunction_block_invoke + 18
+   CoreFoundation CFBasicHashApply + 114
+   CoreFoundation CFSetApplyFunction + 168
+   AppKit __reusableDependencyContextForKey_block_invoke + 169
+   CoreFoundation __CFSetApplyFunction_block_invoke + 18
+   CoreFoundation CFBasicHashApply + 114
+   CoreFoundation CFSetApplyFunction + 168
+   AppKit -[NSView setFrameOrigin:] + 585
+   AppKit -[NSToolbarItemViewer setFrameOrigin:] + 116
+   AppKit -[NSView setFrame:] + 340
+   AppKit -[NSToolbarView _layoutItems:withAttributes:] + 587
+   AppKit -[NSToolbarView _layoutDirtyItemViewersAndTileToolbarAndRecalculateKeyViewLoop:] + 4924
+   AppKit -[NSToolbarView layout] + 44
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2113
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2147
+   AppKit block_destroy_helper + 8549
+   AppKit block_destroy_helper + 10037
+   AppKit ___NSViewLayout_block_invoke + 629
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit _NSViewLayout + 65
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 348
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+laço: arrumar ToolbarItemHostingView<_ViewList_View> 134×38 < NSToolbarItemViewer 139×52 < NSToolbarView 960×52 < NSTitlebarView 960×52 < NSTitlebarContainerView 960×52 < NSThemeFrame 960×672
+   SwiftUI SwiftUIGlueClass + 4309865
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6127750
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6124597
+   SwiftUI SwiftUIGlueClass + 4305461
+   AppKit -[NSView _viewDidChangeAppearance:] + 433
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit +[NSAppearance _performWithCurrentAppearance:usingBlock:] + 68
+   AppKit -[NSView setAppearance:] + 129
+   AppKit __38-[NSToolbarPlatterView initWithFrame:]_block_invoke + 272
+   AppKit -[NSEffectiveAppearanceChangeHandlingView viewDidChangeEffectiveAppearance] + 114
+   AppKit -[NSView _viewDidChangeAppearance:] + 433
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit -[NSView _setSuperview:] + 1539
+   AppKit -[NSView addSubview:] + 189
+   AppKit -[NSView addSubview:positioned:relativeTo:] + 250
+   AppKit -[NSToolbarView layout] + 1441
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2113
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2147
+   AppKit block_destroy_helper + 8549
+   AppKit block_destroy_helper + 10037
+   AppKit ___NSViewLayout_block_invoke + 629
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit _NSViewLayout + 65
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 348
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+laço: arrumar ToolbarItemHostingView<_ViewList_View> 36×36 < NSToolbarItemViewer 44×52 < NSToolbarView 960×52 < NSTitlebarView 960×52 < NSTitlebarContainerView 960×52 < NSThemeFrame 960×672
+   AppKit -[NSView _viewDidChangeAppearance:] + 330
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit +[NSAppearance _performWithCurrentAppearance:usingBlock:] + 68
+   AppKit -[NSView setAppearance:] + 129
+   AppKit __38-[NSToolbarPlatterView initWithFrame:]_block_invoke + 272
+   AppKit -[NSEffectiveAppearanceChangeHandlingView viewDidChangeEffectiveAppearance] + 114
+   AppKit -[NSView _viewDidChangeAppearance:] + 433
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit -[NSView _viewDidChangeAppearance:] + 713
+   AppKit +[NSAppearance _performWithCurrentAppearance:usingBlock:] + 68
+   AppKit -[NSView setAppearance:] + 129
+   AppKit block_destroy_helper.41 + 11183
+   AppKit block_destroy_helper.41 + 7837
+   AppKit block_destroy_helper.41 + 2532
+   AppKit block_destroy_helper.13 + 7183
+   AppKit NSDisplayCycleObserverInvoke + 140
+   AppKit NSDisplayCycleFlush + 878
+   QuartzCore _ZN2CA11Transaction19run_commit_handlersE18CATransactionPhase + 95
+   QuartzCore _ZN2CA11Transaction6commitEv + 405
+   QuartzCore _ZN2CA11Transaction25flush_as_runloop_observerEb + 128
+   AppKit stepTransactionFlush + 225
+   UpdateCycle _ZN2UC10DriverCore18continueProcessingEv + 68
+   CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__ + 17
+   CoreFoundation __CFRunLoopDoSource0 + 157
+   CoreFoundation __CFRunLoopDoSources0 + 203
+   CoreFoundation __CFRunLoopRun + 916
+   CoreFoundation _CFRunLoopRunSpecificWithOptions + 496
+   HIToolbox RunCurrentEventLoopInMode + 283
+   HIToolbox ReceiveNextEventCommon + 599
+   HIToolbox _BlockUntilNextEventMatchingListInMode + 37
+   AppKit _DPSBlockUntilNextEventMatchingListInMode + 172
+   AppKit _DPSNextEvent + 800
+   AppKit -[NSApplication(NSEventRouting) _nextEventMatchingEventMask:untilDate:inMode:dequeue:] + 1265
+pelo canto, até o menor: 960×672 (5 vezes: 1683×841 em 20,188 → 1339×704 em 20,325 → 963×672 em 20,357 → 960×672 em 20,357)
+laço: arrumar ToolbarItemHostingView<_ViewList_View> 0×0 < NSToolbarItemViewer 353×52 < NSToolbarView 1880×52 < NSTitlebarView 1880×52 < NSTitlebarContainerView 1880×52 < NSThemeFrame 1880×919
+   SwiftUI SwiftUIGlueClass + 4309865
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6125781
+   SwiftUI SwiftUIGlueClass + 2260416
+   SwiftUI SwiftUIGlueClass + 4353924
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6132972
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6131109
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6131614
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6125622
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 737480
+   AttributeGraph _ZN2AG5Graph7Context11call_updateEv + 265
+   AttributeGraph _ZN2AG5Graph11call_updateEv + 171
+   AttributeGraph _ZN2AG5Graph16update_attributeENS_4data3ptrINS_4NodeEEEj + 71
+   AttributeGraph _ZN2AG5Graph9value_refENS_11AttributeIDEjPK15AGSwiftMetadataRh + 282
+   AttributeGraph AGGraphGetWeakValue + 198
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 749895
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6144590
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6131631
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6123416
+   SwiftUICore _UIKitAddSubview + 1758001
+   AppKit objectdestroyTm + 12937
+   AppKit objectdestroyTm + 8199
+   AppKit -[NSSegmentedCell _rectForSegment:inFrame:] + 90
+   AppKit -[NSSegmentedCell _setMouseTrackingInRect:ofView:withConfiguration:] + 943
+   AppKit -[NSControl _setMouseTrackingForCell:] + 72
+   CoreFoundation __CFNOTIFICATIONCENTER_IS_CALLING_OUT_TO_AN_OBSERVER__ + 137
+   CoreFoundation ___CFXRegistrationPost_block_invoke + 88
+   CoreFoundation _CFXRegistrationPost + 540
+   CoreFoundation _CFXNotificationPost + 769
+   Foundation -[NSNotificationCenter postNotificationName:object:userInfo:] + 82
+   AppKit NSViewHierarchyNoteGeometryInWindowDidChange + 146
+   AppKit NSViewHierarchyNoteGeometryInWindowDidChange + 350
+   AppKit NSViewHierarchyNoteGeometryInWindowDidChange + 350
+   AppKit NSViewHierarchyNoteGeometryInWindowDidChange + 350
+   AppKit NSViewHierarchyNoteGeometryInWindowDidChange + 350
+laço: medir ToolbarItemHostingView<_ViewList_View> 0×0 < NSToolbarItemViewer 353×52 < NSToolbarView 1880×52 < NSTitlebarView 1880×52 < NSTitlebarContainerView 1880×52 < NSThemeFrame 1880×919
+   SwiftUI SwiftUIGlueClass + 4248220
+   SwiftUI SwiftUIGlueClass + 4309865
+   SwiftUICore _UIKitAddSubview + 1761225
+   SwiftUI SwiftUIGlueClass + 6180785
+   SwiftUI SwiftUIGlueClass + 6181575
+   SwiftUICore SwiftUICoreTextAnimationProviderClass + 2941473
+   SwiftUICore SwiftUICoreTextAnimationProviderClass + 2937333
+   SwiftUICore SwiftUICoreTextAnimationProviderClass + 2936720
+   SwiftUI SwiftUIGlueClass + 6181471
+   SwiftUI SwiftUIGlueClass + 6183291
+   SwiftUI SwiftUIGlueClass + 6183333
+   AppKit _NSViewHierarchyDidChangeBackingProperties + 385
+   AppKit -[NSView addSubview:] + 674
+   AppKit -[NSView addSubview:positioned:relativeTo:] + 250
+   AppKit -[NSToolbarView _addView:] + 824
+   AppKit -[NSToolbarView _layoutItems:withAttributes:] + 598
+   AppKit -[NSToolbarView _layoutDirtyItemViewersAndTileToolbarAndRecalculateKeyViewLoop:] + 4924
+   AppKit -[NSToolbarView layout] + 44
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2113
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2147
+   AppKit block_destroy_helper + 8549
+   AppKit block_destroy_helper + 10037
+   AppKit ___NSViewLayout_block_invoke + 629
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit _NSViewLayout + 65
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 348
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+laço: arrumar ToolbarItemHostingView<_ViewList_View> 36×36 < NSToolbarItemViewer 45×52 < NSToolbarView 1880×52 < NSTitlebarView 1880×52 < NSTitlebarContainerView 1880×52 < NSThemeFrame 1880×919
+   AppKit -[NSView(NSConstraintBasedLayoutInternal) _subview:valueOfVariable:didChangeInEngine:] + 146
+   CoreAutoLayout -[NSISVariableObservation emitValueIfNeededWithEngine:] + 255
+   CoreAutoLayout -[NSISEngine performPendingChangeNotifications] + 318
+   AppKit __45-[NSView updateConstraintsForSubtreeIfNeeded]_block_invoke + 264
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView updateConstraintsForSubtreeIfNeeded] + 65
+   CoreAutoLayout -[NSISEngine withBehaviors:performModifications:] + 84
+   AppKit -[NSView(NSConstraintBasedLayoutInternal) _withAutomaticEngineOptimizationDisabled:] + 59
+   AppKit -[NSToolbarItem _itemViewMinSize:maxSize:stretchesContent:] + 849
+   AppKit -[NSToolbarItem minSize] + 99
+   AppKit -[NSToolbarItem _scalableMinSize] + 36
+   AppKit -[NSToolbarItemViewer _configureViewerSize] + 80
+   AppKit -[NSToolbarItemViewer configureForLayoutInDisplayMode:andSizeMode:inToolbarView:] + 1484
+   AppKit -[NSToolbarView _configureItemViewersForLayoutIfNecessary] + 471
+   AppKit -[NSToolbarView _layoutDirtyItemViewersAndTileToolbarAndRecalculateKeyViewLoop:] + 273
+   AppKit -[NSToolbarView layout] + 44
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2113
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2147
+   AppKit block_destroy_helper + 8549
+   AppKit block_destroy_helper + 10037
+   AppKit ___NSViewLayout_block_invoke + 629
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit _NSViewLayout + 65
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 348
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+laço: arrumar ToolbarItemHostingView<_ViewList_View> 36×36 < NSToolbarItemViewer 43×52 < NSToolbarView 1880×52 < NSTitlebarView 1880×52 < NSTitlebarContainerView 1880×52 < NSThemeFrame 1880×919
+   SwiftUI SwiftUIGlueClass + 4309865
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6127750
+   SwiftUICore _IntelligenceSupportMakeSummarySymbol + 6124597
+   SwiftUI SwiftUIGlueClass + 4394863
+   SwiftUI SwiftUIGlueClass + 1621455
+   AppKit -[_NSViewGeometryInWindowConcreteObservation _geometryInWindowDidChange:] + 231
+   CoreFoundation __CFNOTIFICATIONCENTER_IS_CALLING_OUT_TO_AN_OBSERVER__ + 137
+   CoreFoundation ___CFXRegistrationPost_block_invoke + 88
+   CoreFoundation _CFXRegistrationPost + 540
+   CoreFoundation _CFXNotificationPost + 769
+   Foundation -[NSNotificationCenter postNotificationName:object:userInfo:] + 82
+   AppKit NSViewHierarchyNoteGeometryInWindowDidChange + 146
+   AppKit NSViewHierarchyNoteGeometryInWindowDidChange + 350
+   AppKit -[NSView _invalidateFocus] + 56
+   AppKit -[NSView setFrameSize:] + 1726
+   AppKit -[NSToolbarItemViewer setFrameSize:] + 119
+   AppKit -[NSView setFrame:] + 369
+   AppKit -[NSToolbarView _layoutItems:withAttributes:] + 587
+   AppKit -[NSToolbarView _layoutDirtyItemViewersAndTileToolbarAndRecalculateKeyViewLoop:] + 4924
+   AppKit -[NSToolbarView layout] + 44
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2113
+   AppKit __getCGDisplayListGetHashSymbolLoc_block_invoke + 2147
+   AppKit block_destroy_helper + 8549
+   AppKit block_destroy_helper + 10037
+   AppKit ___NSViewLayout_block_invoke + 629
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit _NSViewLayout + 65
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 348
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+   AppKit NSPerformVisuallyAtomicChange + 145
+   AppKit -[NSView _layoutSubtreeWithOldSize:] + 75
+   AppKit __36-[NSView _layoutSubtreeWithOldSize:]_block_invoke + 705
+e de volta: 1880×919 (6 vezes: 1420×795 em 20,234 → 1630×852 em 20,177 → 1872×917 em 20,112 → 1880×919 em 20,110)
+pelo canto, até o menor: 960×672 (3 vezes: 1840×903 em 20,126 → 1192×672 em 20,357 → 960×672 em 20,357)
+e de volta: 1880×919 (4 vezes: 1008×685 em 20,344 → 1344×775 em 20,254 → 1764×888 em 20,141 → 1880×919 em 20,110)
+pelo canto, até o menor: 960×672 (3 vezes: 1793×884 em 20,145 → 1520×776 em 20,253 → 960×672 em 20,357)
+e de volta: 1880×919 (5 vezes: 1219×742 em 20,287 → 1578×838 em 20,191 → 1854×912 em 20,117 → 1880×919 em 20,110)
+pelo canto, até o menor: 960×672 (3 vezes: 1857×910 em 20,119 → 1006×672 em 20,357 → 960×672 em 20,357)
+e de volta: 1880×919 (3 vezes: 1063×700 em 20,329 → 1812×901 em 20,128 → 1880×919 em 20,110)
+pelo canto, até o menor: 960×672 (5 vezes: 1708×851 em 20,178 → 1436×743 em 20,286 → 1035×672 em 20,357 → 960×672 em 20,357)
+e de volta: 1880×919 (8 vezes: 1607×846 em 20,183 → 1789×895 em 20,134 → 1876×918 em 20,111 → 1880×919 em 20,110)
+pelo canto, até o menor: 960×672 (3 vezes: 1731×860 em 20,169 → 1050×672 em 20,357 → 960×672 em 20,357)
+e de volta: 1880×919
+pelo canto, até o menor: 960×672 (3 vezes: 1823×896 em 20,133 → 1378×720 em 20,309 → 960×672 em 20,357)
+e de volta: 1880×919 (5 vezes: 1240×747 em 20,282 → 1534×826 em 20,203 → 1835×907 em 20,122 → 1880×919 em 20,110)
+pelo canto, até o menor: 960×672 (2 vezes: 1637×823 em 20,206 → 960×672 em 20,357)
+e de volta: 1880×919 (2 vezes: 1199×736 em 20,293 → 1880×919 em 20,110)
+pelo canto, até o menor: 960×672 (4 vezes: 1866×913 em 20,116 → 1696×846 em 20,183 → 1257×672 em 20,357 → 960×672 em 20,357)
+e de volta: 1880×919 (5 vezes: 1176×730 em 20,299 → 1446×802 em 20,227 → 1764×888 em 20,141 → 1880×919 em 20,110)
+pelo canto, até o menor: 960×672 (2 vezes: 1574×797 em 20,232 → 960×672 em 20,357)
+e de volta: 1880×919 (3 vezes: 1104×711 em 20,318 → 1789×895 em 20,134 → 1880×919 em 20,110)
+fim
