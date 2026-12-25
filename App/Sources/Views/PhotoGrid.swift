@@ -43,7 +43,7 @@ struct PhotoGrid: View {
             }
             .modifier(GridScrolling(scroll: screen.scroll))
             .onChange(of: GridSize(frame: grid, columns: columns, count: photos.count), initial: true) { _, size in
-                screen.scroll.measured(grid: size.frame, columns: size.columns, count: size.count, spacing: PhotoCellsLayout.rowSpacing, below: bottomSpace) {
+                screen.scroll.measured(GridScroll.Grid(frame: size.frame, columns: size.columns, count: size.count, spacing: PhotoCellsLayout.rowSpacing, below: bottomSpace)) {
                     screen.selection.current.flatMap { current in photos.firstIndex { $0.id == current } }
                 }
             }

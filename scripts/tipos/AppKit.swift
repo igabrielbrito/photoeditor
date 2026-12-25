@@ -213,6 +213,7 @@ public func CFRunLoopGetMain() -> CFRunLoop! { nil }
     public var isHidden = false
     public var needsLayout = false
     public var needsUpdateConstraints = false
+    open func setBoundsOrigin(_ origin: NSPoint) {}
     public var alphaValue: CGFloat = 1
     public var fittingSize: NSSize { .zero }
     public var intrinsicContentSize: NSSize { .zero }

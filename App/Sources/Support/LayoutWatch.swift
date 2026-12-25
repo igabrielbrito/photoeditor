@@ -28,8 +28,8 @@ enum LayoutWatch {
         CFRunLoopAddObserver(CFRunLoopGetMain(), turn, .commonModes)
     }
 
-    private static func trade(_ original: Selector, _ watched: Selector) {
-        guard let original = class_getInstanceMethod(NSView.self, original),
+    fileprivate static func trade(_ original: Selector, _ watched: Selector, in type: AnyClass = NSView.self) {
+        guard let original = class_getInstanceMethod(type, original),
               let watched = class_getInstanceMethod(NSView.self, watched) else { return }
         method_exchangeImplementations(original, watched)
     }
@@ -47,16 +47,43 @@ enum LayoutWatch {
             .joined(separator: " < ")
         guard told.count < 8, told.insert(request.rawValue + path).inserted else { return }
         note?("laço: \(request.rawValue) \(path)")
-        for line in Thread.callStackSymbols.dropFirst(3).prefix(34) {
+        calls(34).split(separator: "\n").forEach { note?("   \($0)") }
+    }
+
+    /// De onde veio o pedido, uma função por linha.
+    fileprivate static func calls(_ count: Int) -> String {
+        Thread.callStackSymbols.dropFirst(4).prefix(count).compactMap { line -> String? in
             // "12  AppKit   0x00000001982b00e4 -[NSWindow …] + 1732"
             let words = line.split(separator: " ")
-            guard let address = words.firstIndex(where: { $0.hasPrefix("0x") }), address > 0 else { continue }
-            note?("   \(words[1..<address].joined(separator: " ")) \(words[(address + 1)...].joined(separator: " ").prefix(170))")
-        }
+            guard let address = words.firstIndex(where: { $0.hasPrefix("0x") }), address > 0 else { return nil }
+            return "\(words[1..<address].joined(separator: " ")) \(words[(address + 1)...].joined(separator: " ").prefix(170))"
+        }.joined(separator: "\n")
+    }
+}
+
+/// EXPERIÊNCIA: quem muda a rolagem de repente, e por qual caminho.
+@MainActor
+enum ScrollWatch {
+    private static var note: ((String) -> Void)?
+
+    static func start(_ note: @escaping (String) -> Void) {
+        self.note = note
+        LayoutWatch.trade(#selector(NSView.setBoundsOrigin(_:)), #selector(NSView.watchedOrigin(_:)), in: NSClipView.self)
+    }
+
+    fileprivate static func moved(_ view: NSView, from old: CGFloat) {
+        guard abs(view.bounds.minY - old) > 3000 else { return }
+        note?("salto de \(Int(old)) para \(Int(view.bounds.minY)): \(LayoutWatch.calls(26))")
     }
 }
 
 private extension NSView {
+    @objc func watchedOrigin(_ origin: NSPoint) {
+        let old = bounds.minY
+        watchedOrigin(origin)
+        if self is NSClipView { ScrollWatch.moved(self, from: old) }
+    }
+
     /// Trocadas com as do AppKit: aqui dentro, o mesmo nome chama a original.
     @objc func watchedLayout(_ needed: Bool) {
         watchedLayout(needed)

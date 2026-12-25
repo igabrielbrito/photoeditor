@@ -26,10 +26,7 @@ final class GridScroll {
     @ObservationIgnored private(set) var window = Window()
     var columns: Int { scale?.columns ?? 0 }
     @ObservationIgnored private var height = 0.0
-    /// A largura das colunas todas.
-    @ObservationIgnored private var width = 0.0
-    /// A altura do conteúdo, contada a partir da grade.
-    @ObservationIgnored private var content = 0.0
+    @ObservationIgnored private var grid = Grid()
     @ObservationIgnored private var scale: GridScale?
     /// O lugar pedido, até a grade chegar nele.
     @ObservationIgnored private var wanted: Place?
@@ -38,6 +35,21 @@ final class GridScroll {
     @ObservationIgnored private var steady: (scale: GridScale, top: Double, height: Double)?
     @ObservationIgnored private var isEven = false
     @ObservationIgnored private var settling: Task<Void, Never>?
+    @ObservationIgnored private var calming: Task<Void, Never>?
+
+    /// A grade, medida no conteúdo da rolagem.
+    struct Grid {
+        /// Onde as células ficam.
+        var frame = CGRect.zero
+        var columns = 0
+        var count = 0
+        /// O espaço entre duas linhas.
+        var spacing = 0.0
+        /// O espaço depois da última linha.
+        var below = 0.0
+
+        var bottom: Double { Double(frame.maxY) + below }
+    }
 
     /// O SwiftUI conta `scrollTo(y:)` de debaixo das barras ou da borda da
     /// janela? Não está escrito em lugar nenhum: `hasArrived` confere.
@@ -52,32 +64,59 @@ final class GridScroll {
 
     // MARK: - Medidas
 
+    /// EXPERIÊNCIA: quem leva a grade para onde.
+    static var trace: ((String) -> Void)?
+
     func moved(to window: Window) {
+        if abs(window.top - self.window.top) > 400 || abs(window.content - self.window.content) > 1 { Self.trace?("y=\(Int(window.top)) h=\(Int(window.content)) grid=\(Int(grid.bottom))") }
         self.window = window
-        refresh()
-        if let scale, abs(window.content - content) < 2 { steady = (scale, window.top, height) }
+        measure()
+        keepPlace()
     }
 
     func measured(height: Double) {
         self.height = height
-        refresh()
+        measure()
     }
 
-    /// - Parameters:
-    ///   - frame: onde as células ficam no conteúdo.
-    ///   - spacing: o espaço entre duas linhas.
-    ///   - below: o espaço depois da última linha.
-    ///   - selected: o lugar da foto escolhida.
-    func measured(grid frame: CGRect, columns: Int, count: Int, spacing: Double, below: Double, selected: () -> Int?) {
-        let rows = max(1, (count + columns - 1) / max(1, columns))
+    /// - Parameter selected: o lugar da foto escolhida.
+    func measured(_ grid: Grid, selected: () -> Int?) {
         // A janela, o painel ou as miniaturas mudaram de tamanho.
-        let isResized = scale?.count == count && (scale?.columns != columns || abs(Double(frame.width) - width) > 0.5)
-        width = Double(frame.width)
-        content = Double(frame.maxY) + below
-        scale = GridScale(top: Double(frame.minY), row: (Double(frame.height) + spacing) / Double(rows), columns: columns, count: count)
-        refresh()
+        let isResized = scale != nil && self.grid.count == grid.count
+            && (self.grid.columns != grid.columns || abs(self.grid.frame.width - grid.frame.width) > 0.5)
+        Self.trace?("grid=\(Int(grid.frame.width))×\(Int(grid.frame.height)) y=\(Int(grid.frame.minY)) c=\(grid.columns) n=\(grid.count) \(isResized ? "RESIZED" : "")")
+        self.grid = grid
+        measure()
         if isResized, let place = wanted ?? place(keeping: selected()) { go(to: place) }
+        keepPlace()
     }
+
+    /// A altura de uma linha sai do tamanho do conteúdo, que a rolagem informa a
+    /// cada passo. O tamanho da grade só vale quando tudo cabe na janela: com o
+    /// Mac ocupado, o SwiftUI pode não avisar da última mudança dele, e a linha
+    /// do tempo ficaria apontando para outras fotos.
+    private func measure() {
+        guard grid.columns > 0 else { return }
+        let rows = Double(max(1, (grid.count + grid.columns - 1) / grid.columns)), top = Double(grid.frame.minY)
+        let whole = window.content > height + 1 ? window.content - grid.below - top : Double(grid.frame.height)
+        let scale = GridScale(top: top, row: (whole + grid.spacing) / rows, columns: grid.columns, count: grid.count)
+        self.scale = scale
+        guard height > 0 else { return }
+        let now = scale.visible(from: window.top, height: height)
+        if now != visible { visible = now }
+    }
+
+    private func keepPlace() {
+        calming?.cancel()
+        guard abs(window.content - grid.bottom) >= 2 else { return remember() }
+        // Uma das medidas ainda está para chegar. Se não vier, vale o que há.
+        calming = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            if !Task.isCancelled { self?.remember() }
+        }
+    }
+
+    private func remember() { steady = scale.map { ($0, window.top, height) } }
 
     /// A foto escolhida fica onde estava. Sem ela à vista, a do meio continua
     /// no meio (e o topo continua no topo).
@@ -89,12 +128,6 @@ final class GridScroll {
         return .center((shown.lowerBound + shown.upperBound) / 2)
     }
 
-    private func refresh() {
-        guard let scale, height > 0 else { return }
-        let now = scale.visible(from: window.top, height: height)
-        if now != visible { visible = now }
-    }
-
     // MARK: - Ir para outro lugar
 
     /// Põe este lugar da grade no meio da janela.
@@ -102,16 +135,21 @@ final class GridScroll {
 
     private func go(to place: Place) {
         guard scale != nil, height > 0 else { return }
+        Self.trace?("ask \(place)")
         wanted = place
         go()
         settling?.cancel()
         settling = Task { [weak self] in
             // A grade só mede as linhas quando passa por elas: num pulo grande,
             // o conteúdo muda de tamanho no caminho, e ela para em outro lugar.
-            for _ in 0..<3 {
+            // Só terminou quando chegou e o tamanho não mudou mais.
+            var last = -1.0
+            for _ in 0..<8 {
                 try? await Task.sleep(for: .milliseconds(150))
-                guard !Task.isCancelled, let self, !self.hasArrived() else { return }
-                self.go()
+                guard !Task.isCancelled, let self else { return }
+                let content = self.window.content
+                if !self.hasArrived() { self.go() } else if content == last { break }
+                last = content
             }
             self?.wanted = nil
         }
@@ -119,6 +157,7 @@ final class GridScroll {
 
     /// Você rolou a grade ou andou pelas fotos: o lugar pedido antes não vale mais.
     func letGo() {
+        Self.trace?("letGo")
         settling?.cancel()
         wanted = nil
     }
@@ -135,6 +174,7 @@ final class GridScroll {
         guard let target else { return }
         // Pedir o mesmo lugar duas vezes não faria a grade voltar para ele.
         isEven.toggle()
+        Self.trace?("scrollTo \(Int(target))")
         position.scrollTo(y: target - (Self.countsFromTheEdge ? window.inset : 0) + (isEven ? 0.01 : 0))
     }
 
@@ -145,9 +185,7 @@ final class GridScroll {
             Self.countsFromTheEdge.toggle()
             return false
         }
-        guard scale.isClose(window.top, to: target) else { return false }
-        wanted = nil
-        return true
+        return scale.isClose(window.top, to: target)
     }
 }
 
