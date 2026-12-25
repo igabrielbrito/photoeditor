@@ -22,8 +22,8 @@ final class EventConclusionTests: XCTestCase {
         XCTAssertEqual(conclusion.add(.init(of: session.summary)), [])
         session.conclusion = conclusion
         XCTAssertTrue(session.isConcluded)
-        XCTAssertEqual(session.conclusion?.latest?.kept, session.summary.kept)
-        session.conclusion?.reopenedAt = Date()
+        XCTAssertEqual(session.conclusion?.current?.kept, session.summary.kept)
+        session.conclusion?.reopen()
         XCTAssertFalse(session.isConcluded)
         XCTAssertTrue(session.isReopened)
         _ = session.conclusion?.add(.init(of: session.summary))

@@ -109,8 +109,17 @@ final class FakeAnalyzer: PhotoAnalyzing, @unchecked Sendable {
         analysis.tone = ToneStats(p5: 0.05, p50: 0.3, p95: 0.8, localContrast: 0.1, haze: 0.1, brightLights: 0, coloredLights: 0)
         analysis.meteringVersion = 2
         analysis.printRevision = FeaturePrint.revision
+        if id.hasPrefix(secondCamera) {
+            // Outra pessoa, com o relógio 90 segundos adiantado.
+            analysis.cameraModel = "Canon EOS 6D"
+            analysis.cameraSerial = "0123456"
+            analysis.captureDate?.addTimeInterval(90)
+        }
         return analysis
     }
+
+    /// As fotos com este começo no nome são de outra câmera (veja `Stage.shoot`).
+    static let secondCamera = "SIX"
 
     func refineFocus(_ url: URL, analysis: PhotoAnalysis) -> PhotoAnalysis? { analysis }
 }
@@ -257,9 +266,9 @@ final class Stage {
 
     /// Fotografa: põe arquivos novos no cartão.
     @discardableResult
-    func shoot(_ count: Int, from first: Int = 1, folder: String = "100CANON") throws -> [String] {
+    func shoot(_ count: Int, from first: Int = 1, folder: String = "100CANON", camera: String = "IMG") throws -> [String] {
         let names = try (first..<(first + count)).map { index -> String in
-            let name = String(format: "IMG_%04ld.CR2", index)
+            let name = camera + String(format: "_%04ld.CR2", index)
             let url = card.appendingPathComponent("\(folder)/\(name)")
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data("\(folder)/\(name) \(String(repeating: "x", count: index % 40))".utf8).write(to: url)

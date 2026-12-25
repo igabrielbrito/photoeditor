@@ -69,7 +69,7 @@ final class NoticesTests: XCTestCase {
         XCTAssertEqual(notices.map(\.id), ["clocks"])
         XCTAssertTrue(notices[0].text.hasPrefix("As horas das câmeras não combinam: 5D Mark III das "), notices[0].text)
         XCTAssertTrue(notices[0].text.contains(", R50 das "), notices[0].text)
-        XCTAssertNil(notices[0].action)
+        XCTAssertEqual(notices[0].action, "Acertar…")
         model.acceptClocks(id)
         XCTAssertEqual(model.notices(for: model.session(id)!), [])
     }

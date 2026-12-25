@@ -135,7 +135,8 @@ extension AppModel {
         // As fotos em que você mexeu aqui enquanto ele lia ficam com a sua
         // decisão: a próxima gravação confere cada uma.
         let news = found.filter { sidecarRequests[id]?.touched($0.key, since: mark) != true }
-        guard !news.isEmpty, !isBusy(id), let now = session(id), now.isLoaded, let output = profile(of: now)?.output else { return }
+        // Um evento concluído não muda com as notas dadas depois (elas entram se você voltar a editar).
+        guard !news.isEmpty, !isBusy(id), let now = session(id), now.isLoaded, !now.isConcluded, let output = profile(of: now)?.output else { return }
         let decisions = update(id) { $0.merge(lightroom: news, output: output) } ?? []
         guard !decisions.isEmpty else { return }
         log.write("\(ActivityLog.label(id)): \(decisions.count) decisões vieram do Lightroom")

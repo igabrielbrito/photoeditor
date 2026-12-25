@@ -454,6 +454,13 @@ public extension Format {
         return shortDay(date)
     }
 
+    /// "hoje às 22:10", "ontem às 22:10", "em 12 de dez. de 2026 às 22:10"
+    static func moment(_ date: Date) -> String {
+        let calendar = Calendar.current
+        let isRecent = calendar.isDateInToday(date) || calendar.isDateInYesterday(date)
+        return "\(isRecent ? "" : "em ")\(relativeDay(date)) às \(time(date))"
+    }
+
     /// "hoje", "ontem", "12 de dez. de 2026"
     static func relativeDay(_ date: Date) -> String {
         let calendar = Calendar.current

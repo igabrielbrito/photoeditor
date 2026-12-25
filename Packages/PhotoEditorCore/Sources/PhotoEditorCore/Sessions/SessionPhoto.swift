@@ -28,7 +28,7 @@ public struct SessionPhoto: Identifiable, Equatable, Sendable {
     /// Destaque escolhido por você (nil = o app decide).
     public var highlight: Bool?
     /// Quanto somar à hora da câmera, em segundos. Vem do evento (ver
-    /// `ImportSession.clocks`) e não é salvo com a foto.
+    /// `ImportSession.clocks`), e é refeito quando ele abre.
     public var clockOffset: Double = 0
 
     public init(id: String, analysis: PhotoAnalysis? = nil, decision: CullDecision? = nil, plan: EditPlan? = nil, override: Verdict? = nil, writtenSidecarHash: String? = nil, error: String? = nil, preferredVersion: EditAlternative.Reason? = nil, alternativeFile: String? = nil, alternativeSidecarHash: String? = nil) {

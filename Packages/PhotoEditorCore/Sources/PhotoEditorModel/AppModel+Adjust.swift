@@ -54,6 +54,7 @@ public extension AppModel {
     /// Refaz a seleção e a pré-edição com o perfil de agora. As suas decisões
     /// ficam, e as fotos editadas no Lightroom só mudam se você pedir.
     func reprocess(_ id: UUID, replacingEdits: Bool = false) {
+        guard canEdit(id, orThen: { [weak self] in self?.reprocess(id, replacingEdits: replacingEdits) }) else { return }
         replan(id, name: "Refazer Evento", selecting: true, replacingEdits: replacingEdits) { [weak self] report in
             guard report.protected > 0, !replacingEdits else { return }
             self?.alert = AppAlert(
@@ -80,6 +81,7 @@ public extension AppModel {
     /// Troca o perfil, o estilo, a intensidade ou o recorte do evento e refaz a
     /// pré-edição. Nada disso muda o perfil (nem o que ele aprende).
     func applyEditing(_ choice: EditChoice, to id: UUID, replacingEdits: Bool = false, group: UUID? = nil) {
+        guard canEdit(id, orThen: { [weak self] in self?.applyEditing(choice, to: id, replacingEdits: replacingEdits, group: group) }) else { return }
         guard canAdjust(id), let session = session(id), let newProfile = profile(choice.profileID) else { return }
         remember(id)
         let oldProfile = profile(session.profileID) ?? session.profileSnapshot
@@ -112,6 +114,7 @@ public extension AppModel {
     /// Refaz só a seleção do evento com outras configurações (usa a análise
     /// guardada, então é rápido). Suas decisões não mudam.
     func applyCulling(_ settings: CullingSettings, to id: UUID, name: String = "Ajustar Seleção", group: UUID? = nil) {
+        guard canEdit(id, orThen: { [weak self] in self?.applyCulling(settings, to: id, name: name, group: group) }) else { return }
         guard canAdjust(id), let session = session(id), let profile = profile(of: session) else { return }
         remember(id)
         update(id) { event in
@@ -142,7 +145,8 @@ extension AppModel {
     /// Dá para mudar os ajustes do evento agora?
     private func canAdjust(_ id: UUID) -> Bool {
         guard let session = session(id), session.isLoaded, session.status == .ready, !isBusy(id) else { return false }
-        return true
+        // Num evento concluído, nem o que o app faz sozinho muda as fotos.
+        return !session.isConcluded
     }
 
     /// Guarda as escolhas de antes, para desfazer (o primeiro ajuste que ainda não terminou vale).

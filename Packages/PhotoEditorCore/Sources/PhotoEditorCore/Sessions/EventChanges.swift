@@ -19,6 +19,7 @@ public extension ImportSession {
             before.append(old)
             // A capa foi rejeitada, ou uma foto melhor voltou.
             if old.verdict != photos[index].verdict, old.id == summary.cover || old.verdict == .reject { coverChanged = true }
+            if old.isHighlight != photos[index].isHighlight { coverChanged = true }
         }
         if coverChanged { summary.cover = EventSummary.cover(of: photos) }
         return before
@@ -79,7 +80,9 @@ public extension ImportSession {
     func changingSides(with decided: [SessionPhoto]) -> [String] {
         let fresh = Dictionary(decided.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return photos.filter { photo in
-            guard photo.override == nil, let old = photo.decision, let new = fresh[photo.id]?.decision else { return false }
+            guard photo.override == nil, let old = photo.decision, var new = fresh[photo.id]?.decision else { return false }
+            // O destaque é seu: a conta não muda.
+            if photo.highlight != nil { new.isHighlight = old.isHighlight }
             return !old.isOnTheSameSide(as: new)
         }.map(\.id)
     }

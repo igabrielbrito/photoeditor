@@ -29,26 +29,54 @@ public struct EventConclusion: Equatable, Sendable {
     public static let maximumVersions = 10
 
     /// Da mais antiga para a mais nova.
-    public var versions: [Version]
+    public private(set) var versions: [Version]
+    /// A versão em que o evento foi fechado pela última vez.
+    public private(set) var currentID: UUID?
     /// Quando você voltou a editar (nil = o evento está fechado).
-    public var reopenedAt: Date?
+    public private(set) var reopenedAt: Date?
 
-    public init(versions: [Version], reopenedAt: Date? = nil) {
+    public init(versions: [Version] = [], currentID: UUID? = nil, reopenedAt: Date? = nil) {
         self.versions = versions
+        self.currentID = currentID ?? versions.last?.id
         self.reopenedAt = reopenedAt
     }
 
-    public var latest: Version? { versions.last }
+    /// A versão em que o evento está fechado (ou estava, quando você voltou a editar).
+    public var current: Version? { currentID.flatMap(version) ?? versions.last }
     /// Nada muda sem você confirmar.
-    public var isLocked: Bool { reopenedAt == nil && !versions.isEmpty }
+    public var isLocked: Bool { reopenedAt == nil && current != nil }
 
-    /// Conclui de novo. Devolve as versões que deixaram de caber.
+    public func version(_ id: UUID) -> Version? { versions.first { $0.id == id } }
+
+    /// Conclui (de novo). Devolve as versões que deixaram de caber.
     public mutating func add(_ version: Version) -> [Version] {
         versions.append(version)
-        reopenedAt = nil
+        close(at: version.id)
         let old = versions.dropLast(Self.maximumVersions)
         versions = Array(versions.suffix(Self.maximumVersions))
         return Array(old)
+    }
+
+    /// Você voltou a editar.
+    public mutating func reopen(at date: Date = Date()) { reopenedAt = date }
+
+    /// O evento está igual a esta versão, e fechado.
+    public mutating func close(at id: UUID) {
+        currentID = id
+        reopenedAt = nil
+    }
+
+    /// Fechado em qual versão, ou aberto de novo desde quando.
+    public struct State: Equatable, Sendable {
+        var currentID: UUID?
+        var reopenedAt: Date?
+        public var isOpen: Bool { reopenedAt != nil }
+    }
+
+    /// Trocar o estado não mexe nas versões guardadas.
+    public var state: State {
+        get { State(currentID: currentID, reopenedAt: reopenedAt) }
+        set { (currentID, reopenedAt) = (newValue.currentID, newValue.reopenedAt) }
     }
 }
 
@@ -68,11 +96,11 @@ extension EventConclusion.Version: Codable {
 }
 
 extension EventConclusion: Codable {
-    enum CodingKeys: String, CodingKey { case versions, reopenedAt }
+    enum CodingKeys: String, CodingKey { case versions, currentID, reopenedAt }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(versions: c.items(.versions) ?? [], reopenedAt: c.optional(.reopenedAt))
+        self.init(versions: c.items(.versions) ?? [], currentID: c.optional(.currentID), reopenedAt: c.optional(.reopenedAt))
     }
 }
 
@@ -81,7 +109,7 @@ public extension ImportSession {
     var isConcluded: Bool { conclusion?.isLocked == true }
 
     /// O evento foi concluído alguma vez, e você voltou a editar.
-    var isReopened: Bool { conclusion.map { !$0.isLocked && !$0.versions.isEmpty } ?? false }
+    var isReopened: Bool { conclusion.map { !$0.isLocked && $0.current != nil } ?? false }
 
     /// Tudo o que você e o app escolheram neste evento agora: serve para
     /// guardar e para voltar (a análise e o que está nos XMP ficam de fora).

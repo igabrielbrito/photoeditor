@@ -77,6 +77,26 @@ public final class Preferences {
         didSet { defaults.set(finishedSetup, forKey: "finishedSetup") }
     }
 
+    /// Quanto a mão precisa andar para decidir uma foto na revisão.
+    public var gestureSensitivity: GestureSensitivity {
+        didSet { defaults.set(gestureSensitivity.rawValue, forKey: "gestureSensitivity") }
+    }
+
+    /// Decidir na revisão só movendo o ponteiro, sem clicar.
+    public var decidesWithPointer: Bool {
+        didSet { defaults.set(decidesWithPointer, forKey: "reviewMouseGestures") }
+    }
+
+    /// A linha do tempo em cima das fotos do evento.
+    public var showsTimeline: Bool {
+        didSet { defaults.set(showsTimeline, forKey: "showsTimeline") }
+    }
+
+    /// Quem fotografa com cada câmera, com o último nome que você deu.
+    public var photographers: [String: String] {
+        didSet { defaults.set(photographers, forKey: "photographers") }
+    }
+
     /// - Parameter defaults: onde guardar (os testes usam um separado).
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -94,6 +114,10 @@ public final class Preferences {
         keepDownloaded = defaults.object(forKey: "keepDownloaded") as? Bool ?? true
         showMenuBarIcon = defaults.object(forKey: "showMenuBarIcon") as? Bool ?? true
         finishedSetup = defaults.bool(forKey: "finishedSetup")
+        gestureSensitivity = (defaults.object(forKey: "gestureSensitivity") as? Int).flatMap(GestureSensitivity.init(rawValue:)) ?? .balanced
+        decidesWithPointer = defaults.object(forKey: "reviewMouseGestures") as? Bool ?? true
+        showsTimeline = defaults.object(forKey: "showsTimeline") as? Bool ?? true
+        photographers = defaults.dictionary(forKey: "photographers") as? [String: String] ?? [:]
     }
 
     /// Copia as preferências de outro canal que ainda não foram escolhidas aqui.

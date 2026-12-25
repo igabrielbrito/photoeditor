@@ -168,12 +168,15 @@ public struct EventVersion: Sendable, Equatable {
     public var edits: Edits?
     /// Traz de volta também o que você decidiu em cada foto (uma versão concluída).
     public var isWhole: Bool
+    /// O evento também fecha (ou abre) como estava (nil = continua como está).
+    public var conclusion: EventConclusion.State?
 
-    public init(choices: EventChoices, photos: [SessionPhoto], edits: Edits? = nil, isWhole: Bool = false) {
+    public init(choices: EventChoices, photos: [SessionPhoto], edits: Edits? = nil, isWhole: Bool = false, conclusion: EventConclusion.State? = nil) {
         self.choices = choices
         self.photos = photos
         self.edits = edits
         self.isWhole = isWhole
+        self.conclusion = conclusion
     }
 
     /// Dois passos seguidos viram um: vale o mais antigo de cada foto.
@@ -189,8 +192,13 @@ public struct EventVersion: Sendable, Equatable {
 public extension ImportSession {
     /// O evento volta ao que era. Devolve como ele estava, para refazer.
     mutating func apply(_ version: EventVersion, keeping edited: Set<String> = []) -> EventVersion {
-        let choices = EventChoices(self)
+        var inverse = EventVersion(choices: EventChoices(self), photos: [], isWhole: version.isWhole)
+        if let state = version.conclusion {
+            inverse.conclusion = conclusion?.state
+            conclusion?.state = state
+        }
         restore(version.choices)
-        return EventVersion(choices: choices, photos: restore(version.photos, keeping: edited, isWhole: version.isWhole), isWhole: version.isWhole)
+        inverse.photos = restore(version.photos, keeping: edited, isWhole: version.isWhole)
+        return inverse
     }
 }

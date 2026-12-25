@@ -7,6 +7,10 @@ public enum UndoChange: Sendable {
     case decisions([PhotoDecision])
     /// A versão da edição que você escolheu em cada foto.
     case versions([PhotoVersion])
+    /// Os destaques que você marcou.
+    case highlights([PhotoHighlight])
+    /// Os relógios das câmeras.
+    case clocks([String: Double])
     /// Ajustes do evento, com a seleção e a edição que as fotos tinham.
     case event(EventVersion)
     /// Traz de volta um evento tirado da lista (a pasta dele está guardada aqui).
@@ -24,6 +28,20 @@ public enum UndoChange: Sendable {
     var isCalculated: Bool {
         if case .event = self { return true }
         return false
+    }
+
+    /// Desfazer isto já deixa aberto um evento concluído.
+    var opensTheEvent: Bool {
+        if case let .event(version) = self { return version.conclusion?.isOpen == true }
+        return false
+    }
+
+    /// Muda as fotos do evento (e um evento concluído pergunta antes).
+    var changesPhotos: Bool {
+        switch self {
+        case .decisions, .versions, .highlights, .clocks, .event: return true
+        case .bringBack, .remove, .restoreProfile, .deleteProfile, .lesson: return false
+        }
     }
 }
 
@@ -45,8 +63,9 @@ public extension AppModel {
     func redo() { enqueueUndo { await $0.redoNow() } }
 
     /// Desfaz e espera terminar. Devolve o que foi desfeito.
+    /// - Parameter confirmed: você já disse que quer mudar um evento concluído.
     @discardableResult
-    func undoNow() async -> UndoneStep? {
+    func undoNow(confirmed: Bool = false) async -> UndoneStep? {
         // Um ajuste que ainda está sendo calculado: basta parar.
         if let (id, calculation) = unfinishedAdjustment {
             cancelCalculation(of: id)
@@ -54,12 +73,12 @@ public extension AppModel {
             lastUndone = step
             return step
         }
-        return await move(from: \.next) { $0.undid($1, inverse: $2) }
+        return await move(from: \.next, confirmed: confirmed, again: { await $0.undoNow(confirmed: true) }) { $0.undid($1, inverse: $2) }
     }
 
     @discardableResult
-    func redoNow() async -> UndoneStep? {
-        await move(from: \.nextRedo) { $0.redid($1, inverse: $2) }
+    func redoNow(confirmed: Bool = false) async -> UndoneStep? {
+        await move(from: \.nextRedo, confirmed: confirmed, again: { await $0.redoNow(confirmed: true) }) { $0.redid($1, inverse: $2) }
     }
 }
 
@@ -89,11 +108,14 @@ extension AppModel {
         }
     }
 
-    private func move(from next: KeyPath<UndoHistory<UndoChange>, UndoStep?>, _ commit: (inout UndoHistory<UndoChange>, UndoStep, UndoChange?) -> Void) async -> UndoneStep? {
+    /// - Parameter again: se o evento foi concluído, isto acontece depois de você confirmar.
+    private func move(from next: KeyPath<UndoHistory<UndoChange>, UndoStep?>, confirmed: Bool, again: @escaping @MainActor (AppModel) async -> Void, _ commit: (inout UndoHistory<UndoChange>, UndoStep, UndoChange?) -> Void) async -> UndoneStep? {
         guard let step = history[keyPath: next] else {
             mac.beep()
             return nil
         }
+        if let id = step.event, step.change.changesPhotos, !confirmed,
+           !canEdit(id, reopens: !step.change.opensTheEvent, orThen: { [weak self] in self?.enqueueUndo(again) }) { return nil }
         if let id = step.event, session(id) != nil {
             await loadPhotos(of: id)
             // A análise está usando o evento: os ajustes esperam ela terminar.
@@ -113,7 +135,7 @@ extension AppModel {
                 // Conferir é a última coisa antes de mudar o evento. Um ajuste
                 // que você começou enquanto isso também vale mais que este passo.
                 isNext = history[keyPath: next]?.id == step.id && calculations[id]?.isResumed ?? true
-                if isNext { applied = await apply(version, to: id, keeping: edited) }
+                if isNext, let inverse = await apply(version, to: id, keeping: edited) { applied = (.event(inverse), version.isWhole ? [] : version.photos.map(\.id)) }
             }
         } else if isNext {
             applied = await apply(step)
@@ -144,6 +166,15 @@ extension AppModel {
             let versions = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             let before = changeVersion(of: Set(versions.keys), in: id) { photo in versions[photo.id]?.apply(to: &photo) }
             return (.versions(before.map(PhotoVersion.init)), old.map(\.id))
+        case let .highlights(old):
+            guard let id = step.event, session(id)?.isLoaded == true else { return nil }
+            let versions = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let before = changeHighlights(Set(versions.keys), in: id) { photo in versions[photo.id]?.apply(to: &photo) }
+            return (.highlights(before.map(PhotoHighlight.init)), old.count == 1 ? old.map(\.id) : [])
+        case let .clocks(old):
+            guard let id = step.event, let session = session(id), session.isLoaded else { return nil }
+            applyClocks(old, to: id)
+            return (.clocks(session.clocks), [])
         case .event:
             return nil // Ver `move`.
         case let .bringBack(id, folder):
@@ -179,7 +210,8 @@ extension AppModel {
     }
 
     /// O evento volta a ter os ajustes, a seleção e a edição de antes, e os XMP também.
-    private func apply(_ version: EventVersion, to id: UUID, keeping edited: Set<String>) async -> (inverse: UndoChange, photos: [String])? {
+    /// Devolve como ele estava (nil = não dá mais).
+    func apply(_ version: EventVersion, to id: UUID, keeping edited: Set<String>) async -> EventVersion? {
         guard let session = session(id), session.isLoaded, var inverse = update(id, { $0.apply(version, keeping: edited) }) else { return nil }
         update(id) { $0.lastActivityAt = Date() }
         // O que o app estava terminando sozinho recomeça, com as escolhas que voltaram.
@@ -188,7 +220,13 @@ extension AppModel {
             again.join(running)
             calculate(id, again)
         }
-        if version.choices.profileID != session.profileID { moveLessons(of: id) }
+        if version.choices.profileID != session.profileID {
+            moveLessons(of: id)
+        } else if version.isWhole {
+            // As suas decisões também voltaram: são elas que ensinam o app.
+            update(id) { $0.reviewsChanged = true }
+            learnLater(id)
+        }
         switch version.edits {
         case let .restore(ids, folder):
             // Os arquivos que você tinha editado no Lightroom voltam como eram,
@@ -211,9 +249,19 @@ extension AppModel {
                 self?.queueSidecars(id, ids: nil, delay: .zero)
             }
         case nil:
-            queueSidecars(id, ids: nil, delay: .milliseconds(300))
+            // Nas que você editou no Lightroom, as estrelas acompanham o que voltou.
+            queueSidecars(id, ids: nil, decided: version.isWhole ? marksChanged(from: inverse.photos, in: id) : [], delay: .milliseconds(300))
         }
         flashWorkGlow()
-        return (.event(inverse), version.photos.map(\.id))
+        return inverse
+    }
+
+    /// Entre estas (como eram), as que agora pedem outra marca no Lightroom.
+    private func marksChanged(from before: [SessionPhoto], in id: UUID) -> Set<String> {
+        let now = Dictionary((session(id)?.photos ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return Set(before.filter { old in
+            guard let photo = now[old.id] else { return false }
+            return photo.verdict != old.verdict || (photo.isHighlight != old.isHighlight && photo.written?.hasYourStars != true)
+        }.map(\.id))
     }
 }

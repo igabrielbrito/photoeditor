@@ -48,11 +48,16 @@ public struct AppAlert: Identifiable {
     public var message: String
     /// Vazio = só "OK".
     public var buttons: [Button]
+    /// Aparece na revisão deste evento (nil = na janela principal).
+    public var review: UUID?
+    /// Pergunta se você quer voltar a editar este evento, que foi concluído.
+    var editing: UUID?
 
-    public init(title: String, message: String, buttons: [Button] = []) {
+    public init(title: String, message: String, buttons: [Button] = [], review: UUID? = nil) {
         self.title = title
         self.message = message
         self.buttons = buttons
+        self.review = review
     }
 }
 
@@ -200,6 +205,8 @@ public final class AppModel {
     public var reviewRequests: [UUID: ReviewRequest] = [:]
     /// Eventos refazendo a seleção ou a pré-edição em segundo plano.
     public internal(set) var replanning: Set<UUID> = []
+    /// Eventos sendo concluídos agora.
+    public internal(set) var concluding: Set<UUID> = []
 
     // Lightroom
     /// Fotos de cada evento editadas no Lightroom depois do último aprendizado.
@@ -367,6 +374,16 @@ public final class AppModel {
         }
     }
     private var shownAlert: AppAlert?
+
+    /// A pergunta de um evento concluído já está na tela (ou é a próxima)?
+    func isAskingToEdit(_ id: UUID) -> Bool { ([shownAlert].compactMap { $0 } + waitingAlerts).contains { $0.editing == id } }
+
+    /// A janela de revisão fechou com uma pergunta aberta: ela não vale mais, e
+    /// os avisos seguintes não ficam presos atrás dela.
+    public func dismissQuestion(inReviewOf id: UUID) {
+        waitingAlerts.removeAll { $0.review == id }
+        if shownAlert?.review == id { alert = nil }
+    }
 
     private func showNextAlert() {
         guard shownAlert == nil, !waitingAlerts.isEmpty else { return }

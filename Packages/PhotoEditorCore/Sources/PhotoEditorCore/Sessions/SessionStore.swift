@@ -429,8 +429,10 @@ public final class SessionStore: @unchecked Sendable {
 
     // MARK: - Versões concluídas
 
+    func versionsFolder(of id: UUID) -> URL { folder(for: id).appendingPathComponent("versions", isDirectory: true) }
+
     private func versionFile(_ version: UUID, of id: UUID) -> URL {
-        folder(for: id).appendingPathComponent("versions", isDirectory: true).appendingPathComponent("\(version.uuidString).json")
+        versionsFolder(of: id).appendingPathComponent("\(version.uuidString).json")
     }
 
     /// Guarda o evento como ele está agora. Nada mais no app mexe nesse arquivo.

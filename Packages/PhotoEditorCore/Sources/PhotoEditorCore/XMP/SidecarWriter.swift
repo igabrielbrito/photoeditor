@@ -44,6 +44,9 @@ public struct WrittenSidecar: Equatable, Codable, Sendable {
     /// A nota e o rótulo que o app tinha pedido.
     var requested: Marks { appMarks ?? Marks(rating: rating, label: label) }
 
+    /// As estrelas do arquivo são suas (dadas no Lightroom), e não as do app.
+    public var hasYourStars: Bool { (rating ?? 0) != (requested.rating ?? 0) }
+
     /// O XMP novo do app pede o mesmo que da última vez?
     public func matches(_ sidecar: Sidecar) -> Bool {
         develop == DevelopComparison.fingerprint(sidecar.settings) && requested == sidecar.marks

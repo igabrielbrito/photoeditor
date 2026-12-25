@@ -170,6 +170,10 @@ public extension AppModel {
 
         // Trabalhar numa pasta que já é de um evento: são as fotos novas dele.
         if let known = order.appendTo ?? (copies ? nil : event(at: source)?.id), let session = session(known) {
+            guard canEdit(known, orThen: { [weak self] in self?.startImport(order) }) else {
+                selection = .session(known)
+                return nil
+            }
             update(known) { session in
                 session.addTimings { $0.parts += 1 }
                 session.lastActivityAt = Date()
@@ -241,6 +245,7 @@ public extension AppModel {
     ///   - all: todas as fotos (false = só as analisadas por uma versão antiga do app).
     ///   - replacingEdits: atualiza também as que você editou no Lightroom (o arquivo de antes fica guardado).
     func reanalyze(_ id: UUID, all: Bool = false, replacingEdits: Bool = false) {
+        guard canEdit(id, orThen: { [weak self] in self?.reanalyze(id, all: all, replacingEdits: replacingEdits) }) else { return }
         guard !isBusy(id), let session = session(id), folderExists(session) else { return }
         Task { [weak self] in
             guard let self, await self.loadPhotos(of: id), !self.isBusy(id) else { return }
@@ -257,6 +262,7 @@ public extension AppModel {
 
     /// Tenta de novo as fotos que não abriram na análise.
     func retryFailed(_ id: UUID) {
+        guard canEdit(id, orThen: { [weak self] in self?.retryFailed(id) }) else { return }
         guard !isBusy(id), let session = session(id), folderExists(session) else { return }
         Task { [weak self] in
             guard let self, await self.loadPhotos(of: id), !self.isBusy(id) else { return }

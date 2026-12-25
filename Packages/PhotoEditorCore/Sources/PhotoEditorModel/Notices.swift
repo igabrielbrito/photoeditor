@@ -31,6 +31,10 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     case lesson(EventLesson)
     /// Analisadas por uma versão antiga do app.
     case outdated(Int)
+    /// O evento foi concluído nesta versão: o app pergunta antes de mudar.
+    case concluded(EventConclusion.Version)
+    /// Você voltou a editar um evento concluído.
+    case reopened(EventConclusion.Version)
 
     public var id: String {
         switch self {
@@ -50,6 +54,8 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .lightroomEdits: return "lightroomEdits"
         case .lesson: return "lesson"
         case .outdated: return "outdated"
+        case .concluded: return "concluded"
+        case .reopened: return "reopened"
         }
     }
 
@@ -74,6 +80,8 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .clocks: return "clock.badge.questionmark"
         case .presetLens: return "camera.aperture"
         case .outdated: return "sparkle.magnifyingglass"
+        case .concluded: return "checkmark.seal"
+        case .reopened: return "pencil.circle"
         }
     }
 
@@ -114,14 +122,19 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
             return "O que você ensinou aqui ainda vale só para este evento, e não para o perfil \(lesson.profileName)."
         case let .outdated(count):
             return count == 1 ? "1 foto foi analisada por uma versão antiga do app." : "\(Format.photos(count)) foram analisadas por uma versão antiga do app."
+        case let .concluded(version):
+            return "Evento concluído \(Format.moment(version.date))."
+        case let .reopened(version):
+            return "Você está editando um evento concluído \(Format.moment(version.date))."
         }
     }
 
     /// O botão do aviso (nil = só informa).
     public var action: String? {
         switch self {
-        case .openingLightroom, .downloading, .clocks, .folderGone: return nil
+        case .openingLightroom, .downloading, .folderGone: return nil
         case let .reopeningLightroom(waitsForYou): return waitsForYou ? "Cancelar" : nil
+        case .clocks: return "Acertar…"
         case .stopped: return "Continuar"
         case .onCard: return "Copiar para o Mac…"
         case .criterion: return "Aplicar"
@@ -133,14 +146,18 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .lightroomEdits: return "Aprender"
         case .lesson: return "Decidir…"
         case .outdated: return "Analisar de Novo"
+        case .concluded: return "Editar"
+        case .reopened: return "Concluir de Novo"
         }
     }
 
-    /// O botão para tirar o aviso sem fazer nada.
+    /// O segundo botão: tira o aviso sem fazer nada ou, num evento que você
+    /// voltou a editar, deixa como estava.
     public var dismissal: String? {
         switch self {
         case .criterion: return "Agora Não"
         case .missingFiles, .clocks: return "Entendi"
+        case .reopened: return "Voltar à Versão Concluída"
         default: return nil
         }
     }
@@ -157,7 +174,9 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .outdated: return "Analisa só essas fotos e refaz a seleção e a edição. O que você decidiu e editou continua."
         case .failed: return "As fotos continuam na pasta do evento."
         case let .folderGone(path): return "Ela foi movida ou apagada, ou está num disco que não está conectado. O app procurou em \(path)."
-        case .clocks: return "Se o relógio de uma delas estiver errado, as fotos ficam fora de ordem no Lightroom. A seleção não muda: o app olha cada câmera à parte."
+        case .clocks: return "Se o relógio de uma delas estiver errado, as fotos do mesmo momento ficam longe umas das outras. Acertar muda só a ordem aqui no app."
+        case let .concluded(version): return "Ficaram \(Format.kept(version.kept)) de \(Format.photos(version.photos)). Para mudar alguma coisa, o app pergunta antes."
+        case let .reopened(version): return "A versão concluída, com \(Format.kept(version.kept)), continua guardada."
         default: return text
         }
     }
@@ -201,15 +220,18 @@ public extension AppModel {
         }
         if let files = session.missingFiles, !files.isEmpty { notices.append(.missingFiles(files)) }
         guard session.status == .ready else { return notices }
-        if summary.failed > 0 { notices.append(.failed(summary.failed)) }
-        if session.acceptsClocks != true, let gap = ClockGap.find(in: summary.cameras) { notices.append(.clocks(gap)) }
-        if let photos = presetLens[id], !photos.isEmpty { notices.append(.presetLens(photos.count)) }
+        if let version = session.conclusion?.current { notices.append(session.isConcluded ? .concluded(version) : .reopened(version)) }
+        // Num evento concluído, só o que não pede mudança nas fotos.
+        let isOpen = !session.isConcluded
+        if isOpen, summary.failed > 0 { notices.append(.failed(summary.failed)) }
+        if isOpen, session.acceptsClocks != true, let gap = ClockGap.find(in: summary.cameras) { notices.append(.clocks(gap)) }
+        if isOpen, let photos = presetLens[id], !photos.isEmpty { notices.append(.presetLens(photos.count)) }
         if let lesson = lessons.first(where: { $0.id == id }) {
             notices.append(.lesson(lesson))
         } else if let edits = lightroomEdits[id], edits > 0, learning == nil {
             notices.append(.lightroomEdits(edits))
         }
-        if summary.outdated > 0 { notices.append(.outdated(summary.outdated)) }
+        if isOpen, summary.outdated > 0 { notices.append(.outdated(summary.outdated)) }
         return notices
     }
 
@@ -219,6 +241,7 @@ public extension AppModel {
     /// Troca a correção da lente do preset pela da lente de cada foto (só nas
     /// que uma versão antiga do app gravou assim).
     func fixPresetLens(_ id: UUID) {
+        guard canEdit(id, orThen: { [weak self] in self?.fixPresetLens(id) }) else { return }
         guard let photos = presetLens.removeValue(forKey: id), !photos.isEmpty else { return }
         log.write("\(ActivityLog.label(id)): correção de lente em \(photos.count) fotos")
         queueSidecars(id, ids: photos, delay: .zero) { [weak self] _ in self?.checkLightroomEdits(id) }

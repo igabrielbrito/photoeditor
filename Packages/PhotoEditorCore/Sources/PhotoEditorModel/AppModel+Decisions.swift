@@ -8,6 +8,7 @@ public extension AppModel {
     /// logo depois. Foto que você decidiu fica travada: mudar a seleção ou
     /// analisar de novo não muda mais a decisão, mesmo quando ela é igual à do app.
     func setVerdict(_ verdict: Verdict?, for photoIDs: [String], in id: UUID) {
+        guard canEdit(id, orThen: { [weak self] in self?.setVerdict(verdict, for: photoIDs, in: id) }) else { return }
         guard session(id)?.isLoaded == true else { return }
         let before = change(Set(photoIDs), in: id) { photo in
             photo.override = verdict
@@ -33,6 +34,7 @@ public extension AppModel {
     /// Tira da fila de revisão as fotos que faltam, do jeito que estão. Elas
     /// não ensinam a seleção: a resposta foi do app, não sua.
     func markAllReviewed(_ id: UUID) {
+        guard canEdit(id, orThen: { [weak self] in self?.markAllReviewed(id) }) else { return }
         guard session(id)?.isLoaded == true, let before = update(id, { $0.markRestReviewed() }), !before.isEmpty else { return }
         update(id) { $0.lastActivityAt = Date() }
         record(UndoStep(name: "Marcar \(Format.number(before.count)) como Revisadas", event: id, weight: 1 + before.count / 20, change: .decisions(before.map(PhotoDecision.init))))
@@ -41,6 +43,7 @@ public extension AppModel {
     /// Troca a pré-edição de uma foto por outra versão (P&B, colorida, outro
     /// preset). A escolha vale também quando o evento for refeito.
     func useAlternative(_ alternativeID: String, for photoID: String, in id: UUID) {
+        guard canEdit(id, orThen: { [weak self] in self?.useAlternative(alternativeID, for: photoID, in: id) }) else { return }
         guard session(id)?.isLoaded == true else { return }
         let before = changeVersion(of: [photoID], in: id, { $0.useAlternative(alternativeID) }) { [weak self] report in
             guard report.protected > 0 else { return }
