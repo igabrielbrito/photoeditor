@@ -181,5 +181,8 @@ fragment float4 swipe_fragment(GlowVertexOut in [[stage_in]], constant float *u 
         light += swipeColor(waveDirection) * (rimLine * headroom * (1.0 + 0.5 * crest) + waveHalo) * a;
         alpha = max(alpha, a);
     }
-    return float4(light, alpha);
+    // Os cantos de cima encostam na barra, e não no canto da janela: quem corta
+    // a luz do lado de fora da curva é o desenho.
+    float cut = p.y > 0.0 ? clamp(inside + 0.5, 0.0, 1.0) : 1.0;
+    return float4(light, alpha) * cut;
 }

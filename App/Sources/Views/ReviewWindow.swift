@@ -102,8 +102,9 @@ struct ReviewWindow: View {
             Filmstrip(list: list, thumbnails: model.place.thumbnails(for: sessionID))
         }
         .overlay {
+            // Contorna a foto e a tira: por baixo da barra, o topo não apareceria.
             ReviewGlow(motion: motion)
-                .ignoresSafeArea()
+                .ignoresSafeArea(edges: [.horizontal, .bottom])
                 .allowsHitTesting(false)
         }
         .toolbar { toolbar(session, list) }
@@ -391,8 +392,8 @@ extension PhotoCommand.Key {
     }
 }
 
-/// Brilho verde ou vermelho em volta da janela (HDR quando a animação da
-/// análise usa HDR).
+/// Brilho verde ou vermelho em volta da revisão, logo abaixo da barra de
+/// ferramentas (HDR quando a animação da análise usa HDR).
 private struct ReviewGlow: View {
     @Environment(AppModel.self) private var model
     let motion: ReviewMotion

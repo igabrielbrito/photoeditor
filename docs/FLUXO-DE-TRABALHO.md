@@ -58,7 +58,7 @@ no Linux ou no Mac:
 ```bash
 bash scripts/confere_tipos.sh                         # as telas compilam? (segundos)
 swift test --package-path Packages/PhotoEditorCore    # os testes
-bash scripts/novidades.sh 0.12.0                      # as novidades da versão
+bash scripts/novidades.sh 1.0.0                       # as novidades da versão
 actionlint                                            # os arquivos do CI, se mudaram
 ```
 
@@ -73,9 +73,11 @@ ele mostra também em que funções o tempo foi gasto (`scripts/amostra.py`).
 ## Lançar uma versão
 
 1. Na `develop`, atualize `MARKETING_VERSION` e o `CHANGELOG.md`.
-2. Abra um PR `develop → main` (o CI compila a versão de produção para conferir).
+2. Abra um PR `develop → main`. O CI compila a versão de produção e a abre como
+   quem já usa o Dev: os perfis e os eventos precisam vir junto, sem mudar nada
+   no Dev (`scripts/versao_final.sh`).
 3. Faça o merge e crie a tag na `main`: `git tag v0.2.0 && git push origin v0.2.0`.
-4. O CI publica a release com o `.zip` do app.
+4. O CI repete o teste e publica a release com um `.zip` para cada SDK.
 
 ## Canais
 

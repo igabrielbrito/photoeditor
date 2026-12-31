@@ -5,6 +5,21 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+## [1.0.0] - 2026-12-31
+
+### A primeira versão final
+- **O PhotoEditor saiu dos testes.** Do cartão ao Lightroom: ele copia, escolhe, edita, e você revisa e ajusta.
+- **Tudo o que estava no Dev vem junto** na primeira vez que o app abre: perfis, presets, eventos e o que ele aprendeu. O Dev continua como estava, e os dois podem ficar instalados.
+- **Ele avisa quando sair uma versão nova** e se atualiza com um clique, como o Dev.
+
+### Revisão
+- **O brilho agora aparece nos quatro lados.** A luz verde ou vermelha começa logo abaixo da barra e contorna a foto e as miniaturas, com os cantos arredondados. Antes, a parte de cima ficava escondida atrás da barra.
+
+### Lightroom
+- **Conferido com um arquivo de verdade:** mudar só as estrelas no Lightroom não conta como edição sua, e o app continua atualizando a foto. Uma rejeitada que ganha estrelas lá volta como mantida aqui.
+
+## Versões de teste (canal Dev)
+
 ### Linha do tempo (0.12.0)
 - **O dia do evento numa linha, em cima das fotos.** Passe o mouse e veja a foto e a hora de cada momento. Role ou arraste em cima dela, e a grade inteira acompanha. A lente mostra a parte que está na tela.
 - **Uma linha para cada fotógrafo**, quando houver mais de um: clique na seta ao lado.

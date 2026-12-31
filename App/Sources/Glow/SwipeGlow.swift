@@ -3,7 +3,7 @@ import QuartzCore
 import SwiftUI
 
 /// Brilho da revisão: acompanha o gesto (verde para a direita, vermelho para
-/// a esquerda) e, a cada decisão, uma onda atravessa a borda da janela.
+/// a esquerda) e, a cada decisão, uma onda atravessa a borda.
 struct SwipeGlowState: Equatable {
     /// Avanço do gesto (−1 rejeitar … 0 … 1 manter).
     var progress: Double

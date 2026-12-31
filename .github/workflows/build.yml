@@ -3,7 +3,7 @@
 # - push em `develop`  → "PhotoEditor Dev", publicado na pré-release "dev"
 #                        (sempre a última versão de desenvolvimento).
 # - tag `vX.Y.Z`       → "PhotoEditor" de produção, publicado como release.
-# - pull request p/ main → só compila (confere que dá para lançar).
+# - pull request p/ main → compila a versão de produção e abre com os dados do Dev.
 # - manual (workflow_dispatch) → compila e testa, sem publicar.
 #
 # A ordem, para não gastar um Mac à toa:

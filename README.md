@@ -138,10 +138,10 @@ nova, confere, troca e abre de novo; perfis, eventos e exemplos continuam.
 
 Feito para o **macOS 27**; funciona a partir do macOS 26 (Tahoe).
 
-- **Desenvolvimento:** baixe o `.zip` terminado em `-sdk27` da pré-release
-  [dev](../../releases/tag/dev) (sempre a última versão da branch `develop`).
-  O `-sdk26` é a alternativa se o build do macOS 27 ainda estiver na fila.
-- **Produção:** baixe a última [release](../../releases/latest).
+- **Versão final:** baixe o `.zip` terminado em `-sdk27` da última
+  [release](../../releases/latest). O `-sdk26` é para quem está no macOS 26.
+- **Desenvolvimento:** o mesmo, na pré-release [dev](../../releases/tag/dev)
+  (sempre a última versão da branch `develop`).
 
 Descompacte e arraste para Aplicativos. Na primeira vez, o macOS bloqueia
 apps baixados fora da App Store: abra **Ajustes do Sistema → Privacidade e
@@ -175,6 +175,5 @@ A cada push na `develop`, o CI compila no macOS 26 e no macOS 27 (Xcode 27),
 tira capturas de todas as telas e publica nas branches `ci/screenshots` e
 `ci/screenshots-27`.
 
-Mais detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md),
-[docs/FLUXO-DE-TRABALHO.md](docs/FLUXO-DE-TRABALHO.md) e
-[docs/ROTEIRO-1.0.md](docs/ROTEIRO-1.0.md) (o que conferir com um cartão de verdade).
+Mais detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md) e
+[docs/FLUXO-DE-TRABALHO.md](docs/FLUXO-DE-TRABALHO.md).
