@@ -1,56 +1,153 @@
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 
+/// Perfis: uma galeria de cartões (como o Início), cada um com a foto de capa
+/// do último evento. O perfil abre em quatro partes: Estilo, Seleção, Edição e
+/// Lightroom.
 struct ProfilesView: View {
     @Environment(AppModel.self) private var model
-    @State private var selectedID: UUID?
+    @State private var path: [UUID] = []
 
     var body: some View {
-        HStack(spacing: 0) {
-            List(selection: $selectedID) {
-                ForEach(model.profiles) { profile in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Label(profile.name, systemImage: profile.symbol)
-                        Text("\(model.presets[profile.id]?.count ?? 0) presets · \(model.exampleCounts[profile.id] ?? 0) exemplos")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.leading, 28)
+        NavigationStack(path: $path) {
+            ProfileGallery { id in path = [id] }
+                .navigationDestination(for: UUID.self) { id in
+                    if model.profile(id) != nil {
+                        ProfileEditor(profileID: id) { path = [] }
+                            .id(id)
+                    } else {
+                        ContentUnavailableView("Perfil Apagado", systemImage: "slider.horizontal.3", description: Text("Para trazer de volta, use Editar > Desfazer (⌘Z)."))
                     }
-                    .padding(.vertical, 3)
-                    .tag(profile.id)
+                }
+        }
+        .onAppear {
+            // Modo demonstração: abre direto o perfil para as capturas das partes.
+            if Demo.scrollTarget != nil, path.isEmpty, let first = model.profiles.first?.id {
+                path = [first]
+            }
+        }
+    }
+}
+
+/// Todos os perfis, em cartões com foto de capa.
+struct ProfileGallery: View {
+    @Environment(AppModel.self) private var model
+    var open: (UUID) -> Void
+
+    var body: some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 320), spacing: 22, alignment: .top)], alignment: .leading, spacing: 26) {
+                ForEach(model.profiles) { profile in
+                    ProfileCard(profile: profile, cover: model.profileCover(profile.id), detail: detail(for: profile)) {
+                        open(profile.id)
+                    }
                     .contextMenu {
-                        Button("Duplicar") { selectedID = model.addProfile(copying: profile).id }
-                        Button("Apagar", role: .destructive) { model.deleteProfile(profile.id) }
+                        Button("Abrir", systemImage: "slider.horizontal.3") { open(profile.id) }
+                        Button("Duplicar", systemImage: "plus.square.on.square") { open(model.addProfile(copying: profile).id) }
+                        Divider()
+                        Button("Apagar", systemImage: "trash", role: .destructive) { model.deleteProfile(profile.id) }
                             .disabled(model.profiles.count <= 1)
                     }
                 }
             }
-            .frame(width: 240)
-            .safeAreaInset(edge: .bottom) {
-                HStack {
-                    Button {
-                        selectedID = model.addProfile().id
-                    } label: {
-                        Label("Novo perfil", systemImage: "plus")
-                    }
-                    .buttonStyle(.borderless)
-                    Spacer()
-                }
-                .padding(10)
-            }
-
-            Divider()
-
-            if let selectedID, model.profile(selectedID) != nil {
-                ProfileEditor(profileID: selectedID)
-                    .id(selectedID)
-            } else {
-                ContentUnavailableView("Escolha um perfil", systemImage: "slider.horizontal.3")
-            }
+            .padding(.horizontal, 28)
+            .padding(.vertical, 24)
+            .frame(maxWidth: 1180, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .navigationTitle("Perfis")
-        .onAppear {
-            if selectedID == nil { selectedID = model.currentProfile?.id }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button("Novo Perfil", systemImage: "plus") { open(model.addProfile().id) }
+                    .help("Criar um perfil para outro tipo de trabalho")
+            }
+        }
+    }
+
+    private func detail(for profile: Profile) -> String {
+        var parts = [model.contentsText(of: profile.id)]
+        let events = model.shown.filter { $0.profileID == profile.id }.count
+        if events > 0 { parts.append(events == 1 ? tr("1 evento") : tr("\(Format.number(events)) eventos")) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Cartão de um perfil, no estilo dos álbuns do app Fotos.
+private struct ProfileCard: View {
+    let profile: Profile
+    let cover: URL?
+    let detail: String
+    var action: () -> Void
+    @Environment(\.appearsActive) private var appearsActive
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 9) {
+                Color.clear
+                    .aspectRatio(3 / 2, contentMode: .fit)
+                    .overlay {
+                        if let cover {
+                            ThumbnailImage(url: cover, contentMode: .fill)
+                        } else {
+                            ZStack {
+                                Rectangle().fill(.fill.tertiary)
+                                Image(systemName: profile.symbol)
+                                    .font(.system(size: 44))
+                                    .foregroundStyle(appearsActive ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                            }
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(alignment: .bottomLeading) {
+                        if cover != nil {
+                            Image(systemName: profile.symbol)
+                                .font(.headline)
+                                .foregroundStyle(.white)
+                                .frame(width: 34, height: 34)
+                                .background(.black.opacity(0.35), in: Circle())
+                                .padding(10)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(profile.name)
+                        .font(.headline)
+                        .lineLimit(1)
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(profile.name), \(detail)")
+    }
+}
+
+// MARK: - Um perfil
+
+/// As partes do perfil, na ordem em que as coisas acontecem.
+enum ProfilePart: String, CaseIterable, Identifiable {
+    /// O visual: presets, fotos de exemplo e fotógrafos.
+    case style
+    /// Quais fotos ficam.
+    case selection
+    /// O que o app acerta em cada foto.
+    case editing
+    /// Como tudo isso aparece no Lightroom.
+    case lightroom
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .style: return tr("Estilo")
+        case .selection: return tr("Seleção")
+        case .editing: return tr("Edição")
+        case .lightroom: return "Lightroom"
         }
     }
 }
@@ -58,7 +155,8 @@ struct ProfilesView: View {
 struct ProfileEditor: View {
     @Environment(AppModel.self) private var model
     let profileID: UUID
-    @State private var confirmClearExamples = false
+    var onClose: () -> Void
+    @State private var part: ProfilePart = .style
 
     private var profile: Binding<Profile> {
         Binding(
@@ -67,248 +165,63 @@ struct ProfileEditor: View {
         )
     }
 
-    private var presets: [LightroomPreset] { model.presets[profileID] ?? [] }
-    private var exampleCount: Int { model.exampleCounts[profileID] ?? 0 }
-
     var body: some View {
-        Form {
-            general
-            presetsSection
-            learningSection
-            cullingSection
-            editingSection
-            outputSection
-        }
-        .formStyle(.grouped)
-        .confirmationDialog("Esquecer os \(exampleCount) exemplos deste perfil?", isPresented: $confirmClearExamples) {
-            Button("Esquecer exemplos", role: .destructive) { model.clearExamples(of: profileID) }
-        } message: {
-            Text("As fotos não são apagadas. O perfil volta a usar só o preset padrão até aprender de novo.")
-        }
-    }
-
-    // MARK: - Seções
-
-    private var general: some View {
-        Section("Geral") {
-            TextField("Nome", text: profile.name)
-            Picker("Ícone", selection: profile.symbol) {
-                ForEach(Self.symbols, id: \.self) { symbol in
-                    Label(Self.symbolNames[symbol] ?? symbol, systemImage: symbol).tag(symbol)
+        ScrollViewReader { proxy in
+            Form {
+                switch part {
+                case .style: ProfileStylePart(profileID: profileID, profile: profile)
+                case .selection: ProfileSelectionPart(profileID: profileID, profile: profile)
+                case .editing: ProfileEditingPart(profileID: profileID, profile: profile)
+                case .lightroom: ProfileLightroomPart(profile: profile)
                 }
             }
-            TextField("Início do nome dos eventos", text: profile.eventNamePrefix, prompt: Text("Culto"))
-            Picker("Arquivos", selection: profile.importing.fileTypes) {
-                ForEach(ImportSettings.FileTypes.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            Toggle(isOn: profile.importing.resolveNameCollisionsWithCamera) {
-                Text("Diferenciar câmeras com o mesmo nome de arquivo")
-                Text("Se a 5D e a 6D gerarem IMG_1234, a segunda vira IMG_1234_6D.")
+            .formStyle(.grouped)
+            .onAppear {
+                guard let target = Demo.scrollTarget else { return }
+                if target == "scenes" { part = .editing }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    withAnimation { proxy.scrollTo(target, anchor: .top) }
+                }
             }
         }
-    }
-
-    private var presetsSection: some View {
-        Section {
-            if presets.isEmpty {
-                Text("Nenhum preset ainda. Importe os presets que você usa nesse tipo de trabalho.")
-                    .foregroundStyle(.secondary)
-            } else {
-                Picker("Preset padrão", selection: profile.editing.defaultPresetID) {
-                    Text("Nenhum").tag(String?.none)
-                    ForEach(presets) { preset in
-                        Text(preset.displayName).tag(Optional(preset.id))
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .navigationTitle(profile.wrappedValue.name)
+        .navigationSubtitle(model.contentsText(of: profileID))
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Picker("Parte do perfil", selection: $part) {
+                    ForEach(ProfilePart.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            ToolbarItem {
+                Menu {
+                    Button("Duplicar Perfil", systemImage: "plus.square.on.square") {
+                        _ = model.addProfile(copying: profile.wrappedValue)
+                        onClose()
                     }
-                }
-                DisclosureGroup("\(presets.count) presets neste perfil") {
-                    ForEach(presets) { preset in
-                        HStack {
-                            Text(preset.displayName)
-                            Spacer()
-                            if preset.id == profile.wrappedValue.editing.defaultPresetID {
-                                Text("Padrão").font(.caption).foregroundStyle(.secondary)
-                            }
-                            Button {
-                                model.removePreset(preset, from: profileID)
-                            } label: {
-                                Image(systemName: "minus.circle")
-                            }
-                            .buttonStyle(.borderless)
-                            .help("Remover do perfil")
-                        }
+                    Divider()
+                    Button("Apagar Perfil", systemImage: "trash", role: .destructive) {
+                        onClose()
+                        model.deleteProfile(profileID)
                     }
+                    .disabled(model.profiles.count <= 1)
+                    .help("Os eventos continuam como estão, e dá para desfazer com ⌘Z")
+                } label: {
+                    Label("Ações do Perfil", systemImage: "ellipsis")
                 }
-            }
-            HStack {
-                Button("Importar presets…") { importPresets(startingAt: nil) }
-                Button("Abrir presets do Lightroom…") { importPresets(startingAt: AppModel.lightroomPresetsFolder) }
-            }
-        } header: {
-            Text("Presets")
-        } footer: {
-            Text("Arquivos .xmp exportados do Lightroom (ou uma pasta com vários). O preset padrão é usado enquanto o perfil não tiver exemplos suficientes.")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var learningSection: some View {
-        Section {
-            Toggle(isOn: profile.editing.learnFromExamples) {
-                Text("Aprender com as minhas edições")
-                Text("Para cada foto nova, procura as fotos mais parecidas que você já editou e repete o preset e os ajustes que você usou nelas.")
-            }
-            LabeledContent("Fotos de exemplo") {
-                HStack(spacing: 8) {
-                    Text("\(exampleCount)").monospacedDigit()
-                    if exampleCount < profile.wrappedValue.editing.minimumExamples {
-                        Text("(mínimo \(profile.wrappedValue.editing.minimumExamples))").foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Stepper(value: profile.editing.minimumExamples, in: 5...500, step: 5) {
-                LabeledContent("Mínimo para começar", value: "\(profile.wrappedValue.editing.minimumExamples)")
-            }
-            HStack {
-                Button("Adicionar fotos editadas…") {
-                    if let folder = Finder.chooseFolder(
-                        title: "Fotos editadas",
-                        message: "Escolha uma pasta exportada do Lightroom com \"Original + Configurações\" (RAW + XMP), ou a pasta de um evento já editado na aba Local.",
-                        prompt: "Aprender"
-                    ).first {
-                        model.learn(fromFolder: folder, profileID: profileID)
-                    }
-                }
-                .disabled(model.learning != nil)
-                Button("Esquecer exemplos…") { confirmClearExamples = true }
-                    .disabled(exampleCount == 0)
-            }
-        } header: {
-            Text("Aprendizado")
-        } footer: {
-            Text("Depois de editar um evento no Lightroom, use \"Aprender com minhas edições\" na tela do evento: o perfil fica melhor a cada culto.")
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private var cullingSection: some View {
-        Section("Pré-seleção") {
-            Toggle("Pré-selecionar fotos", isOn: profile.culling.enabled)
-            Picker("Rigor", selection: profile.culling.rigor) {
-                ForEach(Rigor.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            rulePicker("Desfocadas ou tremidas", selection: profile.culling.blur)
-            rulePicker("Estouradas ou muito escuras", selection: profile.culling.badExposure)
-            rulePicker("Repetidas (mesma cena em sequência)", selection: profile.culling.duplicates)
-            if profile.wrappedValue.culling.duplicates != .ignore {
-                Stepper(value: profile.culling.keepPerSequence, in: 1...5) {
-                    LabeledContent("Manter por sequência", value: "\(profile.wrappedValue.culling.keepPerSequence)")
-                }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                rulePicker("Olhos fechados", selection: profile.culling.eyesClosed)
-                Text("Em cultos, muita gente fecha os olhos orando ou adorando. \"Só marcar\" deixa a decisão com você.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .disabled(false)
-    }
-
-    private func rulePicker(_ title: String, selection: Binding<RuleAction>) -> some View {
-        Picker(title, selection: selection) {
-            ForEach(RuleAction.allCases, id: \.self) { Text($0.label).tag($0) }
-        }
-    }
-
-    private var editingSection: some View {
-        Section("Pré-edição") {
-            Toggle("Pré-editar fotos", isOn: profile.editing.enabled)
-            Toggle(isOn: profile.editing.harmonizeExposure) {
-                Text("Uniformizar exposição")
-                Text("Aproxima o brilho de cada foto do brilho típico do evento.")
-            }
-            if profile.wrappedValue.editing.harmonizeExposure {
-                LabeledContent("Intensidade") {
-                    Slider(value: profile.editing.exposureStrength, in: 0...1)
-                        .frame(maxWidth: 220)
-                }
-                LabeledContent("Correção máxima") {
-                    Picker("", selection: profile.editing.maxExposureShift) {
-                        Text("0,5 EV").tag(0.5)
-                        Text("1 EV").tag(1.0)
-                        Text("1,5 EV").tag(1.5)
-                        Text("2 EV").tag(2.0)
-                    }
-                    .labelsHidden()
-                    .frame(maxWidth: 120)
-                }
-            }
-            Toggle(isOn: profile.editing.harmonizeWhiteBalance) {
-                Text("Uniformizar temperatura de cor")
-                Text("Útil quando a câmera estava em balanço automático e a luz do palco mudava. Não age se o preset já fixa a temperatura.")
-            }
-            if profile.wrappedValue.editing.harmonizeWhiteBalance {
-                LabeledContent("Intensidade") {
-                    Slider(value: profile.editing.whiteBalanceStrength, in: 0...1)
-                        .frame(maxWidth: 220)
-                }
+                .menuIndicator(.hidden)
             }
         }
     }
+}
 
-    private var outputSection: some View {
-        Section {
-            Picker("Fotos rejeitadas", selection: profile.output.rejectMarking) {
-                ForEach(OutputSettings.RejectMarking.allCases, id: \.self) { Text($0.label).tag($0) }
-            }
-            Toggle(isOn: profile.output.writeKeywords) {
-                Text("Palavras-chave com o motivo")
-                Text("Ex.: \"PhotoEditor: desfocada\". Dá para filtrar no Lightroom.")
-            }
-            Picker("Estrelas nas mantidas", selection: profile.output.keptRating) {
-                Text("Nenhuma").tag(0)
-                ForEach(1...5, id: \.self) { Text(String(repeating: "★", count: $0)).tag($0) }
-            }
-            Picker("Estrelas nos destaques", selection: profile.output.highlightRating) {
-                Text("Desligado").tag(0)
-                ForEach(1...5, id: \.self) { Text(String(repeating: "★", count: $0)).tag($0) }
-            }
-        } header: {
-            Text("Marcações no Lightroom")
-        } footer: {
-            Text("Destaques são as 10% melhores fotos mantidas do evento.")
-                .foregroundStyle(.secondary)
-        }
+extension AppModel {
+    /// "5 presets · 412 fotos de exemplo"
+    func contentsText(of profileID: UUID) -> String {
+        Format.contents(presets: presets[profileID]?.count ?? 0, examples: exampleCounts[profileID] ?? 0)
     }
-
-    // MARK: - Ações
-
-    private func importPresets(startingAt folder: URL?) {
-        let urls = Finder.chooseFolder(
-            title: "Importar presets",
-            message: "Escolha arquivos .xmp de presets ou pastas com eles.",
-            prompt: "Importar",
-            startingAt: folder,
-            allowFiles: true,
-            allowMultiple: true,
-            fileExtensions: ["xmp"]
-        )
-        guard !urls.isEmpty else { return }
-        model.importPresets(urls, into: profileID)
-    }
-
-    static let symbols = ["music.mic", "person.2", "camera.aperture", "heart", "leaf", "building.2", "airplane", "sparkles", "person.crop.square", "figure.2.and.child.holdinghands"]
-    static let symbolNames: [String: String] = [
-        "music.mic": "Culto / show",
-        "person.2": "Casal",
-        "camera.aperture": "Geral",
-        "heart": "Casamento",
-        "leaf": "Natureza",
-        "building.2": "Cidade",
-        "airplane": "Viagem",
-        "sparkles": "Evento",
-        "person.crop.square": "Retrato",
-        "figure.2.and.child.holdinghands": "Família"
-    ]
 }

@@ -137,4 +137,31 @@ final class CullingTests: XCTestCase {
         let decisions = CullingEngine.evaluate(event(), settings: CullingSettings(), output: output)
         XCTAssertEqual(decisions.values.filter(\.isHighlight).count, 3)
     }
+
+    /// A mais nítida do evento, com um sorriso, mas quase preta: fica, e o destaque é outra.
+    func testAVeryDarkPhotoIsKeptButIsNotAHighlight() {
+        let smile = FaceInfo(bounds: NormalizedRect(x: 0.4, y: 0.3, width: 0.15, height: 0.2), captureQuality: 0.8, leftEyeOpenness: 0.3, rightEyeOpenness: 0.3, smile: 0.9)
+        func light(_ face: Double) -> SubjectStats {
+            SubjectStats(source: .faces, coverage: 0.2, meanLuma: face, p95Luma: min(1, face + 0.3), faceLuma: face, backgroundLuma: 0.05)
+        }
+        var output = OutputSettings()
+        output.highlightRating = 2
+        output.highlightFraction = 0.1
+
+        var photos = event()
+        for index in photos.indices { photos[index].subject = light(0.5) }
+        photos[4].sharpness = 2000
+        photos[4].faces = [smile]
+        XCTAssertEqual(CullingEngine.evaluate(photos, settings: CullingSettings(), output: output).filter(\.value.isHighlight).keys.sorted(), ["IMG_0004.CR2"])
+
+        photos[4].subject = light(0.15)
+        let dark = CullingEngine.evaluate(photos, settings: CullingSettings(), output: output)
+        XCTAssertEqual(dark["IMG_0004.CR2"]?.verdict, .keep)
+        XCTAssertEqual(dark["IMG_0004.CR2"]?.isHighlight, false)
+        XCTAssertEqual(dark.values.filter(\.isHighlight).count, 1)
+
+        // Num evento todo escuro, a mesma foto é uma das melhores.
+        for index in photos.indices { photos[index].subject = light(0.15) }
+        XCTAssertEqual(CullingEngine.evaluate(photos, settings: CullingSettings(), output: output).filter(\.value.isHighlight).keys.sorted(), ["IMG_0004.CR2"])
+    }
 }

@@ -54,6 +54,67 @@ public struct DevelopSettings: Equatable, Hashable, Codable, Sendable {
         return result
     }
 
+    /// Só o que pode ir da edição de uma foto para outra (ver `DevelopCatalog`).
+    /// Máscaras, retoques, recorte, desfoque de lente e o que o app não conhece
+    /// ficam na foto de origem: copiados, deixam contornos fantasmas.
+    public func portable() -> DevelopSettings {
+        DevelopSettings(
+            values: values.filter { DevelopCatalog.isPortable($0.key) },
+            elements: elements.filter { DevelopCatalog.isPortableElement($0.localName) }
+        )
+    }
+
+    /// Os ajustes prontos para o XMP de uma foto: sem pixels processados, sem
+    /// a lente presa ao preset e sem os resumos internos do Lightroom (são da
+    /// foto e da câmera em que o preset foi feito).
+    public func readyForSidecar() -> DevelopSettings {
+        var result = removingProcessedPixels().removingLensSpecifics()
+        result.values = result.values.filter { key, _ in
+            !key.hasSuffix("Digest") && !key.hasSuffix("DigestNoSat") && key != "RawFileName"
+        }
+        return result
+    }
+
+    /// Sem os pixels processados pelo Lightroom (redução de ruído, Super
+    /// Resolução). Nunca valem para outra foto.
+    public func removingProcessedPixels() -> DevelopSettings {
+        var result = self
+        result.values = result.values.filter { !Self.isProcessedPixels($0.key) }
+        result.elements.removeAll { Self.isProcessedPixels($0.localName) }
+        return result
+    }
+
+    /// Correção de lente sem uma lente específica: o preset guarda a lente
+    /// com que foi feito (a 35 mm, por exemplo) e o Lightroom usaria esse
+    /// perfil em todas as fotos. Com "Auto", o Lightroom escolhe o perfil
+    /// pela lente de cada foto. As intensidades (distorção, vinheta) ficam.
+    public func removingLensSpecifics() -> DevelopSettings {
+        guard values.keys.contains(where: { Self.lensSpecificKeys.contains($0) }) || values["LensProfileSetup"] != nil else { return self }
+        var result = self
+        for key in Self.lensSpecificKeys { result.values.removeValue(forKey: key) }
+        if result.values["LensProfileEnable"] == "1" {
+            result.values["LensProfileSetup"] = "Auto"
+        } else {
+            result.values.removeValue(forKey: "LensProfileSetup")
+        }
+        return result
+    }
+
+    static let lensSpecificKeys: Set<String> = [
+        "LensProfileName", "LensProfileFilename", "LensProfileDigest", "LensProfileIsEmbedded"
+    ]
+
+    /// Liga a correção de lente presa a uma lente (não "Auto")?
+    public var hasLensSpecificProfile: Bool {
+        values["LensProfileEnable"] == "1"
+            && (values["LensProfileSetup"]?.lowercased() != "auto" || values.keys.contains { Self.lensSpecificKeys.contains($0) })
+    }
+
+    static func isProcessedPixels(_ key: String) -> Bool {
+        let lowered = key.lowercased()
+        return lowered.contains("filterlist") || lowered.hasPrefix("table_")
+    }
+
     /// Remove chaves de metadados de preset, deixando só ajustes de imagem.
     public func removingPresetMetadata() -> DevelopSettings {
         var result = self

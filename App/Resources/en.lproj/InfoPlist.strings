@@ -1,0 +1,9 @@
+/* O que o macOS mostra ao pedir permissão. O português está no Info.plist. */
+"NSHumanReadableCopyright" = "© 2026 Gabriel Brito. All rights reserved.";
+"NSRemovableVolumesUsageDescription" = "PhotoEditor reads the photos on your camera’s card to import them. The card is never changed.";
+"NSDesktopFolderUsageDescription" = "PhotoEditor creates the event folder and saves the settings (XMP) next to the photos.";
+"NSDocumentsFolderUsageDescription" = "PhotoEditor creates the event folder and saves the settings (XMP) next to the photos.";
+"NSDownloadsFolderUsageDescription" = "PhotoEditor reads photos and presets that are in Downloads.";
+"NSNetworkVolumesUsageDescription" = "PhotoEditor reads and saves photos on network drives when you choose a folder there.";
+"NSAppleEventsUsageDescription" = "PhotoEditor quits and reopens Lightroom when you ask, so it reads the photos’ new settings.";
+"NSFileProviderDomainUsageDescription" = "PhotoEditor creates the export folder in Google Drive or iCloud Drive.";

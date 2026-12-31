@@ -1,115 +1,82 @@
 import Foundation
 
-/// Uma foto que você já editou, usada como referência para a pré-edição.
-public struct ExampleRecord: Identifiable, Equatable, Codable, Sendable {
-    public var id: String
-    public var fileName: String
-    public var featurePrint: [Float]
-    public var iso: Double?
-    public var meanLuma: Double
-    public var asShotTemperature: Double?
-    public var asShotTint: Double?
-    public var cameraModel: String?
-    /// Preset reconhecido nos ajustes desta foto (se algum combinar).
-    public var presetID: String?
-    /// Ajustes finais que você deixou nesta foto.
-    public var settings: DevelopSettings
-    public var addedAt: Date
-
-    public init(id: String, fileName: String, featurePrint: [Float], iso: Double?, meanLuma: Double, asShotTemperature: Double?, asShotTint: Double?, cameraModel: String?, presetID: String?, settings: DevelopSettings, addedAt: Date = Date()) {
-        self.id = id
-        self.fileName = fileName
-        self.featurePrint = featurePrint
-        self.iso = iso
-        self.meanLuma = meanLuma
-        self.asShotTemperature = asShotTemperature
-        self.asShotTint = asShotTint
-        self.cameraModel = cameraModel
-        self.presetID = presetID
-        self.settings = settings
-        self.addedAt = addedAt
-    }
-}
-
-/// Descobre qual preset foi aplicado numa foto editada, comparando os ajustes.
-///
-/// O XMP não guarda o nome do preset usado. Mas cada preset tem uma
-/// "assinatura" (curvas, HSL, color grading, perfil...) que costuma ficar
-/// intacta mesmo depois dos retoques de exposição e temperatura.
-public enum PresetMatcher {
-    /// Ajustes que você costuma mexer foto a foto: não entram na assinatura.
-    public static let perPhotoKeys: Set<String> = [
-        "Version", "ProcessVersion", "HasSettings", "AlreadyApplied", "HasCrop", "WhiteBalance",
-        "Temperature", "Tint", "IncrementalTemperature", "IncrementalTint", "Exposure2012", "Exposure",
-        "Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012", "Clarity2012",
-        "Texture", "Dehaze", "Vibrance", "Saturation", "CropTop", "CropLeft", "CropBottom", "CropRight",
-        "CropAngle", "CropConstrainToWarp", "Orientation", "RawFileName", "AutoLateralCA",
-        "LensProfileEnable", "LensProfileSetup", "LensProfileName", "LensProfileFilename",
-        "LensProfileDigest", "LensProfileIsEmbedded", "LensManualDistortionAmount", "LensProfileDistortionScale",
-        "LensProfileVignettingScale", "PerspectiveUpright", "UprightVersion", "UprightCenterMode",
-        "UprightCenterNormX", "UprightCenterNormY", "UprightFocalMode", "UprightFocalLength35mm",
-        "UprightPreview", "UprightTransformCount", "UprightFourSegmentsCount", "UprightDependentDigest",
-        "UprightGuidedDependentDigest", "UprightTransform_0", "UprightTransform_1", "UprightTransform_2",
-        "UprightTransform_3", "UprightTransform_4", "UprightTransform_5", "UprightFourSegments_0",
-        "UprightFourSegments_1", "UprightFourSegments_2", "UprightFourSegments_3"
-    ]
-
-    /// Elementos que mudam foto a foto (máscaras, retoques) e não identificam preset.
-    public static let perPhotoElements: Set<String> = [
-        "MaskGroupBasedCorrections", "RetouchAreas", "CircularGradientBasedCorrections",
-        "GradientBasedCorrections", "PaintBasedCorrections", "History"
-    ]
-
-    public static func signatureMatch(of preset: LightroomPreset, in settings: DevelopSettings) -> (score: Double, compared: Int) {
-        var compared = 0
-        var matched = 0.0
-        for (key, presetValue) in preset.settings.values where !perPhotoKeys.contains(key) {
-            compared += 1
-            guard let value = settings.values[key] else { continue }
-            if value == presetValue {
-                matched += 1
-            } else if let a = DevelopSettings.parseNumber(value), let b = DevelopSettings.parseNumber(presetValue) {
-                let tolerance = max(0.5, abs(b) * 0.02)
-                if abs(a - b) <= tolerance { matched += 1 }
-            }
-        }
-        for element in preset.settings.elements where !perPhotoElements.contains(element.localName) {
-            compared += 1
-            if settings.elements.contains(element) { matched += 1 }
-        }
-        guard compared > 0 else { return (0, 0) }
-        return (matched / Double(compared), compared)
-    }
-
-    /// O preset que melhor explica os ajustes, se a semelhança for convincente.
-    public static func bestMatch(for settings: DevelopSettings, among presets: [LightroomPreset], minimumScore: Double = 0.7, minimumCompared: Int = 3) -> LightroomPreset? {
-        var best: (preset: LightroomPreset, score: Double, compared: Int)?
-        for preset in presets {
-            let result = signatureMatch(of: preset, in: settings)
-            guard result.compared >= minimumCompared, result.score >= minimumScore else { continue }
-            if best == nil || result.score > best!.score || (result.score == best!.score && result.compared > best!.compared) {
-                best = (preset, result.score, result.compared)
-            }
-        }
-        return best?.preset
-    }
-}
-
 /// Estatísticas do evento inteiro, usadas para uniformizar as fotos.
 public struct BatchStats: Equatable, Sendable {
     public var medianLinearLuma: Double
     public var medianAsShotMired: Double?
+    /// Luz típica do assunto no evento (linear), quando a análise do assunto existe.
+    public var medianKeyLinear: Double?
 
-    public init(medianLinearLuma: Double, medianAsShotMired: Double?) {
+    public init(medianLinearLuma: Double, medianAsShotMired: Double?, medianKeyLinear: Double? = nil) {
         self.medianLinearLuma = medianLinearLuma
         self.medianAsShotMired = medianAsShotMired
+        self.medianKeyLinear = medianKeyLinear
     }
 
     public init(photos: [PhotoAnalysis]) {
         medianLinearLuma = Stats.median(photos.map(\.exposure.linearLuma))
         let mireds = photos.compactMap(\.asShotTemperature).map(Stats.mired)
         medianAsShotMired = mireds.isEmpty ? nil : Stats.median(mireds)
+        let keys = photos.compactMap { $0.subject?.keyLinear }
+        medianKeyLinear = keys.count >= 3 ? Stats.median(keys) : nil
     }
+
+    /// Estatísticas de uma cena (fotos seguidas da mesma pessoa, com a mesma
+    /// luz), misturadas com as do evento: a cena manda e o evento segura os
+    /// extremos. Assim uniformizar não deixa todos os rostos com o mesmo
+    /// brilho (pele escura não é "foto escura").
+    public func scene(_ photos: [PhotoAnalysis], weight: Double = 0.75) -> BatchStats {
+        let local = BatchStats(photos: photos)
+        func blend(_ a: Double?, _ b: Double?) -> Double? {
+            switch (a, b) {
+            case let (a?, b?) where a > 0 && b > 0: return exp(weight * log(a) + (1 - weight) * log(b))
+            case let (a?, nil): return a
+            default: return b
+            }
+        }
+        return BatchStats(
+            medianLinearLuma: blend(local.medianLinearLuma, medianLinearLuma) ?? medianLinearLuma,
+            medianAsShotMired: medianAsShotMired,
+            medianKeyLinear: blend(local.medianKeyLinear, medianKeyLinear)
+        )
+    }
+}
+
+/// Outra versão da edição, para você testar.
+public struct EditAlternative: Identifiable, Equatable, Codable, Sendable {
+    public enum Reason: String, Codable, Sendable {
+        /// Bastidores: talvez fique melhor em P&B.
+        case backstage
+        /// Cor estranha: talvez fique melhor em P&B.
+        case strangeColor
+        /// Você costuma deixar fotos parecidas em P&B.
+        case learnedMonochrome
+        /// O outro método (ou o segundo preset mais votado) sugere outro preset.
+        case otherPreset
+        /// A versão colorida (quando o app aplicou P&B por uma regra).
+        case colorVersion
+        /// A primeira escolha do app (depois que você trocou de versão).
+        case original
+    }
+
+    public var id: String
+    public var reason: Reason
+    public var presetID: String?
+    public var settings: DevelopSettings
+    public var confidence: Double?
+
+    public init(reason: Reason, presetID: String?, settings: DevelopSettings, confidence: Double? = nil) {
+        self.reason = reason
+        self.presetID = presetID
+        self.settings = settings
+        self.confidence = confidence
+        id = [reason.rawValue, presetID ?? "-", Monochrome.isMonochrome(settings) ? "pb" : "cor"].joined(separator: "|")
+    }
+
+    public var isMonochrome: Bool { Monochrome.isMonochrome(settings) }
+
+    /// É uma sugestão do app (e não só a versão anterior guardada).
+    public var isSuggestion: Bool { reason != .colorVersion && reason != .original }
 }
 
 /// Resultado da pré-edição de uma foto.
@@ -128,56 +95,393 @@ public struct EditPlan: Equatable, Codable, Sendable {
     public var source: Source
     /// Fotos de referência usadas (para mostrar "baseado em IMG_0042, IMG_0107...").
     public var referenceFiles: [String]
+    /// Método usado quando a origem é "examples".
+    public var method: PredictionMethod?
+    /// Quão convicta foi a escolha do preset (0–1).
+    public var confidence: Double?
+    /// Você provavelmente usaria Denoise nesta foto.
+    public var denoiseSuggested: Bool?
+    /// Por que a edição ficou assim.
+    public var notes: [PlanNote]?
+    /// Outras versões para testar.
+    public var alternatives: [EditAlternative]?
+    /// Vale conferir esta edição (métodos discordaram ou pouca certeza).
+    public var needsReview: Bool?
+    /// Tipo de cena reconhecido.
+    public var scene: [SceneCategory]?
+    /// Fração das suas fotos parecidas que você deixou em P&B.
+    public var monochromeLikelihood: Double?
+    /// Motivo da versão em uso, quando você trocou para uma alternativa.
+    public var activeAlternative: EditAlternative.Reason?
 
-    public init(presetID: String?, settings: DevelopSettings, source: Source, referenceFiles: [String] = []) {
+    public init(presetID: String?, settings: DevelopSettings, source: Source, referenceFiles: [String] = [], method: PredictionMethod? = nil, confidence: Double? = nil, denoiseSuggested: Bool? = nil, notes: [PlanNote]? = nil, alternatives: [EditAlternative]? = nil, needsReview: Bool? = nil, scene: [SceneCategory]? = nil, monochromeLikelihood: Double? = nil) {
         self.presetID = presetID
         self.settings = settings
         self.source = source
         self.referenceFiles = referenceFiles
+        self.method = method
+        self.confidence = confidence
+        self.denoiseSuggested = denoiseSuggested
+        self.notes = notes
+        self.alternatives = alternatives
+        self.needsReview = needsReview
+        self.scene = scene
+        self.monochromeLikelihood = monochromeLikelihood
+    }
+
+    public var isMonochrome: Bool { Monochrome.isMonochrome(settings) }
+
+    /// Sugestões de versões para testar (sem contar a versão anterior guardada).
+    public var suggestions: [EditAlternative] { (alternatives ?? []).filter(\.isSuggestion) }
+    public var hasSuggestions: Bool { alternatives?.contains(where: \.isSuggestion) ?? false }
+
+    func has(_ note: PlanNote) -> Bool { notes?.contains(note) ?? false }
+
+    mutating func add(_ note: PlanNote) {
+        var list = notes ?? []
+        if !list.contains(note) { list.append(note) }
+        notes = list
+    }
+
+    mutating func add(_ alternative: EditAlternative, limit: Int = 3) {
+        var list = alternatives ?? []
+        guard !list.contains(where: { $0.id == alternative.id }), alternative.settings != settings else { return }
+        list.append(alternative)
+        alternatives = Array(list.prefix(limit))
+    }
+
+    /// A versão em uso, como ela fica guardada quando você troca.
+    var current: EditAlternative {
+        EditAlternative(reason: activeAlternative ?? .original, presetID: presetID, settings: settings, confidence: confidence)
+    }
+
+    /// Passa a usar uma alternativa. A versão atual fica guardada no lugar dela
+    /// (trocar de volta deixa tudo como era).
+    @discardableResult
+    public mutating func useAlternative(_ id: String) -> Bool {
+        guard var list = alternatives, let index = list.firstIndex(where: { $0.id == id }) else { return false }
+        let chosen = list[index]
+        list[index] = current
+        alternatives = list
+        settings = chosen.settings
+        presetID = chosen.presetID
+        activeAlternative = chosen.reason == .original ? nil : chosen.reason
+        return true
+    }
+
+    /// Passa a usar a versão com esse motivo (nil = a primeira escolha do app), se houver uma.
+    mutating func useVersion(_ reason: EditAlternative.Reason?) {
+        guard activeAlternative != reason, let version = alternatives?.first(where: { $0.reason == reason ?? .original }) else { return }
+        useAlternative(version.id)
+    }
+}
+
+extension EditPlan {
+    enum CodingKeys: String, CodingKey {
+        case presetID, settings, source, referenceFiles, method, confidence, denoiseSuggested, notes, alternatives, needsReview
+        case scene, monochromeLikelihood, activeAlternative
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            presetID: c.optional(.presetID),
+            settings: try c.decode(DevelopSettings.self, forKey: .settings),
+            source: c.value(.source, or: .preset),
+            referenceFiles: c.items(.referenceFiles) ?? [],
+            method: c.optional(.method),
+            confidence: c.optional(.confidence),
+            denoiseSuggested: c.optional(.denoiseSuggested),
+            notes: c.items(.notes),
+            alternatives: c.items(.alternatives),
+            needsReview: c.optional(.needsReview),
+            scene: c.items(.scene),
+            monochromeLikelihood: c.optional(.monochromeLikelihood)
+        )
+        activeAlternative = c.optional(.activeAlternative)
+    }
+}
+
+/// Uma foto de exemplo parecida com a foto nova, com o peso da semelhança.
+public struct Neighbor: Sendable {
+    public let example: ExampleRecord
+    /// Peso para o estilo (preset, cor, ajustes): semelhança, recência, estilo, evento.
+    public let weight: Double
+    /// Peso para a luz (balanço de branco): o estilo quase não importa.
+    public let lightWeight: Double
+
+    public init(example: ExampleRecord, weight: Double, lightWeight: Double? = nil) {
+        self.example = example
+        self.weight = weight
+        self.lightWeight = lightWeight ?? weight
     }
 }
 
 /// Escolhe o preset e calcula os ajustes de cada foto.
+///
+/// Três maneiras de usar as fotos que você já editou:
+/// - **semelhança**: procura as fotos mais parecidas e repete o que você fez nelas;
+/// - **modelo**: um modelo treinado no Mac prevê preset e ajustes;
+/// - **combinado**: a média dos dois.
+/// No modo automático, usa o que acertou mais na última avaliação.
+///
+/// Depois vêm as conferências: exposição pelo assunto com proteções, regras
+/// de cena (bastidores em P&B), segunda opinião do outro método e, no evento
+/// inteiro, o mesmo preset para as fotos da mesma cena.
 public struct EditPlanner {
     public let presets: [LightroomPreset]
     public let examples: [ExampleRecord]
     public let settings: EditingSettings
+    public let model: TrainedModel?
+    /// Melhor método segundo a última avaliação (usado no modo automático).
+    public let preferredMethod: PredictionMethod?
+    /// Preset P&B usado pelas regras e pelo aprendizado.
+    public let monochromePreset: LightroomPreset?
+    let presetsByID: [String: LightroomPreset]
+    let library: PresetMatcher.Library
+    /// Cena de cada exemplo com a análise nova (calculada uma vez).
+    let exampleScenes: [String: SceneAssessment]
+    /// Luz, cor e cena de cada exemplo, na ordem de `examples`.
+    let exampleTraits: [PhotoTraits]
+    /// Correção por câmera, lente e luz sobre a previsão das fotos parecidas.
+    public let corrector: ResidualCorrector?
+    /// Estilos, preferência pelo recente e evento.
+    public let context: PlanningContext
+    /// Quão típico é cada exemplo (edições fora do padrão pesam menos).
+    let typicality: [String: Double]
+    /// Só na avaliação: o que já foi calculado para cada foto sem olhar a resposta dela.
+    var prepared: Prepared?
 
-    public init(presets: [LightroomPreset], examples: [ExampleRecord], settings: EditingSettings) {
+    /// Fotos parecidas e correções vindas só dos eventos que não estão sendo medidos.
+    struct Prepared: Sendable {
+        var neighbors: [String: [Neighbor]]
+        var corrections: [String: [String: Double]] = [:]
+    }
+
+    public init(presets: [LightroomPreset], examples: [ExampleRecord], settings: EditingSettings, model: TrainedModel? = nil, preferredMethod: PredictionMethod? = nil, corrector: ResidualCorrector? = nil, context: PlanningContext = .neutral, typicality: [String: Double]? = nil) {
+        self.context = context
+        self.typicality = typicality ?? ExampleWeighting.typicality(examples)
         self.presets = presets
-        self.examples = examples
+        // Exemplos lidos antes de os presets serem importados (ou com um
+        // preset que saiu do perfil) ganham o preset que combina com eles.
+        self.examples = PresetMatcher.rematch(examples, presets: presets)
         self.settings = settings
+        self.model = model
+        self.preferredMethod = preferredMethod
+        self.corrector = corrector
+        presetsByID = Dictionary(presets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        library = PresetMatcher.Library(presets)
+        monochromePreset = Monochrome.preferredPreset(presets: presets, examples: examples, configuredID: settings.sceneRules.monochromePresetID)
+        var scenes: [String: SceneAssessment] = [:]
+        for example in examples where example.sceneLabels != nil {
+            scenes[example.id] = SceneClassifier.assess(example.analysis)
+        }
+        exampleScenes = scenes
+        exampleTraits = self.examples.map { PhotoTraits($0.analysis, scene: scenes[$0.id]) }
+    }
+
+    /// Cena de um exemplo (da memória, quando possível).
+    func cachedScene(_ example: ExampleRecord) -> SceneAssessment {
+        exampleScenes[example.id] ?? SceneClassifier.assess(example.analysis)
     }
 
     var defaultPreset: LightroomPreset? {
-        if let id = settings.defaultPresetID, let preset = presets.first(where: { $0.id == id }) { return preset }
-        return nil
+        settings.defaultPresetID.flatMap { presetsByID[$0] }
     }
 
     public var canUseExamples: Bool {
         settings.learnFromExamples && examples.count >= max(1, settings.minimumExamples)
     }
 
-    public func plan(for photo: PhotoAnalysis, batch: BatchStats) -> EditPlan {
+    /// Método efetivo (resolvendo o automático e a falta de modelo).
+    public var resolvedMethod: PredictionMethod {
+        var method = settings.method
+        if method == .automatic { method = preferredMethod ?? .neighbors }
+        if method == .automatic { method = .neighbors }
+        if (method == .model || method == .combined) && model == nil { method = .neighbors }
+        return method
+    }
+
+    /// Planeja uma foto.
+    /// - Parameters:
+    ///   - forcedPresetID: usa este preset (conferência de consistência da cena).
+    ///   - forcedMonochrome: força P&B (true) ou cor (false).
+    public func plan(for photo: PhotoAnalysis, batch: BatchStats, forcedPresetID: String? = nil, forcedMonochrome requested: Bool? = nil) -> EditPlan {
         guard settings.enabled else { return EditPlan(presetID: nil, settings: .empty, source: .none) }
-        if canUseExamples, photo.featurePrint != nil, let plan = planFromExamples(photo) {
-            return plan
+        // Evento sem preto e branco: tudo colorido.
+        let forcedMonochrome = context.allowMonochrome ? requested : false
+        let useExamples = (prepared != nil || canUseExamples) && photo.featurePrint != nil
+        let nearby = useExamples ? prepared.map { $0.neighbors[photo.id] ?? [] } ?? neighbors(of: photo) : []
+        var plan: EditPlan
+        let template = forcedPresetID == nil && requested == nil
+            ? eventTemplate(for: photo).flatMap { context.allowMonochrome || !Monochrome.isMonochrome($0.settings) ? $0 : nil }
+            : nil
+        if let template {
+            plan = planFromTemplate(photo, template: template)
+        } else if useExamples, let learned = planFromExamples(photo, method: resolvedMethod, neighbors: nearby, forcedPresetID: forcedPresetID, forcedMonochrome: forcedMonochrome) {
+            plan = learned
+        } else {
+            plan = planFromPreset(photo, batch: batch, forcedPresetID: forcedPresetID)
         }
-        return planFromPreset(photo, batch: batch)
+        if template == nil {
+            applyScene(&plan, photo: photo, neighbors: nearby, forcedMonochrome: forcedMonochrome)
+            applyIntensity(&plan, neighbors: nearby)
+        }
+        applyFraming(&plan, photo: photo, template: template, neighbors: nearby)
+        if !context.allowMonochrome { removeMonochrome(&plan) }
+        return plan
+    }
+
+    /// Evento sem preto e branco: a edição fica colorida e as sugestões de
+    /// P&B saem.
+    func removeMonochrome(_ plan: inout EditPlan) {
+        if plan.isMonochrome {
+            if let color = plan.alternatives?.first(where: { !$0.isMonochrome && $0.reason == .colorVersion }) {
+                plan.presetID = color.presetID
+                plan.settings = color.settings
+            } else {
+                let current = plan.presetID.flatMap { presetsByID[$0] }
+                let color = defaultPreset.flatMap { Monochrome.isMonochrome($0) ? nil : $0 } ?? presets.first { !Monochrome.isMonochrome($0) }
+                if let color {
+                    plan.settings = PresetTransfer.apply(plan.settings, from: current, to: color)
+                    plan.presetID = color.id
+                }
+                if Monochrome.isMonochrome(plan.settings) { plan.settings.values["ConvertToGrayscale"] = "False" }
+            }
+        }
+        plan.alternatives = plan.alternatives?.filter { !$0.isMonochrome }
+        if plan.alternatives?.isEmpty == true { plan.alternatives = nil }
+        let monochromeNotes: Set<PlanNote> = [.backstageMonochrome, .strangeColorMonochrome, .learnedMonochrome]
+        plan.notes = plan.notes?.filter { !monochromeNotes.contains($0) }
+        if plan.notes?.isEmpty == true { plan.notes = nil }
+    }
+
+    // MARK: - Intensidade
+
+    /// Mais natural: leva o visual em direção ao neutro. As edições que já
+    /// vieram de eventos naturais não são suavizadas de novo (o que importa é
+    /// a intensidade final, não a do perfil vezes a do evento).
+    func applyIntensity(_ plan: inout EditPlan, neighbors nearby: [Neighbor]) {
+        let target = context.intensity.factor
+        guard target < 1, !plan.settings.isEmpty else { return }
+        let look = nearby.filter { $0.weight > 0 }
+        let total = look.reduce(0.0) { $0 + $1.weight }
+        var learned = 1.0
+        if plan.source == .examples, total > 0 {
+            learned = look.reduce(0.0) { $0 + StyleIntensity.factor(of: $1.example) * $1.weight } / total
+        }
+        let effective = min(1, target / max(learned, 0.01))
+        guard effective < 0.99 else { return }
+        if var alternatives = plan.alternatives {
+            for index in alternatives.indices where !alternatives[index].isMonochrome {
+                StyleIntensity.scale(&alternatives[index].settings, by: effective)
+            }
+            plan.alternatives = alternatives
+        }
+        // Um P&B pela metade volta a ter cor: nele a intensidade não mexe.
+        guard !plan.isMonochrome else { return }
+        StyleIntensity.scale(&plan.settings, by: effective)
+        plan.add(.softened)
+    }
+
+    // MARK: - Edições deste evento
+
+    /// Distância entre "impressões digitais" até a qual duas fotos são a mesma cena.
+    public static let sameSceneDistance = 0.75
+
+    /// A sua edição deste evento numa foto da mesma cena (a mais parecida).
+    func eventTemplate(for photo: PhotoAnalysis) -> ExampleRecord? {
+        guard settings.copyEventEdits, let event = context.eventID, let print = photo.featurePrint else { return nil }
+        let photoStyle = context.styleBook.isActive ? context.styleID(of: photo) : nil
+        var best: (ExampleRecord, Double)?
+        for example in examples where example.sessionID == event {
+            if let photoStyle, context.styleID(of: example) != photoStyle { continue }
+            guard var distance = FeaturePrint.distance(print, photo.printRevision, example.featurePrint, example.printRevision),
+                  distance <= Self.sameSceneDistance else { continue }
+            // Entre edições quase tão parecidas: a da mesma câmera e a mais perto no tempo (a luz muda ao longo do evento).
+            if example.cameraModel != photo.cameraModel { distance += 0.1 }
+            if let a = photo.captureDate, let b = example.capturedAt { distance += 0.15 * min(1, abs(a.timeIntervalSince(b)) / 7200) }
+            if distance < (best?.1 ?? .infinity) { best = (example, distance) }
+        }
+        return best?.0
+    }
+
+    /// Copia a sua edição da mesma cena. A exposição acompanha a câmera e a luz
+    /// da cena (o rosto só faz um ajuste fino); a temperatura é a mesma.
+    func planFromTemplate(_ photo: PhotoAnalysis, template: ExampleRecord) -> EditPlan {
+        // A edição da cena: só o que pode ir de uma foto para outra.
+        var result = template.settings.portable()
+
+        let baseEV = template.settings.double("Exposure2012") ?? 0
+        let change = SceneExposure.change(from: .init(template), to: .init(photo))
+        let exposure = Stats.clamp(((baseEV + change.total) * 20).rounded() / 20, -5, 5)
+        if abs(exposure - baseEV) >= 0.05 { result.setNumber("Exposure2012", exposure) }
+
+        if let temperature = template.settings.double("Temperature"), temperature > 0 {
+            if photo.cameraModel == template.cameraModel {
+                // Mesma câmera e mesma luz: exatamente a mesma cor.
+                result.values["WhiteBalance"] = "Custom"
+            } else if let miredShift = template.miredShift, let asShot = photo.asShotTemperature, asShot > 0 {
+                // Outra câmera mede em outra escala: o mesmo desvio em relação a ela.
+                result.values["WhiteBalance"] = "Custom"
+                result.setNumber("Temperature", Stats.clamp((Stats.kelvin(fromMired: Stats.mired(asShot) + miredShift) / 50).rounded() * 50, 2000, 50000))
+                if let tint = template.settings.double("Tint"), let templateTint = template.asShotTint, let photoTint = photo.asShotTint {
+                    result.setNumber("Tint", Stats.clamp((photoTint + tint - templateTint).rounded(), -150, 150))
+                }
+            }
+        }
+        finalize(&result)
+        return EditPlan(
+            presetID: template.presetID,
+            settings: result,
+            source: .examples,
+            referenceFiles: [template.fileName],
+            method: .neighbors,
+            confidence: 1,
+            denoiseSuggested: settings.suggestDenoise ? template.usedDenoise : nil,
+            notes: [.eventTemplate],
+            monochromeLikelihood: template.isMonochrome ? 1 : 0
+        )
+    }
+
+    // MARK: - Recorte
+
+    func applyFraming(_ plan: inout EditPlan, photo: PhotoAnalysis, template: ExampleRecord?, neighbors nearby: [Neighbor]) {
+        guard !plan.settings.isEmpty else { return }
+        Framing.disableUpright(in: &plan.settings)
+        // O app nunca gira a foto (o "endireitar" da 0.7 saiu).
+        if plan.settings.double("CropAngle").map({ abs($0) > 0.001 }) ?? false {
+            plan.settings.values["CropAngle"] = "0"
+        }
+        guard settings.cropping == .frame else { return }
+        // O recorte da sua edição da mesma cena; senão, da foto parecida de maior peso que você recortou.
+        let source = (template.flatMap { Framing.crop(of: $0) != nil ? $0 : nil })
+            ?? nearby.filter { $0.weight > 0 && Framing.crop(of: $0.example) != nil }.max(by: { $0.weight < $1.weight })?.example
+        if let source, let framed = Framing.frame(photo, like: source) {
+            Framing.apply(Framing.CropBox(rect: framed.rect), orientation: photo.orientation, to: &plan.settings)
+            plan.add(.framed)
+        }
     }
 
     // MARK: - Modo preset (sem exemplos)
 
-    func planFromPreset(_ photo: PhotoAnalysis, batch: BatchStats) -> EditPlan {
-        let preset = defaultPreset
-        var result = preset?.settings ?? .empty
+    func planFromPreset(_ photo: PhotoAnalysis, batch: BatchStats, forcedPresetID: String? = nil) -> EditPlan {
+        let preset = forcedPresetID.flatMap { presetsByID[$0] } ?? defaultPreset
+        var result = (preset?.settings ?? .empty).removingProcessedPixels()
+        var notes: [PlanNote] = []
 
-        if settings.harmonizeExposure, batch.medianLinearLuma > 0 {
-            let ev = log2(batch.medianLinearLuma / photo.exposure.linearLuma)
-            let shift = Stats.clamp(ev * settings.exposureStrength, -settings.maxExposureShift, settings.maxExposureShift)
+        if settings.harmonizeExposure, let decision = harmonizedExposure(photo, batch: batch, base: result.double("Exposure2012") ?? 0) {
             let base = result.double("Exposure2012") ?? 0
-            let rounded = ((base + shift) * 20).rounded() / 20 // passos de 0,05 EV
-            if abs(rounded - base) >= 0.05 { result.setNumber("Exposure2012", rounded) }
+            let rounded = ((base + decision.shift) * 20).rounded() / 20 // passos de 0,05 EV
+            if abs(rounded - base) >= 0.05 {
+                result.setNumber("Exposure2012", rounded)
+                notes += decision.notes
+            } else {
+                notes += decision.notes.filter { $0 != .exposureFromSubject }
+            }
+            if decision.blacksShift < 0 {
+                result.setNumber("Blacks2012", Stats.clamp((result.double("Blacks2012") ?? 0) + decision.blacksShift, -100, 100))
+            }
         }
 
         let presetFixesWhiteBalance = result.values["WhiteBalance"] == "Custom" && result.values["Temperature"] != nil
@@ -192,112 +496,551 @@ public struct EditPlanner {
 
         finalize(&result)
         let source: EditPlan.Source = result.isEmpty ? .none : .preset
-        return EditPlan(presetID: preset?.id, settings: result, source: source)
+        return EditPlan(presetID: preset?.id, settings: result, source: source, notes: notes.isEmpty ? nil : notes)
     }
 
-    // MARK: - Modo aprendizado (vizinhos mais parecidos)
-
-    struct Neighbor {
-        let example: ExampleRecord
-        let weight: Double
+    /// Correção de exposição em direção ao típico do evento, medida pelo
+    /// assunto quando possível, com as proteções.
+    func harmonizedExposure(_ photo: PhotoAnalysis, batch: BatchStats, base: Double) -> ExposureDecision? {
+        let bySubject = settings.exposureBySubject && photo.subject != nil && batch.medianKeyLinear != nil
+        let key = ExposureMeter.keyLinear(photo, bySubject: bySubject)
+        let target = bySubject ? ExposureMeter.subjectTarget(batch.medianKeyLinear!) : batch.medianLinearLuma
+        guard target > 0, key > 0 else { return nil }
+        let shift = Stats.clamp(log2(target / key) * settings.exposureStrength, -settings.maxExposureShift, settings.maxExposureShift)
+        var decision = ExposureGuard.apply(shift: shift, base: base, photo: photo, settings: settings)
+        if bySubject, abs(decision.shift) >= 0.05 { decision.notes.insert(.exposureFromSubject, at: 0) }
+        return decision
     }
 
-    func neighbors(of photo: PhotoAnalysis) -> [Neighbor] {
-        guard let print = photo.featurePrint else { return [] }
-        let scored: [(ExampleRecord, Double)] = examples.map { example in
-            var distance = Stats.euclideanDistance(print, example.featurePrint)
-            if let iso = photo.iso, let exampleISO = example.iso, iso > 0, exampleISO > 0 {
-                distance += 0.08 * abs(log2(iso / exampleISO))
+    // MARK: - Aprendizado
+
+    func planFromExamples(_ photo: PhotoAnalysis, method: PredictionMethod, neighbors injected: [Neighbor]? = nil, forcedPresetID: String? = nil, forcedMonochrome: Bool? = nil) -> EditPlan? {
+        let nearby = injected ?? neighbors(of: photo)
+        let byNeighbors = { neighborPrediction(photo, neighbors: nearby, forcedPresetID: forcedPresetID, forcedMonochrome: forcedMonochrome) }
+        let byModel = { modelPrediction(photo, forcedPresetID: forcedPresetID, forcedMonochrome: forcedMonochrome) }
+        let check = settings.doubleCheck && forcedPresetID == nil && forcedMonochrome == nil
+
+        var prediction: EditPrediction?
+        var opinions: [EditPrediction] = []
+        switch method {
+        case .model:
+            if let fromModel = byModel() {
+                prediction = fromModel
+                if check, let other = byNeighbors() { opinions = [other] }
+            } else {
+                prediction = byNeighbors()
             }
-            distance += 1.2 * abs(photo.exposure.meanLuma - example.meanLuma)
-            if let a = photo.asShotTemperature, let b = example.asShotTemperature {
-                distance += abs(Stats.mired(a) - Stats.mired(b)) / 150
+        case .combined:
+            let fromNeighbors = byNeighbors()
+            let fromModel = byModel()
+            switch (fromNeighbors, fromModel) {
+            case let (a?, b?):
+                prediction = EditPrediction.blend(a, b)
+                if check { opinions = [a, b] }
+            case let (a?, nil): prediction = a
+            case let (nil, b?): prediction = b
+            default: prediction = nil
             }
-            return (example, distance)
+        case .neighbors, .automatic:
+            prediction = byNeighbors()
+            if check, model != nil, let other = byModel() { opinions = [other] }
         }
-        let k = max(1, settings.neighbors)
-        return scored.sorted { $0.1 < $1.1 }.prefix(k).map { Neighbor(example: $0.0, weight: 1 / ($0.1 + 0.05)) }
+        guard let prediction else { return nil }
+        var plan = compose(prediction, method: method, photo: photo, forcedMonochrome: forcedMonochrome)
+        // Correção aprendida (câmera, lente, luz) sobre a previsão das fotos parecidas.
+        if method == .neighbors || method == .automatic,
+           let corrections = prepared?.corrections[photo.id] ?? corrector?.corrections(for: photo) {
+            Self.apply(corrections, to: &plan, photo: photo)
+        }
+        if check { doubleCheck(&plan, prediction: prediction, opinions: opinions, photo: photo, method: method) }
+        return plan
     }
 
-    func planFromExamples(_ photo: PhotoAnalysis) -> EditPlan? {
-        let nearby = neighbors(of: photo)
+    /// Soma correções aos ajustes do plano ("Temperature" em mired).
+    public static func apply(_ corrections: [String: Double], to plan: inout EditPlan, photo: PhotoAnalysis) {
+        guard !corrections.isEmpty, !plan.settings.isEmpty else { return }
+        var settings = plan.settings
+        var changed = false
+        for (key, delta) in corrections.sorted(by: { $0.key < $1.key }) where delta.isFinite {
+            switch key {
+            case "Temperature":
+                guard abs(delta) >= 2, let current = settings.double("Temperature") ?? photo.asShotTemperature else { continue }
+                let kelvin = Stats.kelvin(fromMired: Stats.mired(current) + delta)
+                settings.values["WhiteBalance"] = "Custom"
+                settings.setNumber("Temperature", Stats.clamp((kelvin / 50).rounded() * 50, 2000, 50000))
+                if settings.values["Tint"] == nil, let tint = photo.asShotTint { settings.setNumber("Tint", tint.rounded()) }
+            case "Tint":
+                guard abs(delta) >= 1, let current = settings.double("Tint") ?? photo.asShotTint else { continue }
+                settings.setNumber("Tint", Stats.clamp((current + delta).rounded(), -150, 150))
+            case "Exposure2012":
+                guard abs(delta) >= 0.05 else { continue }
+                let current = settings.double(key) ?? 0
+                settings.setNumber(key, Stats.clamp(((current + delta) * 20).rounded() / 20, -5, 5))
+            default:
+                guard abs(delta) >= 1 else { continue }
+                let current = settings.double(key) ?? ResidualCorrector.defaultValue(key)
+                let upper: Double = key == "Sharpness" ? 150 : 100
+                let lower: Double = key == "Sharpness" ? 0 : -100
+                settings.setNumber(key, Stats.clamp((current + delta).rounded(), lower, upper))
+            }
+            changed = true
+        }
+        if changed {
+            plan.settings = settings
+            plan.add(.learnedCorrection)
+        }
+    }
+
+    /// Segunda opinião: o outro método (ou o segundo preset mais votado).
+    func doubleCheck(_ plan: inout EditPlan, prediction: EditPrediction, opinions: [EditPrediction], photo: PhotoAnalysis, method: PredictionMethod) {
+        var disagree = false
+        for opinion in opinions {
+            let other = compose(opinion, method: method, photo: photo, forcedMonochrome: nil)
+            if other.presetID != plan.presetID || other.isMonochrome != plan.isMonochrome {
+                disagree = true
+                plan.add(EditAlternative(reason: other.isMonochrome && !plan.isMonochrome ? .learnedMonochrome : .otherPreset, presetID: other.presetID, settings: other.settings, confidence: other.confidence))
+            }
+        }
+        if opinions.isEmpty, let current = plan.presetID, let top = prediction.presetScores[current] {
+            // Sem segundo método: o vice, se a votação foi apertada.
+            let runnerUp = prediction.presetScores.filter { $0.key != current && presetsByID[$0.key] != nil }.highest
+            if let runnerUp, runnerUp.value >= 0.3, top - runnerUp.value < 0.25, let target = presetsByID[runnerUp.key] {
+                var settings = PresetTransfer.apply(plan.settings, from: presetsByID[current], to: target)
+                finalize(&settings)
+                plan.add(EditAlternative(reason: Monochrome.isMonochrome(target) && !plan.isMonochrome ? .learnedMonochrome : .otherPreset, presetID: target.id, settings: settings, confidence: runnerUp.value))
+            }
+        }
+        if disagree {
+            plan.needsReview = true
+            plan.add(.methodsDisagree)
+        }
+        if let confidence = plan.confidence, confidence < 0.45 {
+            plan.needsReview = true
+            plan.add(.lowConfidence)
+        }
+    }
+
+    // MARK: Semelhança (vizinhos mais próximos)
+
+    public func neighbors(of photo: PhotoAnalysis) -> [Neighbor] {
+        guard let print = photo.featurePrint else { return [] }
+        let own = PhotoTraits(photo, scene: photo.sceneLabels != nil ? SceneClassifier.assess(photo) : nil)
+        let weights = settings.neighborWeights
+        let distances = examples.indices.map { index -> Double in
+            guard let distance = FeaturePrint.distance(print, photo.printRevision, examples[index].featurePrint, examples[index].printRevision) else { return .infinity }
+            return distance + own.difference(to: exampleTraits[index], weights)
+        }
+        return weightedNearest(distances, among: examples, photo: photo, k: weights.neighbors)
+    }
+
+    /// As fotos parecidas, pesadas também pelo que importa além da semelhança:
+    /// - recência: edições recentes pesam mais (nenhuma deixa de contar);
+    /// - estilo: no estilo da foto, pesam as edições do mesmo estilo; na luz, todas;
+    /// - evento: as suas correções no mesmo evento valem mais;
+    /// - edições fora do padrão pesam menos.
+    /// Entre as mais parecidas (até 4× k), ficam as de maior peso: uma foto
+    /// parecida e recente ganha de uma um pouco mais parecida e antiga.
+    /// - Parameter distances: a distância até cada exemplo (infinita = não vale).
+    func weightedNearest(_ distances: [Double], among examples: [ExampleRecord], photo: PhotoAnalysis, k: Int) -> [Neighbor] {
+        let count = max(1, k)
+        let candidates = distances.indicesOfSmallest(count * 4)
+        let photoStyle = context.styleBook.isActive ? context.styleID(of: photo) : nil
+        var weighted: [Neighbor] = []
+        weighted.reserveCapacity(candidates.count)
+        for index in candidates {
+            let example = examples[index]
+            let similarity = 1 / (distances[index] + 0.05)
+            var common = ExampleWeighting.recency(example, context: context) * (typicality[example.id] ?? 1)
+            if let event = context.eventID, example.sessionID == event { common *= ExampleWeighting.sameEventBoost }
+            var look = common
+            let light = common
+            var lightWeight = light
+            if let photoStyle, context.styleID(of: example) != photoStyle {
+                look *= ExampleWeighting.otherStyleForLook
+                lightWeight *= ExampleWeighting.otherStyleForLight
+            }
+            // Natural × carregado: as edições da mesma intensidade mandam no visual.
+            if (example.intensity ?? .full) != context.intensity { look *= ExampleWeighting.otherIntensity }
+            weighted.append(Neighbor(example: example, weight: similarity * look, lightWeight: similarity * lightWeight))
+        }
+        // k vizinhos para o estilo; quem só entra pela luz vem junto, com peso de estilo baixo.
+        let byLook = weighted.sorted { $0.weight > $1.weight }.prefix(count)
+        let lookIDs = Set(byLook.map(\.example.id))
+        let byLight = weighted.sorted { $0.lightWeight > $1.lightWeight }.prefix(count).filter { !lookIDs.contains($0.example.id) }
+        return Array(byLook) + byLight.map { Neighbor(example: $0.example, weight: 0, lightWeight: $0.lightWeight) }
+    }
+
+    func neighborPrediction(_ photo: PhotoAnalysis, neighbors nearby: [Neighbor], forcedPresetID: String? = nil, forcedMonochrome: Bool? = nil) -> EditPrediction? {
+        // Vizinhos só de luz (peso 0 no estilo) ficam para o balanço de branco.
+        let lightOnly = nearby
+        let nearby = nearby.filter { $0.weight > 0 }
         guard !nearby.isEmpty else { return nil }
         let totalWeight = nearby.reduce(0.0) { $0 + $1.weight }
 
-        // 1. Preset: voto ponderado dos vizinhos.
+        // 0. Preto e branco: quanto você usou P&B nas fotos parecidas.
+        let monochrome = nearby.reduce(0.0) { $0 + ($1.example.isMonochrome ? $1.weight : 0) } / totalWeight
+        let forcedPreset = forcedPresetID.flatMap { presetsByID[$0] }
+        let wantMono = forcedMonochrome ?? forcedPreset.map(Monochrome.isMonochrome) ?? (monochrome >= 0.5)
+        var pool = nearby.filter { $0.example.isMonochrome == wantMono }
+        if pool.isEmpty { pool = nearby }
+        let poolWeight = pool.reduce(0.0) { $0 + $1.weight }
+
+        // 1. Preset: voto ponderado dos vizinhos (entre os que concordam no P&B).
         var votes: [String: Double] = [:]
-        for neighbor in nearby {
+        for neighbor in pool {
             if let id = neighbor.example.presetID { votes[id, default: 0] += neighbor.weight }
         }
-        let winner = votes.max(by: { $0.value < $1.value })
-        var preset: LightroomPreset?
-        if let winner, winner.value / totalWeight >= 0.4 {
-            preset = presets.first(where: { $0.id == winner.key })
+        var scores: [String: Double] = [:]
+        for (id, vote) in votes { scores[id] = vote / poolWeight }
+        var presetID: String?
+        if let forcedPreset {
+            presetID = forcedPreset.id
+        } else if let winner = scores.highest, winner.value >= 0.4, presetsByID[winner.key] != nil {
+            presetID = winner.key
         }
-        if preset == nil { preset = defaultPreset }
+        // Nenhum preset venceu a votação (exemplos sem preset reconhecido):
+        // o preset do perfil mais parecido com o que você fez nessas fotos.
+        if presetID == nil { presetID = closestPreset(to: pool, monochrome: wantMono)?.id }
+        if presetID == nil { presetID = defaultPreset?.id }
+        // Foto colorida não fica com um preset P&B (o perfil P&B do preset
+        // deixaria a foto cinza mesmo desligando o P&B).
+        if forcedPreset == nil, !wantMono, let id = presetID, let chosen = presetsByID[id], Monochrome.isMonochrome(chosen),
+           let color = closestPreset(to: pool, monochrome: false) ?? presets.first(where: { !Monochrome.isMonochrome($0) }) {
+            presetID = color.id
+        }
+        let preset = presetID.flatMap { presetsByID[$0] }
 
         // Vizinhos que usaram o mesmo preset descrevem melhor os retoques.
         let relevant: [Neighbor] = {
-            guard let id = preset?.id else { return nearby }
-            let same = nearby.filter { $0.example.presetID == id }
-            return same.count >= 2 ? same : nearby
+            guard let id = preset?.id else { return pool }
+            let same = pool.filter { $0.example.presetID == id }
+            return same.count >= 2 ? same : pool
         }()
+        // Sem preset: parte da edição da foto mais parecida, mas nunca com as
+        // máscaras, o desfoque de lente ou os retoques dela (são daquela foto).
+        let base = preset?.settings ?? relevant[0].example.settings.portable()
 
-        // 2. Base: o preset, ou os ajustes completos do vizinho mais próximo.
-        var result = preset?.settings ?? relevant[0].example.settings.removingPresetMetadata()
-
-        // 3. Ajustes numéricos: média ponderada do que você fez nas fotos parecidas.
-        let skip: Set<String> = ["Version", "ProcessVersion", "Temperature", "Tint", "HasSettings"]
+        // 2. Ajustes numéricos: média ponderada do que você fez nas fotos parecidas.
+        let skip: Set<String> = ["Version", "ProcessVersion", "CompatibleVersion", "Temperature", "Tint"]
         var keys = Set<String>()
         for neighbor in relevant {
-            for (key, value) in neighbor.example.settings.values where !skip.contains(key) && DevelopSettings.parseNumber(value) != nil {
+            for (key, value) in neighbor.example.settings.values where !skip.contains(key) && DevelopCatalog.isPortable(key) && DevelopSettings.parseNumber(value) != nil {
                 keys.insert(key)
             }
         }
+        var values: [String: Double] = [:]
         let relevantWeight = relevant.reduce(0.0) { $0 + $1.weight }
-        for key in keys where !key.hasPrefix("Crop") {
-            let base = result.double(key) ?? 0
-            var sum = 0.0
-            for neighbor in relevant {
-                sum += (neighbor.example.settings.double(key) ?? base) * neighbor.weight
+        for key in keys {
+            let baseValue = base.double(key) ?? 0
+            // Ajuste que o preset não tem (um recurso novo do Lightroom, por
+            // exemplo): entra se a maior parte das fotos parecidas (pesando as
+            // recentes) usou, com a média de quem usou.
+            if base.values[key] == nil {
+                let users = relevant.filter { $0.example.settings.values[key] != nil }
+                let share = users.reduce(0.0) { $0 + $1.weight } / max(relevantWeight, 1e-9)
+                guard share >= 0.5 else { continue }
+                var sum = 0.0, weight = 0.0
+                for neighbor in users {
+                    guard let value = neighbor.example.settings.double(key) else { continue }
+                    sum += value * neighbor.weight
+                    weight += neighbor.weight
+                }
+                if weight > 0 { values[key] = sum / weight }
+                continue
             }
-            let predicted = sum / relevantWeight
-            let epsilon = key.hasPrefix("Exposure") ? 0.03 : 0.5
-            if abs(predicted - base) >= epsilon {
-                result.setNumber(key, key.hasPrefix("Exposure") ? (predicted * 20).rounded() / 20 : predicted.rounded())
+            var sum = 0.0, weight = 0.0
+            for neighbor in relevant {
+                guard let value = transferredValue(neighbor.example, key: key, chosen: preset, base: baseValue) else { continue }
+                sum += value * neighbor.weight
+                weight += neighbor.weight
+            }
+            if weight > 0 { values[key] = sum / weight }
+        }
+        let extras = newFeatures(relevant, base: base)
+
+        // 2b. Exposição adaptada à luz do assunto desta foto: deixa o rosto tão
+        // claro quanto você deixou nas fotos parecidas, em vez de repetir o EV.
+        var notes: [PlanNote] = []
+        var blacksShift = 0.0
+        let alpha = Stats.clamp(settings.neighborWeights.exposureAdaptation, 0, 1)
+        if alpha > 0, settings.exposureBySubject, let photoSubject = photo.subject {
+            let baseEV = base.double("Exposure2012") ?? 0
+            let absoluteEV = values["Exposure2012"] ?? baseEV
+            var sum = 0.0, weight = 0.0
+            for neighbor in relevant {
+                guard let exampleSubject = neighbor.example.subject,
+                      let ev = transferredValue(neighbor.example, key: "Exposure2012", chosen: preset, base: baseEV) else { continue }
+                sum += (ev + log2(exampleSubject.keyLinear / max(photoSubject.keyLinear, 0.0001))) * neighbor.weight
+                weight += neighbor.weight
+            }
+            if weight > 0 {
+                let adapted = Stats.clamp(sum / weight, absoluteEV - 2, absoluteEV + 2)
+                var final = absoluteEV + alpha * (adapted - absoluteEV)
+                if final > absoluteEV {
+                    let decision = ExposureGuard.apply(shift: final - absoluteEV, base: absoluteEV, photo: photo, settings: settings)
+                    final = absoluteEV + decision.shift
+                    blacksShift = decision.blacksShift
+                    notes += decision.notes
+                }
+                if abs(final - absoluteEV) >= 0.05 { notes.insert(.exposureFromSubject, at: 0) }
+                values["Exposure2012"] = final
             }
         }
 
-        // 4. Balanço de branco relativo ao "como fotografado" de cada foto.
-        let wbNeighbors = relevant.filter { $0.example.settings.double("Temperature") != nil && $0.example.asShotTemperature != nil }
-        if let photoAsShot = photo.asShotTemperature, !wbNeighbors.isEmpty {
-            let weight = wbNeighbors.reduce(0.0) { $0 + $1.weight }
-            let miredShift = wbNeighbors.reduce(0.0) { partial, neighbor in
-                let finalMired = Stats.mired(neighbor.example.settings.double("Temperature")!)
-                let asShotMired = Stats.mired(neighbor.example.asShotTemperature!)
-                return partial + (finalMired - asShotMired) * neighbor.weight
-            } / weight
-            let kelvin = Stats.kelvin(fromMired: Stats.mired(photoAsShot) + miredShift)
-            result.values["WhiteBalance"] = "Custom"
-            result.setNumber("Temperature", (kelvin / 50).rounded() * 50)
+        // 3. Balanço de branco relativo ao "como fotografado" de cada foto.
+        var temperature: Double?
+        var tint: Double?
+        // A luz é a mesma para todos os estilos: usa as fotos coloridas
+        // parecidas de qualquer estilo (em P&B a temperatura não diz nada).
+        var wbNeighbors = lightOnly.filter { $0.example.miredShift != nil && !$0.example.isMonochrome && $0.lightWeight > 0 }
+        if wbNeighbors.isEmpty { wbNeighbors = lightOnly.filter { $0.example.miredShift != nil && $0.lightWeight > 0 } }
+        if let photoAsShot = photo.asShotTemperature, photoAsShot > 0, !wbNeighbors.isEmpty {
+            // Mediana ponderada: um exemplo com LED maluco não puxa a média.
+            let miredShift = Stats.weightedMedian(wbNeighbors.map { ($0.example.miredShift!, $0.lightWeight) })
+            temperature = Stats.kelvin(fromMired: Stats.mired(photoAsShot) + miredShift)
 
             let tintNeighbors = wbNeighbors.filter { $0.example.settings.double("Tint") != nil && $0.example.asShotTint != nil }
             if let photoTint = photo.asShotTint, !tintNeighbors.isEmpty {
-                let tintWeight = tintNeighbors.reduce(0.0) { $0 + $1.weight }
-                let tintShift = tintNeighbors.reduce(0.0) { partial, neighbor in
-                    partial + (neighbor.example.settings.double("Tint")! - neighbor.example.asShotTint!) * neighbor.weight
-                } / tintWeight
-                result.setNumber("Tint", (photoTint + tintShift).rounded())
+                let tintShift = Stats.weightedMedian(tintNeighbors.map { ($0.example.settings.double("Tint")! - $0.example.asShotTint!, $0.lightWeight) })
+                tint = photoTint + tintShift
+            }
+        }
+
+        // 4. Denoise: voto dos vizinhos em que dá para saber.
+        var denoise: Double?
+        let denoiseKnown = nearby.filter { $0.example.usedDenoise != nil }
+        if !denoiseKnown.isEmpty {
+            let knownWeight = denoiseKnown.reduce(0.0) { $0 + $1.weight }
+            denoise = denoiseKnown.reduce(0.0) { $0 + ($1.example.usedDenoise == true ? $1.weight : 0) } / knownWeight
+        }
+
+        return EditPrediction(
+            presetID: preset?.id,
+            presetScores: scores,
+            values: values,
+            temperature: temperature,
+            tint: tint,
+            denoise: denoise,
+            fallbackSettings: preset == nil ? base : nil,
+            references: relevant.sorted { $0.weight > $1.weight }.prefix(3).map(\.example.fileName),
+            monochrome: monochrome,
+            notes: notes,
+            blacksShift: blacksShift,
+            extras: extras
+        )
+    }
+
+    /// Ajustes que não são números (ou blocos inteiros, como as curvas) que a
+    /// maioria das fotos parecidas usa e o preset não tem: vêm do exemplo de
+    /// maior peso que os usa. Só entra o que pode ir de uma foto para outra.
+    func newFeatures(_ relevant: [Neighbor], base: DevelopSettings) -> DevelopSettings {
+        let total = relevant.reduce(0.0) { $0 + $1.weight }
+        guard total > 0 else { return .empty }
+        let ordered = relevant.sorted { $0.weight > $1.weight }
+        var result = DevelopSettings()
+        var textKeys = Set<String>()
+        for neighbor in relevant {
+            for (key, value) in neighbor.example.settings.values where base.values[key] == nil && DevelopSettings.parseNumber(value) == nil {
+                textKeys.insert(key)
+            }
+        }
+        for key in textKeys where Self.isStyle(key) {
+            let share = relevant.filter { $0.example.settings.values[key] != nil }.reduce(0.0) { $0 + $1.weight } / total
+            guard share >= 0.5, let value = ordered.first(where: { $0.example.settings.values[key] != nil })?.example.settings.values[key] else { continue }
+            result.values[key] = value
+        }
+        var elementNames = Set<String>()
+        for neighbor in relevant {
+            for element in neighbor.example.settings.elements where base.element(element.localName) == nil {
+                elementNames.insert(element.localName)
+            }
+        }
+        for name in elementNames.sorted() where DevelopCatalog.isPortableElement(name) {
+            let share = relevant.filter { $0.example.settings.element(name) != nil }.reduce(0.0) { $0 + $1.weight } / total
+            guard share >= 0.5, let element = ordered.lazy.compactMap({ $0.example.settings.element(name) }).first else { continue }
+            result.elements.append(element)
+        }
+        return result
+    }
+
+    /// Faz parte do estilo (não é versão nem correção de lente)?
+    static func isStyle(_ key: String) -> Bool {
+        DevelopCatalog.isPortable(key) && !DevelopCatalog.isMetadata(key) && !key.hasPrefix("LensProfile") && key != "ProcessVersion"
+    }
+
+    /// O preset do perfil que mais se parece com o que você fez nas fotos
+    /// parecidas (pesando pela semelhança), entre os coloridos ou os P&B.
+    func closestPreset(to neighbors: [Neighbor], monochrome: Bool) -> LightroomPreset? {
+        let candidates = library.entries.filter { Monochrome.isMonochrome($0.preset) == monochrome }
+        guard !candidates.isEmpty, !neighbors.isEmpty else { return nil }
+        let edits = neighbors.map { (signature: PresetMatcher.Signature($0.example.settings), weight: $0.weight) }
+        var best: (LightroomPreset, Double)?
+        for (preset, signature) in candidates {
+            let score = edits.reduce(0.0) { $0 + $1.weight * PresetMatcher.match(signature, $1.signature).likeness }
+            if score > (best?.1 ?? 0) { best = (preset, score) }
+        }
+        return best?.0
+    }
+
+    /// O valor de um ajuste de um exemplo, trazido para o preset escolhido.
+    /// - mesmo preset: o valor como está;
+    /// - outro preset: só ajustes feitos foto a foto, como diferença em
+    ///   relação ao preset daquele exemplo (a "assinatura" do outro preset não vem junto).
+    func transferredValue(_ example: ExampleRecord, key: String, chosen: LightroomPreset?, base: Double) -> Double? {
+        let own = example.settings.double(key)
+        guard let chosen, example.presetID != chosen.id else { return own ?? base }
+        guard PresetMatcher.perPhotoKeys.contains(key) else { return nil }
+        guard let examplePreset = example.presetID.flatMap({ presetsByID[$0] }) else { return own ?? base }
+        let examplePresetValue = examplePreset.settings.double(key) ?? 0
+        return base + ((own ?? examplePresetValue) - examplePresetValue)
+    }
+
+    // MARK: Modelo treinado
+
+    func modelPrediction(_ photo: PhotoAnalysis, forcedPresetID: String? = nil, forcedMonochrome: Bool? = nil) -> EditPrediction? {
+        guard let model, let input = LearningInput(photo) else { return nil }
+        return model.predict(input, presets: presets, forcedPresetID: forcedPresetID, forcedMonochrome: forcedMonochrome)
+    }
+
+    // MARK: Previsão → ajustes
+
+    func compose(_ prediction: EditPrediction, method: PredictionMethod, photo: PhotoAnalysis, forcedMonochrome: Bool? = nil) -> EditPlan {
+        var preset = prediction.presetID.flatMap { presetsByID[$0] }
+        var result = (preset?.settings ?? prediction.fallbackSettings ?? defaultPreset?.settings ?? .empty).removingProcessedPixels()
+
+        for (key, predicted) in prediction.values {
+            guard predicted.isFinite else { continue }
+            let base = result.double(key) ?? 0
+            let epsilon = key.hasPrefix("Exposure") ? 0.03 : 0.5
+            guard abs(predicted - base) >= epsilon else { continue }
+            if key.hasPrefix("Exposure") {
+                result.setNumber(key, Stats.clamp((predicted * 20).rounded() / 20, -5, 5))
+            } else {
+                let decimals = DevelopSettings.decimals(for: key, previous: result[key])
+                result.setNumber(key, decimals == 0 ? predicted.rounded() : predicted)
+            }
+        }
+        if let temperature = prediction.temperature, temperature.isFinite {
+            result.values["WhiteBalance"] = "Custom"
+            result.setNumber("Temperature", Stats.clamp((temperature / 50).rounded() * 50, 2000, 50000))
+            if let tint = prediction.tint, tint.isFinite {
+                result.setNumber("Tint", Stats.clamp(tint.rounded(), -150, 150))
+            }
+        }
+        if prediction.blacksShift < 0 {
+            result.setNumber("Blacks2012", Stats.clamp((result.double("Blacks2012") ?? 0) + prediction.blacksShift, -100, 100))
+        }
+        // Recursos que você passou a usar e o preset não tem.
+        for (key, value) in prediction.extras.values where result.values[key] == nil { result.values[key] = value }
+        for element in prediction.extras.elements where result.element(element.localName) == nil { result.elements.append(element) }
+
+        // Preto e branco aprendido com as suas fotos.
+        var notes = prediction.notes
+        let wantMono = forcedMonochrome ?? ((prediction.monochrome ?? 0) >= 0.5)
+        if wantMono, !Monochrome.isMonochrome(result) {
+            result = Monochrome.convert(result, from: preset, to: monochromePreset)
+            if let monochromePreset { preset = monochromePreset }
+            if forcedMonochrome == nil { notes.append(.learnedMonochrome) }
+        } else if wantMono, forcedMonochrome == nil {
+            notes.append(.learnedMonochrome)
+        } else if !wantMono, Monochrome.isMonochrome(result) {
+            // Cor pedida, mas o preset escolhido é P&B: volta para o melhor preset colorido.
+            let color = prediction.presetScores
+                .filter { id, _ in presetsByID[id].map { !Monochrome.isMonochrome($0) } ?? false }
+                .highest.flatMap { presetsByID[$0.key] } ?? defaultPreset.flatMap { Monochrome.isMonochrome($0) ? nil : $0 }
+            if let color {
+                result = PresetTransfer.apply(result, from: preset, to: color)
+                preset = color
+            } else {
+                result.values["ConvertToGrayscale"] = "False"
             }
         }
 
         finalize(&result)
+        let suggestDenoise = settings.suggestDenoise ? prediction.denoise.map { $0 >= 0.5 } : nil
         return EditPlan(
             presetID: preset?.id,
             settings: result,
             source: .examples,
-            referenceFiles: relevant.prefix(3).map(\.example.fileName)
+            referenceFiles: prediction.references,
+            method: method,
+            confidence: prediction.confidence,
+            denoiseSuggested: suggestDenoise,
+            notes: notes.isEmpty ? nil : notes,
+            monochromeLikelihood: prediction.monochrome
         )
+    }
+
+    // MARK: - Cena: bastidores e cor estranha
+
+    /// Regras de cena e o histórico de cenas parecidas (bastidores em P&B, cor estranha).
+    func applyScene(_ plan: inout EditPlan, photo: PhotoAnalysis, neighbors nearby: [Neighbor], forcedMonochrome: Bool?) {
+        let scene = SceneClassifier.assess(photo)
+        if !scene.categories.isEmpty { plan.scene = scene.categories }
+        let rules = settings.sceneRules
+
+        // O que você fez nas fotos parecidas da mesma cena (exemplos com a análise nova).
+        func history(_ matches: (SceneAssessment) -> Bool) -> (count: Int, monochromeShare: Double) {
+            let similar = nearby.filter { $0.example.hasDeepAnalysis && matches(cachedScene($0.example)) }
+            let weight = similar.reduce(0.0) { $0 + $1.weight }
+            guard weight > 0 else { return (0, 0) }
+            let mono = similar.reduce(0.0) { $0 + ($1.example.isMonochrome ? $1.weight : 0) }
+            return (similar.count, mono / weight)
+        }
+
+        if let forced = forcedMonochrome {
+            if forced, !plan.isMonochrome {
+                let color = plan
+                convertToMonochrome(&plan)
+                plan.add(EditAlternative(reason: .colorVersion, presetID: color.presetID, settings: color.settings, confidence: color.confidence))
+            } else if !forced, !plan.isMonochrome, scene.backstage >= 0.3 || scene.strangeColor >= 0.45, rules.backstage != .ignore || rules.strangeColor != .ignore {
+                addMonochromeSuggestion(&plan, reason: scene.backstage >= 0.3 ? .backstage : .strangeColor)
+            }
+            return
+        }
+        guard !plan.isMonochrome else { return }
+
+        typealias Trigger = (reason: EditAlternative.Reason, note: PlanNote, score: Double, apply: Double, suggest: Double, action: SceneAction, matches: (SceneAssessment) -> Bool)
+        let triggers: [Trigger] = [
+            (.backstage, .backstageMonochrome, scene.backstage, 0.55, 0.3, rules.backstage, { $0.backstage >= 0.3 }),
+            (.strangeColor, .strangeColorMonochrome, scene.strangeColor, 0.65, 0.45, rules.strangeColor, { $0.strangeColor >= 0.45 })
+        ]
+        for trigger in triggers where trigger.action != .ignore && trigger.score >= trigger.suggest {
+            let past = history(trigger.matches)
+            if past.count >= 3, past.monochromeShare >= 0.6 {
+                // Você sempre deixa essas em P&B: aplica, mesmo que a regra só sugira.
+                let color = plan
+                convertToMonochrome(&plan)
+                plan.add(.learnedMonochrome)
+                plan.add(EditAlternative(reason: .colorVersion, presetID: color.presetID, settings: color.settings, confidence: color.confidence))
+            } else if past.count >= 3, past.monochromeShare < 0.2 {
+                // Você deixa essas coloridas: no máximo sugere.
+                if trigger.action == .apply, trigger.score >= trigger.apply { plan.add(.historyOverrodeRule) }
+                addMonochromeSuggestion(&plan, reason: trigger.reason)
+            } else if trigger.action == .apply, trigger.score >= trigger.apply {
+                let color = plan
+                convertToMonochrome(&plan)
+                plan.add(trigger.note)
+                plan.add(EditAlternative(reason: .colorVersion, presetID: color.presetID, settings: color.settings, confidence: color.confidence))
+            } else {
+                addMonochromeSuggestion(&plan, reason: trigger.reason)
+            }
+            return
+        }
+    }
+
+    func convertToMonochrome(_ plan: inout EditPlan) {
+        let source = plan.presetID.flatMap { presetsByID[$0] }
+        plan.settings = Monochrome.convert(plan.settings, from: source, to: monochromePreset)
+        if let monochromePreset { plan.presetID = monochromePreset.id }
+        finalize(&plan.settings)
+        if plan.source == .none { plan.source = .preset }
+    }
+
+    func addMonochromeSuggestion(_ plan: inout EditPlan, reason: EditAlternative.Reason) {
+        var version = plan
+        convertToMonochrome(&version)
+        plan.add(EditAlternative(reason: reason, presetID: version.presetID, settings: version.settings))
     }
 
     func finalize(_ settings: inout DevelopSettings) {

@@ -34,50 +34,31 @@ struct ThumbnailImage: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(.quaternary.opacity(0.5))
+            Rectangle().fill(.fill.tertiary)
             if let image {
                 Image(nsImage: image)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
+                    .transition(.opacity)
             } else if url == nil {
                 Image(systemName: "photo")
                     .font(.title)
                     .foregroundStyle(.tertiary)
             }
         }
+        // Quem usa a miniatura diz em palavras o que ela mostra.
+        .accessibilityHidden(true)
         .task(id: url) {
             guard let url else {
                 image = nil
                 return
             }
-            image = ThumbnailCache.shared.image(for: url)
-            if image == nil { image = await ThumbnailCache.shared.load(url) }
-        }
-    }
-}
-
-/// Prévia grande, gerada a partir do RAW na hora.
-struct LargePreview: View {
-    let url: URL
-    @State private var image: NSImage?
-
-    var body: some View {
-        ZStack {
-            if let image {
-                Image(nsImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-            } else {
-                ProgressView()
+            if let cached = ThumbnailCache.shared.image(for: url) {
+                image = cached
+                return
             }
-        }
-        .task(id: url) {
-            image = nil
-            let target = url
-            image = await Task.detached(priority: .userInitiated) { () -> NSImage? in
-                guard let cg = PhotoAnalyzer.preview(of: target, maxSize: 2400) else { return nil }
-                return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-            }.value
+            let loaded = await ThumbnailCache.shared.load(url)
+            withAnimation(.easeOut(duration: 0.15)) { image = loaded }
         }
     }
 }

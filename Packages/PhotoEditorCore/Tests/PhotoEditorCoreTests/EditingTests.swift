@@ -104,9 +104,16 @@ final class EditingTests: XCTestCase {
 
     func testComposerMarksRejectedPhotos() {
         let decision = CullDecision(verdict: .reject, rejectReasons: [.blurry], flags: [.eyesClosed])
-        let sidecar = SidecarComposer.compose(decision: decision, plan: nil, output: OutputSettings(), creatorTool: "PhotoEditor")
+        var words = OutputSettings()
+        words.writeKeywords = true
+        let sidecar = SidecarComposer.compose(decision: decision, plan: nil, output: words, creatorTool: "PhotoEditor")
+        // Padrão: a marca de rejeitada (sem estrelas no Lightroom).
         XCTAssertEqual(sidecar.rating, -1)
         XCTAssertEqual(sidecar.keywords, ["PhotoEditor: rejeitada", "PhotoEditor: desfocada", "PhotoEditor: olhos fechados"])
+
+        var stars = OutputSettings()
+        stars.rejectMarking = .oneStar
+        XCTAssertEqual(SidecarComposer.compose(decision: decision, plan: nil, output: stars, creatorTool: "PhotoEditor").rating, 1)
 
         var output = OutputSettings()
         output.rejectMarking = .redLabel

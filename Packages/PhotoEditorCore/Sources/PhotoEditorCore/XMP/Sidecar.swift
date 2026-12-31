@@ -10,13 +10,16 @@ public struct Sidecar: Equatable, Sendable {
     public var label: String?
     public var keywords: [String]
     public var creatorTool: String?
+    /// Bandeira do Lightroom: 1 = selecionada, −1 = rejeitada, 0 = sem bandeira.
+    public var pick: Int?
 
-    public init(settings: DevelopSettings = .empty, rating: Int? = nil, label: String? = nil, keywords: [String] = [], creatorTool: String? = nil) {
+    public init(settings: DevelopSettings = .empty, rating: Int? = nil, label: String? = nil, keywords: [String] = [], creatorTool: String? = nil, pick: Int? = nil) {
         self.settings = settings
         self.rating = rating
         self.label = label
         self.keywords = keywords
         self.creatorTool = creatorTool
+        self.pick = pick
     }
 
     public static func sidecarURL(for imageURL: URL) -> URL {
@@ -39,6 +42,9 @@ public struct Sidecar: Equatable, Sendable {
             }
             if let label = description.attribute("xmp:Label") ?? description.child("xmp:Label")?.text {
                 sidecar.label = label
+            }
+            if let pick = description.attribute("xmpDM:pick") ?? description.child("xmpDM:pick")?.text {
+                sidecar.pick = Double(pick).map { Int($0) }
             }
             if let tool = description.attribute("xmp:CreatorTool") ?? description.child("xmp:CreatorTool")?.text {
                 sidecar.creatorTool = tool
@@ -65,7 +71,8 @@ public struct Sidecar: Equatable, Sendable {
         "tiff": "http://ns.adobe.com/tiff/1.0/",
         "exif": "http://ns.adobe.com/exif/1.0/",
         "aux": "http://ns.adobe.com/exif/1.0/aux/",
-        "lr": "http://ns.adobe.com/lightroom/1.0/"
+        "lr": "http://ns.adobe.com/lightroom/1.0/",
+        "xmpDM": "http://ns.adobe.com/xmp/1.0/DynamicMedia/"
     ]
 
     /// Ordem em que os atributos `crs:` aparecem primeiro (o resto vem em ordem alfabética).

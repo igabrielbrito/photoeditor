@@ -1,456 +1,455 @@
+import AppKit
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
+import TipKit
 
-enum PhotoFilter: Hashable {
-    case all
-    case kept
-    case rejected
-    case reason(CullReason)
-}
-
-/// Revisão de um evento: grade de fotos, filtros, atalhos de teclado iguais
-/// aos do Lightroom (P mantém, X rejeita, U desfaz) e inspetor com o motivo
-/// de cada decisão e a pré-edição aplicada.
+/// Um evento: as fotos primeiro, um aviso por linha em cima delas e, na
+/// lateral, a foto escolhida ou os ajustes. A barra de ferramentas tem um
+/// botão em destaque por vez: revisar, abrir no Lightroom e concluir.
 struct SessionView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
+    @Environment(WindowRoom.self) private var room
     let sessionID: UUID
 
-    @State private var filter: PhotoFilter = .all
-    @State private var selectedID: String?
-    @State private var showInspector = true
-    @State private var previewing = false
-    @State private var cellSize: Double = 190
-    @State private var columns = 4
-    @FocusState private var gridFocused: Bool
+    @State private var screen: EventScreen
+    @AppStorage(EventScreen.panelKey) private var showsPanel = true
 
-    private var session: ImportSession? { model.session(sessionID) }
+    private let lightroomTip = LightroomTip()
+
+    init(sessionID: UUID) {
+        self.sessionID = sessionID
+        _screen = State(initialValue: EventScreen(sessionID: sessionID))
+    }
+
     private var progress: JobProgress? { model.jobs[sessionID] }
 
-    private var visiblePhotos: [SessionPhoto] {
-        guard let session else { return [] }
-        switch filter {
-        case .all: return session.photos
-        case .kept: return session.photos.filter { $0.verdict == .keep }
-        case .rejected: return session.photos.filter { $0.verdict == .reject }
-        case let .reason(reason): return session.photos.filter { $0.effectiveDecision?.allReasons.contains(reason) ?? false }
+    /// Durante a importação (e logo depois), a tela de análise ocupa o conteúdo.
+    private var showsStage: Bool { model.showsAnalysis(of: sessionID) }
+
+    var body: some View {
+        if let session = model.shown(sessionID) {
+            let visible = session.photos.filter(screen.filter.matches)
+            main(session, visible: visible)
+                .animation(.smooth(duration: 0.5), value: showsStage)
+                .animation(.smooth, value: progress?.phase)
+                .sidePanel(isShown: showsPanel && !showsStage) {
+                    EventPanel(session: session, screen: screen)
+                }
+                .column(minWidth: Columns.content)
+                .onGeometryChange(for: Double.self) { Double($0.size.width) } action: { room.measured(content: $0) }
+                .navigationTitle(name(session))
+                .navigationSubtitle(subtitle(session))
+                .toolbar { toolbar(session) }
+                .sheet(item: Bindable(screen).sheet) { sheet in
+                    switch sheet {
+                    case .report: ReportSheet(session: session)
+                    case let .redo(redo): RedoSheet(session: session, redo: redo)
+                    case .lesson: LessonSheet(sessionID: session.id)
+                    case .clocks: ClocksSheet(session: session)
+                    case .picks: PicksSheet(session: session) { screen.filter = EventFilter(onlyHighlights: true) }
+                    case .conclude: ConcludeSheet(session: session)
+                    }
+                }
+                .onChange(of: visible.map(\.id), initial: true) { old, new in
+                    screen.order = new
+                    screen.selection.refresh(from: old, to: new)
+                }
+                .focusedSceneValue(\.eventScreen, screen)
+                .task(id: sessionID) {
+                    // Notas que você deu no Lightroom e fotos que estão só no iCloud.
+                    model.refreshSession(sessionID)
+                }
+                .onAppear { prepareDemo(visible) }
         }
     }
 
-    var body: some View {
-        if let session {
-            content(session)
-                .navigationTitle(session.eventName.isEmpty ? "Sem nome" : session.eventName)
-                .navigationSubtitle(subtitle(session))
-                .toolbar { toolbar(session) }
-                .inspector(isPresented: $showInspector) {
-                    Group {
-                        if let selectedID, let photo = session.photos.first(where: { $0.id == selectedID }) {
-                            PhotoInspector(session: session, photo: photo)
-                        } else {
-                            ContentUnavailableView("Nenhuma foto selecionada", systemImage: "photo", description: Text("Escolha uma foto para ver por que ela foi mantida ou rejeitada."))
+    private func main(_ session: ImportSession, visible: [SessionPhoto]) -> some View {
+        Group {
+            if showsStage, let progress {
+                AnalysisStage(
+                    eventName: name(session),
+                    progress: progress,
+                    live: model.live[sessionID] ?? LiveAnalysis(),
+                    toReview: session.summary.toReview,
+                    onPause: { model.pause(sessionID) },
+                    onShowPhotos: { withAnimation(.smooth(duration: 0.5)) { model.dismissJob(sessionID) } },
+                    onReview: {
+                        model.dismissJob(sessionID)
+                        reviewRemaining()
+                    },
+                    onOpenLightroom: session.status == .ready ? { model.openInLightroom(session) } : nil
+                )
+                .transition(.opacity)
+            } else {
+                content(session, visible: visible)
+                    .safeAreaBar(edge: .top, spacing: 0) { EventTimelineBar(session: session, screen: screen) }
+                    .overlay(alignment: .bottom) {
+                        if case let .failed(reason)? = progress?.phase {
+                            FailureHUD(sessionID: sessionID, reason: reason)
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 22)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
                         }
                     }
-                    .inspectorColumnWidth(min: 260, ideal: 300, max: 380)
-                }
-                .sheet(isPresented: $previewing) {
-                    if let selectedID {
-                        PreviewSheet(session: session, photoIDs: visiblePhotos.map(\.id), selectedID: Binding(get: { self.selectedID ?? selectedID }, set: { self.selectedID = $0 }))
-                    }
-                }
+                    .transition(.opacity)
+            }
         }
+    }
+
+    private func name(_ session: ImportSession) -> String {
+        session.eventName.isEmpty ? tr("Sem nome") : session.eventName
     }
 
     private func subtitle(_ session: ImportSession) -> String {
-        "\(Format.day(session.eventDate)) · \(Format.photos(session.photos.count))"
+        let summary = session.summary
+        var parts = [Format.shortDay(session.eventDate)]
+        if summary.decided == 0 {
+            if summary.photos > 0 { parts.append(Format.photos(summary.photos)) }
+        } else if summary.toReview == 0 {
+            parts.append(summary.decided == 1 ? tr("1 foto revisada") : tr("todas as \(Format.photos(summary.decided)) revisadas"))
+        } else {
+            parts.append(tr("\(Format.number(summary.reviewed)) de \(Format.number(summary.decided)) revisadas"))
+        }
+        return parts.joined(separator: " · ")
     }
 
     // MARK: - Conteúdo
 
     @ViewBuilder
-    private func content(_ session: ImportSession) -> some View {
-        VStack(spacing: 0) {
-            if let progress, progress.isRunning || progress.phase == .cancelled || isFailure(progress.phase) {
-                ProgressPanel(sessionID: sessionID, eventName: session.eventName, progress: progress)
-                    .padding([.horizontal, .top], 20)
-            } else if session.status == .ready {
-                ReadyBanner(session: session)
-                    .padding([.horizontal, .top], 20)
-            }
-
-            if session.photos.contains(where: { $0.analysis != nil }) {
-                FilterBar(session: session, filter: $filter)
+    private func content(_ session: ImportSession, visible: [SessionPhoto]) -> some View {
+        if !session.isLoaded {
+            ProgressView("Abrindo o evento…")
+                .controlSize(.large)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if session.summary.analyzed == 0 {
+            stopped(session)
+        } else if visible.isEmpty {
+            VStack(spacing: 0) {
+                EventNotices(session: session, screen: screen)
                     .padding(.horizontal, 20)
-                    .padding(.vertical, 14)
-                grid(session)
-            } else if progress?.isRunning != true {
-                ContentUnavailableView("Sem fotos analisadas", systemImage: "photo.on.rectangle", description: Text("A importação foi interrompida antes da análise."))
+                    .padding(.top, 12)
+                ContentUnavailableView {
+                    Label("Nenhuma foto", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("Nenhuma foto corresponde a este filtro.")
+                } actions: {
+                    Button("Mostrar Todas") { screen.filter = EventFilter() }
+                }
+            }
+        } else {
+            PhotoGrid(session: session, photos: visible, screen: screen, bottomSpace: progress != nil ? 110 : 24, open: openReview)
+        }
+    }
+
+    private func failure(_ count: Int, reason: String?) -> String {
+        let text = count == 1 ? tr("1 foto não abriu na análise.") : tr("\(Format.photos(count)) não abriram na análise.")
+        return reason.map { text + " " + tr("Motivo: \($0).") } ?? text
+    }
+
+    /// Nenhuma foto analisada ainda: diz por quê e o que fazer.
+    private func stopped(_ session: ImportSession) -> some View {
+        let summary = session.summary
+        return ContentUnavailableView {
+            Label(session.status == .failed ? "A importação parou" : (summary.waiting > 0 ? "Importação pausada" : "Sem fotos analisadas"), systemImage: summary.waiting > 0 ? "pause.circle" : "photo.on.rectangle")
+        } description: {
+            if summary.waiting > 0 {
+                Text(summary.waiting == 1
+                     ? "1 foto já está no Mac, esperando a análise. Dá para continuar de onde parou."
+                     : "\(Format.photos(summary.waiting)) já estão no Mac, esperando a análise. Dá para continuar de onde parou.")
+            } else if summary.failed > 0 {
+                Text(failure(summary.failed, reason: session.photos.compactMap(\.error).first))
             } else {
-                Spacer()
+                Text("A pasta deste evento não tem fotos RAW.")
             }
-        }
-    }
-
-    private func isFailure(_ phase: JobProgress.Phase) -> Bool {
-        if case .failed = phase { return true }
-        return false
-    }
-
-    private func grid(_ session: ImportSession) -> some View {
-        let photos = visiblePhotos
-        return GeometryReader { geometry in
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: columns), spacing: 14) {
-                        ForEach(photos) { photo in
-                            PhotoCell(
-                                photo: photo,
-                                thumbnail: AppInfo.thumbnailsDirectory(for: session.id).appendingPathComponent(photo.id + ".jpg"),
-                                isSelected: photo.id == selectedID
-                            )
-                            .id(photo.id)
-                            .onTapGesture(count: 2) {
-                                selectedID = photo.id
-                                previewing = true
-                            }
-                            .onTapGesture {
-                                selectedID = photo.id
-                                gridFocused = true
-                            }
-                            .contextMenu { contextMenu(for: photo, in: session) }
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
-                }
-                .focusable()
-                .focusEffectDisabled()
-                .focused($gridFocused)
-                .onKeyPress(.leftArrow) { move(-1, in: photos, proxy: proxy) }
-                .onKeyPress(.rightArrow) { move(1, in: photos, proxy: proxy) }
-                .onKeyPress(.upArrow) { move(-columns, in: photos, proxy: proxy) }
-                .onKeyPress(.downArrow) { move(columns, in: photos, proxy: proxy) }
-                .onKeyPress(.space) {
-                    guard selectedID != nil else { return .ignored }
-                    previewing = true
-                    return .handled
-                }
-                .onKeyPress(characters: CharacterSet(charactersIn: "pxuPXU")) { press in
-                    handleVerdictKey(press.characters.lowercased(), photos: photos, proxy: proxy)
-                }
-                .onAppear {
-                    columns = columnCount(for: geometry.size.width)
-                    if selectedID == nil { selectedID = photos.first?.id }
-                    gridFocused = true
-                }
-                .onChange(of: geometry.size.width) { columns = columnCount(for: geometry.size.width) }
-                .onChange(of: cellSize) { columns = columnCount(for: geometry.size.width) }
+        } actions: {
+            if summary.waiting > 0 || session.status == .paused {
+                Button("Continuar") { model.resume(session.id) }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
+            } else if summary.failed > 0 {
+                Button("Tentar de Novo") { model.retryFailed(session.id) }
+                    .buttonStyle(.glassProminent)
+                    .controlSize(.large)
             }
+            Button("Mostrar no Finder") { Finder.reveal(session.folderURL) }
+                .buttonStyle(.glass)
+                .controlSize(.large)
         }
     }
 
-    private func columnCount(for width: Double) -> Int {
-        max(1, Int((width - 40 + 14) / (cellSize + 14)))
+    private func reviewRemaining() {
+        model.requestReview(sessionID, scope: .remaining)
+        openWindow(id: "review", value: sessionID)
     }
 
-    private func move(_ offset: Int, in photos: [SessionPhoto], proxy: ScrollViewProxy) -> KeyPress.Result {
-        guard !photos.isEmpty else { return .ignored }
-        let current = photos.firstIndex(where: { $0.id == selectedID }) ?? -1
-        let next = min(max(current + offset, 0), photos.count - 1)
-        selectedID = photos[next].id
-        withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(photos[next].id) }
-        return .handled
-    }
-
-    private func handleVerdictKey(_ key: String, photos: [SessionPhoto], proxy: ScrollViewProxy) -> KeyPress.Result {
-        guard let selectedID, let photo = photos.first(where: { $0.id == selectedID }) else { return .ignored }
-        switch key {
-        case "p": model.setVerdict(.keep, for: [photo.id], in: sessionID)
-        case "x": model.setVerdict(.reject, for: [photo.id], in: sessionID)
-        case "u": model.setVerdict(photo.decision?.verdict, for: [photo.id], in: sessionID)
-        default: return .ignored
-        }
-        // Como no Lightroom: avança para a próxima foto depois de decidir.
-        if key != "u" { _ = move(1, in: photos, proxy: proxy) }
-        return .handled
-    }
-
-    @ViewBuilder
-    private func contextMenu(for photo: SessionPhoto, in session: ImportSession) -> some View {
-        Button("Manter") { model.setVerdict(.keep, for: [photo.id], in: sessionID) }
-        Button("Rejeitar") { model.setVerdict(.reject, for: [photo.id], in: sessionID) }
-        if photo.override != nil {
-            Button("Voltar à decisão automática") { model.setVerdict(photo.decision?.verdict, for: [photo.id], in: sessionID) }
-        }
-        Divider()
-        Button("Mostrar no Finder") { Finder.reveal(session.folderURL.appendingPathComponent(photo.id)) }
+    /// Abre a foto grande com as escolhidas ou com as que o filtro mostra.
+    private func openReview(_ visible: [String]) {
+        model.requestReview(sessionID, filter: screen.filter, visible: visible, selection: screen.selection)
+        openWindow(id: "review", value: sessionID)
     }
 
     // MARK: - Barra de ferramentas
 
+    /// A barra vai por cima das fotos e do painel. Com pouca largura, saem os
+    /// textos e os botões que também estão no painel, e nada fica atrás do "»".
+    /// O destaque fica sempre.
+    private var isTight: Bool { room.bar <= .tight }
+    private var isNarrow: Bool { room.bar == .narrow }
+
     @ToolbarContentBuilder
     private func toolbar(_ session: ImportSession) -> some ToolbarContent {
+        let summary = session.summary
         ToolbarItem(placement: .principal) {
-            HStack(spacing: 6) {
-                Image(systemName: "photo").imageScale(.small)
-                Slider(value: $cellSize, in: 120...360)
-                    .frame(width: 110)
-                    .controlSize(.small)
-                Image(systemName: "photo").imageScale(.large)
-            }
-            .foregroundStyle(.secondary)
-            .help("Tamanho das miniaturas")
-        }
-        ToolbarItemGroup(placement: .primaryAction) {
-            Menu {
-                Button("Mostrar no Finder") { Finder.reveal(session.folderURL) }
-                if let export = session.exportFolderPath {
-                    Button("Abrir pasta de exportação") { Finder.open(URL(fileURLWithPath: export)) }
+            Group {
+                if isNarrow {
+                    showPicker(summary).pickerStyle(.menu)
+                } else {
+                    showPicker(summary).pickerStyle(.segmented)
                 }
-                Divider()
-                Button("Aprender com minhas edições") { model.learn(fromSession: session.id) }
-                    .disabled(session.status != .ready || model.learning != nil)
-                Button("Refazer com o perfil atual") { model.reprocess(session.id) }
-                    .disabled(session.status != .ready)
-                Divider()
-                Button("Remover da lista") { model.forgetSession(session.id) }
-                    .disabled(progress?.isRunning == true)
-            } label: {
-                Label("Mais", systemImage: "ellipsis.circle")
             }
+            .labelsHidden()
+            .fixedSize()
+            .disabled(showsStage)
+            .help("\(Format.photos(summary.analyzed)): \(Format.kept(summary.kept)) e \(Format.rejected(summary.rejected))")
+        }
 
-            Button {
-                model.openInLightroom(session)
-            } label: {
-                Label("Abrir no Lightroom", systemImage: "arrow.up.forward.app")
-            }
-            .help("Abre o Lightroom e mostra a pasta do evento (o caminho fica copiado)")
-            .disabled(session.status != .ready)
+        ToolbarItem {
+            filterMenu(session)
+        }
 
-            Button {
-                showInspector.toggle()
-            } label: {
-                Label("Inspetor", systemImage: "sidebar.right")
+        if !isTight {
+            ToolbarItemGroup {
+                Button {
+                    screen.toggle(.selection)
+                } label: {
+                    Label("Ajustar Seleção", systemImage: "slider.horizontal.3")
+                }
+                .help(session.cullingOverride == nil ? "Mudar as regras da seleção deste evento e ver o resultado nas fotos" : "Este evento usa regras próprias de seleção")
+                Button {
+                    screen.toggle(.editing)
+                } label: {
+                    Label("Ajustar Edição", systemImage: "wand.and.stars")
+                }
+                .help("Trocar o perfil, a intensidade ou o recorte deste evento")
             }
+        }
+
+        ToolbarSpacer(.fixed)
+
+        ToolbarItem {
+            lightroomButton(session)
+        }
+
+        // O passo que falta, no mesmo lugar: revisar, concluir ou "Concluído".
+        if let step = step(of: session) {
+            ToolbarItem {
+                stepButton(step, session)
+            }
+        }
+
+        ToolbarSpacer(.fixed)
+
+        ToolbarItem {
+            Menu {
+                EventMenuItems(model: model, screen: screen)
+            } label: {
+                Label("Mais", systemImage: "ellipsis")
+            }
+            .menuIndicator(.hidden)
+        }
+
+        ToolbarItem {
+            Button {
+                showsPanel.toggle()
+            } label: {
+                Label("Painel", systemImage: "sidebar.right")
+            }
+            .disabled(showsStage)
+            .help(showsPanel ? "Esconder o painel" : "Mostrar o painel")
+        }
+    }
+
+    private func showPicker(_ summary: EventSummary) -> some View {
+        Picker("Mostrar", selection: Bindable(screen).filter.show) {
+            ForEach(EventFilter.Show.allCases, id: \.self) { show in
+                Text(room.bar == .roomy || isNarrow ? "\(show.label) \(Format.number(show.count(in: summary)))" : show.label).tag(show)
+            }
+        }
+    }
+
+    private func filterMenu(_ session: ImportSession) -> some View {
+        @Bindable var screen = screen
+        let filter = screen.filter, summary = session.summary
+        return Menu {
+            Toggle("Só as que faltam revisar (\(Format.number(summary.toReview)))", isOn: $screen.filter.onlyToReview)
+            if summary.onlyOfMoment > 0 || filter.onlyOfMoment {
+                Toggle("Só as únicas do momento (\(Format.number(summary.onlyOfMoment)))", isOn: $screen.filter.onlyOfMoment)
+            }
+            if summary.highlights > 0 || filter.onlyHighlights {
+                Toggle("Só os destaques (\(Format.number(summary.highlights)))", isOn: $screen.filter.onlyHighlights)
+            }
+            if summary.cameras.count > 1 {
+                Picker("Fotógrafo", selection: $screen.filter.camera) {
+                    Text("Todos os fotógrafos").tag(String?.none)
+                    ForEach(summary.cameras) { camera in
+                        Text("\(model.photographer(camera.identity, in: session)) (\(Format.number(camera.count)))").tag(Optional(camera.id))
+                    }
+                }
+                .pickerStyle(.inline)
+            }
+            Divider()
+            Picker("Motivo", selection: $screen.filter.reason) {
+                Text("Qualquer motivo").tag(CullReason?.none)
+                ForEach(CullReason.allCases.filter { summary.count(of: $0) > 0 || $0 == filter.reason }, id: \.self) { reason in
+                    Label("\(reason.pluralLabel) (\(Format.number(summary.count(of: reason))))", systemImage: reason.symbol)
+                        .tag(Optional(reason))
+                }
+            }
+            .pickerStyle(.inline)
+            Picker("Edição", selection: $screen.filter.edit) {
+                Text("Qualquer edição").tag(EventFilter.Edit?.none)
+                ForEach(EventFilter.Edit.allCases.filter { $0.count(in: summary) > 0 || $0 == filter.edit }, id: \.self) { edit in
+                    Label("\(edit.label) (\(Format.number(edit.count(in: summary))))", systemImage: edit.symbol)
+                        .tag(Optional(edit))
+                }
+            }
+            .pickerStyle(.inline)
+            if filter.isNarrowed {
+                Divider()
+                Button("Limpar o Filtro") { screen.filter = EventFilter(show: filter.show) }
+            }
+        } label: {
+            Label("Filtrar", systemImage: filter.isNarrowed ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+        }
+        .disabled(showsStage)
+        .help(filter.narrowing.map { "Mostrando só \($0)" } ?? "Filtrar pelo que falta revisar, pelo motivo ou pela edição")
+    }
+
+    /// O passo que a barra mostra. Durante a análise de outro cartão, o que já
+    /// está pronto não espera; no fim dela, o botão está no meio da tela.
+    private func step(of session: ImportSession) -> EventStep? {
+        guard let step = session.nextStep else { return nil }
+        if case .review = step, progress?.phase == .done { return nil }
+        return step
+    }
+
+    @ViewBuilder
+    private func stepButton(_ step: EventStep, _ session: ImportSession) -> some View {
+        switch step {
+        case let .review(count):
+            Button(action: reviewRemaining) {
+                Label("Revisar \(Format.number(count))", systemImage: "rectangle.stack")
+                    .labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.glassProminent)
+            .help("Revisar uma a uma as que faltam: \(PhotoCommand.sentence([.keep, .reject], in: .review))")
+        case .lightroom, .conclude:
+            let button = Button { screen.sheet = .conclude } label: {
+                Label("Concluir", systemImage: "checkmark.seal").labelStyle(.titleAndIcon)
+            }
+            .disabled(showsStage || !model.canConclude(session.id))
+            .help("Guarda o evento como está e fecha para mudanças")
+            if step == .conclude { button.buttonStyle(.glassProminent) } else { button }
+        case .done:
+            ConcludedMenu(session: session, screen: screen)
+        }
+    }
+
+    /// Em destaque quando não falta revisar nada.
+    @ViewBuilder
+    private func lightroomButton(_ session: ImportSession) -> some View {
+        let isNext = session.nextStep == .lightroom && !showsStage
+        let label = Label("Abrir no Lightroom", systemImage: "arrow.up.forward.app")
+        let button = Button {
+            lightroomTip.invalidate(reason: .actionPerformed)
+            screen.openInLightroom(model)
+        } label: {
+            if isTight { label.labelStyle(.iconOnly) } else { label.labelStyle(.titleAndIcon) }
+        }
+        .disabled(session.status != .ready || model.isBusy(session.id) || model.reopeningLightroom != nil || model.openingLightroom != nil)
+        .popoverTip(isNext ? lightroomTip : nil)
+        .help("Abre o Lightroom e mostra a pasta do evento no Finder")
+        .confirmationDialog("Reabrir o Lightroom?", isPresented: Bindable(screen).confirmsReopen) {
+            Button("Reabrir o Lightroom") { model.reopenLightroom(sessionID) }
+            Button("Só Mostrar o Lightroom") { model.openInLightroom(session) }
+        } message: {
+            Text("O Lightroom ainda mostra os ajustes anteriores: ele só lê o que mudou aqui quando é aberto de novo. Reabrir fecha o Lightroom (como o ⌘Q) e abre de novo neste evento.")
+        }
+        if isNext {
+            button.buttonStyle(.glassProminent)
+        } else {
+            button
+        }
+    }
+
+    // MARK: - Capturas de tela
+
+    private func prepareDemo(_ visible: [SessionPhoto]) {
+        #if DEMO
+        EventScreen.current = screen
+        #endif
+        if Demo.opensEditing {
+            Demo.opensEditing = false
+            screen.show(.editing)
+        }
+        if Demo.opensSelection {
+            Demo.opensSelection = false
+            screen.show(.selection)
+        }
+        if let sheet = Demo.sheet {
+            Demo.sheet = nil
+            screen.sheet = sheet
+        }
+        if Demo.selectsSeveral {
+            Demo.selectsSeveral = false
+            let order = visible.map(\.id)
+            screen.selection.select(order[1], in: order)
+            screen.selection.select(order[6], .extend, in: order)
+        }
+        if Demo.opensReview || Demo.opensPreview {
+            let photo = visible.dropFirst(Demo.opensReview ? 14 : 5).first?.id
+            Demo.opensReview = false
+            Demo.opensPreview = false
+            if let photo { screen.selection.select(photo) }
+            model.requestReview(sessionID, scope: .all, startID: photo)
+            openWindow(id: "review", value: sessionID)
         }
     }
 }
 
-// MARK: - Progresso
+// MARK: - Falha (vidro flutuante sobre o conteúdo)
 
-private struct ProgressPanel: View {
+/// Por que o trabalho parou.
+private struct FailureHUD: View {
     @Environment(AppModel.self) private var model
     let sessionID: UUID
-    let eventName: String
-    let progress: JobProgress
+    let reason: String
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { _ in
-            HStack(alignment: .center, spacing: 16) {
-                Image(systemName: symbol)
-                    .font(.title2)
-                    .foregroundStyle(tint)
-                    .frame(width: 32)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(progress.title).font(.headline)
-                        Spacer()
-                        if let remaining = progress.remainingSeconds, progress.isRunning {
-                            Text(Format.duration(remaining)).font(.callout).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    }
-                    if progress.isRunning {
-                        ProgressView(value: progress.fraction)
-                        Text(detail).font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                if progress.isRunning {
-                    Button("Cancelar") { model.cancelImport(sessionID) }
-                }
-            }
-            .padding(16)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
-
-    private var symbol: String {
-        switch progress.phase {
-        case .scanning: return "magnifyingglass"
-        case .copying: return "doc.on.doc"
-        case .analyzing: return "sparkle.magnifyingglass"
-        case .writing: return "square.and.pencil"
-        case .done: return "checkmark.circle.fill"
-        case .failed: return "exclamationmark.triangle.fill"
-        case .cancelled: return "xmark.circle"
-        }
-    }
-
-    private var tint: Color {
-        switch progress.phase {
-        case .failed: return .orange
-        case .cancelled: return .secondary
-        default: return .accentColor
-        }
-    }
-
-    private var detail: String {
-        switch progress.phase {
-        case .copying:
-            return "\(Format.size(progress.bytesDone)) de \(Format.size(progress.bytesTotal)) · cada arquivo é conferido depois de copiado"
-        case .analyzing:
-            return "Nitidez, exposição, rostos e cenas parecidas — tudo neste Mac"
-        case .writing:
-            return "Gravando preset, ajustes e marcações nos arquivos XMP"
-        default:
-            return ""
-        }
-    }
-}
-
-private struct ReadyBanner: View {
-    @Environment(AppModel.self) private var model
-    let session: ImportSession
-    @AppStorage("hideReadyBanner") private var hidden = false
-
-    var body: some View {
-        if !hidden {
-            HStack(spacing: 14) {
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.title2)
-                    .foregroundStyle(.green)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Pronto para o Lightroom").font(.headline)
-                    Text("Preset, ajustes e marcações já estão nos arquivos XMP. No Lightroom, abra esta pasta na aba Local; as rejeitadas aparecem marcadas. O que você mudar aqui é atualizado na hora.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 12)
-                Button("Abrir no Lightroom") { model.openInLightroom(session) }
-                    .buttonStyle(.borderedProminent)
-                Button {
-                    withAnimation { hidden = true }
-                } label: {
-                    Image(systemName: "xmark")
-                }
-                .buttonStyle(.borderless)
-                .help("Não mostrar de novo")
-            }
-            .padding(16)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
-}
-
-// MARK: - Filtros
-
-private struct FilterBar: View {
-    let session: ImportSession
-    @Binding var filter: PhotoFilter
-
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(.all, title: "Todas", count: session.photos.count, symbol: "square.grid.2x2")
-                chip(.kept, title: "Mantidas", count: session.keptCount, symbol: "checkmark.circle")
-                chip(.rejected, title: "Rejeitadas", count: session.rejectedCount, symbol: "xmark.circle")
-                Divider().frame(height: 18).padding(.horizontal, 4)
-                ForEach(CullReason.allCases, id: \.self) { reason in
-                    let count = session.count(of: reason)
-                    if count > 0 {
-                        chip(.reason(reason), title: reason.pluralLabel, count: count, symbol: reason.symbol)
-                    }
-                }
-            }
-        }
-    }
-
-    private func chip(_ value: PhotoFilter, title: String, count: Int, symbol: String) -> some View {
-        let selected = filter == value
-        return Button {
-            withAnimation(.snappy) { filter = value }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: symbol)
-                Text(title)
-                Text("\(count)")
-                    .monospacedDigit()
-                    .foregroundStyle(selected ? Color.white.opacity(0.85) : Color.secondary)
-            }
-            .font(.callout.weight(selected ? .semibold : .regular))
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .foregroundStyle(selected ? Color.white : Color.primary)
-            .background(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary.opacity(0.6)), in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-// MARK: - Célula
-
-private struct PhotoCell: View {
-    let photo: SessionPhoto
-    let thumbnail: URL
-    let isSelected: Bool
-
-    var body: some View {
-        let rejected = photo.verdict == .reject
-        VStack(alignment: .leading, spacing: 6) {
-            ThumbnailImage(url: photo.analysis == nil ? nil : thumbnail)
-                .aspectRatio(3 / 2, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .opacity(rejected ? 0.4 : 1)
-                .overlay(alignment: .topLeading) {
-                    if rejected {
-                        Image(systemName: "xmark.circle.fill")
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, .red)
-                            .font(.title3)
-                            .padding(6)
-                    } else if photo.decision?.isSequencePick == true {
-                        Image(systemName: "star.circle.fill")
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, .yellow)
-                            .font(.title3)
-                            .padding(6)
-                            .help("Melhor foto da sequência")
-                    }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if photo.override != nil {
-                        Image(systemName: "hand.raised.circle.fill")
-                            .symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, Color.accentColor)
-                            .font(.title3)
-                            .padding(6)
-                            .help("Decisão sua")
-                    }
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(isSelected ? Color.accentColor : Color.clear, lineWidth: 3)
-                }
-
-            HStack(spacing: 4) {
-                Text(photo.id)
-                    .font(.caption)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+        HStack(spacing: 16) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.title2)
+                .foregroundStyle(Color.warningText)
+                .frame(width: 30)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("O trabalho parou no meio")
+                    .font(.headline)
+                Text(reason)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Spacer(minLength: 2)
-                ForEach(photo.effectiveDecision?.allReasons ?? [], id: \.self) { reason in
-                    Image(systemName: reason.symbol)
-                        .font(.caption)
-                        .foregroundStyle(photo.effectiveDecision?.rejectReasons.contains(reason) == true ? Color.red : Color.orange)
-                        .help(reason.label)
-                }
-                if photo.error != nil {
-                    Image(systemName: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
-                }
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 2)
+            .frame(minWidth: 180, idealWidth: 340, maxWidth: 360, alignment: .leading)
+            Button("Fechar", systemImage: "xmark") { model.dismissJob(sessionID) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
         }
-        .contentShape(Rectangle())
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .glassEffect(.regular, in: .rect(cornerRadius: 26))
     }
 }

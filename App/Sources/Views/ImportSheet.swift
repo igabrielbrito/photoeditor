@@ -1,429 +1,420 @@
 import PhotoEditorCore
+import PhotoEditorModel
 import SwiftUI
 
-/// Assistente de importação em três passos: evento → o que fazer → resumo.
-/// Vem preenchido com as escolhas da última vez, então na maioria das vezes
-/// basta apertar Return três vezes.
+/// Importar numa tela só: o nome e a data já vêm sugeridos pelas fotos, e
+/// quase sempre basta apertar Return. O que muda só neste evento fica em
+/// "Opções deste evento".
 struct ImportSheet: View {
     @Environment(AppModel.self) private var model
-    @EnvironmentObject private var preferences: Preferences
+    @Environment(Preferences.self) private var preferences
     @Environment(\.dismiss) private var dismiss
 
     let request: ImportRequest
 
-    enum Step: Int, CaseIterable {
-        case event, actions, summary
+    @State private var draft: ImportDraft?
+    @State private var destination = Destination()
+    @State private var showsOptions = false
+    /// O nome e a data já são de outro evento (ou de outra pasta).
+    @State private var conflict: EventDestination?
 
-        var title: String {
-            switch self {
-            case .event: return "Evento"
-            case .actions: return "O que fazer"
-            case .summary: return "Resumo"
-            }
-        }
-    }
-
-    @State private var step: Step = .event
-    @State private var eventName = ""
-    @State private var eventDate = Date()
-    @State private var copyToEventFolder = true
-    @State private var skipPreviouslyImported = true
-    @State private var profileID: UUID?
-    @State private var cull = true
-    @State private var edit = true
-    @State private var createExportFolder = false
-    @State private var ejectWhenDone = false
-    @State private var scan: ScanSummary?
-
-    struct ScanSummary {
-        var count: Int
-        var bytes: Int64
-        var date: Date?
-        var previous: [(eventName: String, count: Int)]
-        var previousCount: Int { previous.reduce(0) { $0 + $1.count } }
-    }
-
-    private var profile: Profile? {
-        profileID.flatMap { model.profile($0) } ?? model.currentProfile
-    }
-
-    private var newPhotoCount: Int? {
-        guard let scan else { return nil }
-        return skipPreviouslyImported && copyToEventFolder ? scan.count - scan.previousCount : scan.count
+    /// O que se sabe da pasta onde as fotos vão ficar.
+    private struct Destination: Equatable {
+        /// "Imagens › PhotoEditor"
+        var name = ""
+        var freeSpace: Int64?
+        var isInCloud = false
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
-            Group {
-                switch step {
-                case .event: eventStep
-                case .actions: actionsStep
-                case .summary: summaryStep
+            if let draft = Binding($draft) {
+                if showsOptions {
+                    ImportOptions(draft: draft) { withAnimation(.snappy) { showsOptions = false } }
+                } else {
+                    header(draft.wrappedValue)
+                    form(draft)
+                    footer(draft.wrappedValue)
                 }
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 320)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            Divider()
-            footer
         }
-        .frame(width: 600, height: 560)
+        .frame(width: 560)
+        .fixedSize(horizontal: false, vertical: true)
         .task { await prepare() }
+        .task(id: destinationFolder) { await checkDestination() }
+        .alert(conflictTitle, isPresented: Binding(get: { conflict != nil }, set: { if !$0 { conflict = nil } }), presenting: conflict) { conflict in
+            if case let .event(id, folder) = conflict {
+                Button("Juntar ao Evento") { start(in: folder, joining: id) }
+                    .keyboardShortcut(.defaultAction)
+            }
+            Button("Criar Outra Pasta") {
+                guard let draft else { return }
+                start(in: model.anotherFolder(eventName: draft.name, date: draft.eventDate))
+            }
+            Button("Cancelar", role: .cancel) {}
+        } message: { conflict in
+            Text(conflictMessage(conflict))
+        }
     }
 
-    // MARK: - Cabeçalho e rodapé
+    // MARK: - Partes
 
-    private var header: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 12) {
-                Image(systemName: request.isCard ? "sdcard.fill" : "folder.fill")
-                    .font(.title2)
-                    .foregroundStyle(Color.accentColor)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(request.isCard ? "Importar \(request.title)" : "Processar \(request.title)")
-                        .font(.headline)
-                    Group {
-                        if let scan {
-                            Text("\(Format.photos(scan.count)) · \(Format.size(scan.bytes))")
-                        } else {
-                            Text("Lendo fotos…")
+    private func header(_ draft: ImportDraft) -> some View {
+        HStack(spacing: 16) {
+            SymbolTile(symbol: request.isCard ? "sdcard.fill" : "folder.fill", size: 52)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(draft.title)
+                    .font(.title2.weight(.semibold))
+                    .contentTransition(.numericText())
+                Text(draft.detail(freeSpace: destination.freeSpace))
+                    .foregroundStyle(spaceStyle(draft))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            if draft.contents == nil {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .padding(.top, 24)
+        .padding(.horizontal, 28)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func spaceStyle(_ draft: ImportDraft) -> AnyShapeStyle {
+        switch draft.space(freeSpace: destination.freeSpace) {
+        case .fits: return AnyShapeStyle(.secondary)
+        case .tight, .missing: return AnyShapeStyle(Color.warningText)
+        }
+    }
+
+    private func form(_ draft: Binding<ImportDraft>) -> some View {
+        let value = draft.wrappedValue
+        return Form {
+            Section {
+                if value.copies, !model.appendableSessions.isEmpty {
+                    Picker("Evento", selection: Binding(get: { value.target?.id }, set: { id in draft.wrappedValue.add(to: id.flatMap { model.session($0) }) })) {
+                        Text("Novo evento").tag(UUID?.none)
+                        Divider()
+                        ForEach(model.appendableSessions.prefix(8)) { session in
+                            Text(session.eventName.isEmpty
+                                 ? "Adicionar ao evento sem nome · \(Format.shortDay(session.eventDate))"
+                                 : "Adicionar a \(session.eventName) · \(Format.shortDay(session.eventDate))").tag(Optional(session.id))
                         }
                     }
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
                 }
-                Spacer()
-            }
-            HStack(spacing: 8) {
-                ForEach(Step.allCases, id: \.self) { item in
-                    StepPill(index: item.rawValue + 1, title: item.title, state: item == step ? .current : (item.rawValue < step.rawValue ? .done : .upcoming))
-                    if item != Step.allCases.last {
-                        Rectangle().fill(.separator).frame(height: 1).frame(maxWidth: 40)
+                if value.target == nil {
+                    TextField("Nome", text: draft.eventName, prompt: Text(value.name))
+                    DatePicker("Data", selection: Binding(get: { value.eventDate }, set: { draft.wrappedValue.setDate($0) }), displayedComponents: .date)
+                        .environment(\.locale, Format.locale)
+                    Picker("Perfil", selection: Binding(get: { value.profile.id }, set: { id in
+                        if let profile = model.profile(id) { draft.wrappedValue.use(profile) }
+                    })) {
+                        ForEach(model.profiles) { profile in
+                            Label(profile.name, systemImage: profile.symbol).tag(profile.id)
+                        }
                     }
                 }
-            }
-        }
-        .padding(20)
-    }
-
-    private var footer: some View {
-        HStack {
-            Button("Cancelar") { dismiss() }
-                .keyboardShortcut(.cancelAction)
-            Spacer()
-            if step != .event {
-                Button("Voltar") { withAnimation(.snappy) { step = Step(rawValue: step.rawValue - 1) ?? .event } }
-            }
-            if step == .summary {
-                Button("Começar") { start() }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!canStart)
-            } else {
-                Button("Continuar") { withAnimation(.snappy) { step = Step(rawValue: step.rawValue + 1) ?? .summary } }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(eventName.trimmingCharacters(in: .whitespaces).isEmpty && copyToEventFolder)
-            }
-        }
-        .controlSize(.large)
-        .padding(16)
-    }
-
-    private var canStart: Bool {
-        guard profile != nil, let newPhotoCount else { return false }
-        return newPhotoCount > 0
-    }
-
-    // MARK: - Passo 1: evento
-
-    private var eventStep: some View {
-        Form {
-            Section {
-                TextField("Nome do evento", text: $eventName, prompt: Text("Culto Domingo Noite"))
-                DatePicker("Data", selection: $eventDate, displayedComponents: .date)
             } footer: {
-                if copyToEventFolder {
-                    Text("Pasta: \(EventNaming.folderName(eventName: eventName, date: eventDate))")
-                        .foregroundStyle(.secondary)
+                if let target = value.target {
+                    Text("As fotos novas entram na pasta de \(target.eventName), que já tem \(Format.photos(target.summary.photos)). A seleção é refeita com o evento inteiro. O que você decidiu e editou não muda.")
                 }
             }
 
-            Section {
-                if !request.isCard {
-                    Picker("Fotos", selection: $copyToEventFolder) {
-                        Text("Copiar para uma nova pasta de evento").tag(true)
+            if !request.isCard {
+                Section {
+                    Picker("Fotos", selection: draft.copies) {
                         Text("Usar esta pasta como está").tag(false)
+                        Text("Copiar para uma pasta de evento").tag(true)
                     }
                     .pickerStyle(.radioGroup)
                 }
-                if copyToEventFolder {
-                    LabeledContent("Salvar em") {
-                        FolderButton(path: preferences.destinationRootPath) {
-                            if let url = Finder.chooseFolder(title: "Onde criar as pastas de evento?", startingAt: preferences.destinationRoot).first {
-                                preferences.destinationRootPath = url.path
+            }
+
+            if value.copies, value.target == nil, let contents = value.contents, contents.importedPhotos > 0 {
+                Section {
+                    Toggle(isOn: draft.skipsImported) {
+                        Text(contents.importedPhotos == 1 ? "Pular a foto já importada" : "Pular as \(Format.photos(contents.importedPhotos)) já importadas")
+                        Text(contents.imported.map(\.eventName).filter { !$0.isEmpty }.joined(separator: ", "))
+                    }
+                }
+            }
+
+            if destination.isInCloud {
+                Section {
+                    Toggle(isOn: draft.keepsDownloaded) {
+                        Text("Manter as fotos neste Mac")
+                        Text("A pasta está no iCloud Drive. Sem isso, o macOS pode deixar as fotos só na nuvem, e o Lightroom fica esperando o download.")
+                    }
+                }
+            }
+
+            Section {
+                if value.target == nil {
+                    Button {
+                        withAnimation(.snappy) { showsOptions = true }
+                    } label: {
+                        LabeledContent("Opções deste evento") {
+                            HStack(spacing: 6) {
+                                Text(value.optionsSummary)
+                                Image(systemName: "chevron.forward")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.tertiary)
+                                    .accessibilityHidden(true)
                             }
                         }
+                        .contentShape(Rectangle())
                     }
-                }
-            }
-
-            if let scan, scan.previousCount > 0, copyToEventFolder {
-                Section {
-                    Toggle(isOn: $skipPreviouslyImported) {
-                        Text("Pular as \(Format.photos(scan.previousCount)) já importadas")
-                        Text("Importadas antes em: " + scan.previous.map(\.eventName).joined(separator: ", "))
-                    }
-                } header: {
-                    Label("O cartão ainda tem fotos de outro evento", systemImage: "clock.arrow.circlepath")
+                    .buttonStyle(.plain)
+                } else if request.isCard {
+                    Toggle("Ejetar o cartão depois de copiar", isOn: draft.ejects)
                 }
             }
         }
         .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
     }
 
-    // MARK: - Passo 2: ações
-
-    private var actionsStep: some View {
-        Form {
-            Section {
-                Picker("Perfil", selection: Binding(get: { profile?.id }, set: { profileID = $0 })) {
-                    ForEach(model.profiles) { profile in
-                        Label(profile.name, systemImage: profile.symbol).tag(Optional(profile.id))
-                    }
-                }
-            } footer: {
-                if let profile {
-                    Text(profileDescription(profile))
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Section {
-                Toggle(isOn: $cull) {
-                    Text("Pré-selecionar")
-                    Text("Marca como rejeitadas as fotos desfocadas, estouradas e repetidas. Nada é apagado.")
-                }
-                Toggle(isOn: $edit) {
-                    Text("Pré-editar")
-                    Text(editDescription)
-                }
-            }
-
-            Section {
-                Toggle(isOn: $createExportFolder) {
-                    Text("Criar pasta de exportação")
-                    if let root = preferences.exportRootPath {
-                        Text("Dentro de \(URL(fileURLWithPath: root).lastPathComponent), com o mesmo nome do evento.")
-                    } else {
-                        Text("Escolha onde (por exemplo, a pasta da equipe no Google Drive).")
-                    }
-                }
-                if createExportFolder {
-                    LabeledContent("Local") {
-                        FolderButton(path: preferences.exportRootPath ?? "Escolher…") {
-                            chooseExportRoot()
-                        }
-                    }
-                }
-                if request.isCard {
-                    Toggle("Ejetar o cartão ao terminar de copiar", isOn: $ejectWhenDone)
-                }
-            }
+    private func footer(_ draft: ImportDraft) -> some View {
+        HStack(spacing: 12) {
+            Text(whereItGoes(draft))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .truncationMode(.middle)
+                .help("Para mudar a pasta, abra Opções deste evento")
+            Spacer(minLength: 8)
+            Button("Cancelar") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button("Importar") { importPhotos() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!draft.canStart(freeSpace: destination.freeSpace))
         }
-        .formStyle(.grouped)
-        .onChange(of: createExportFolder) {
-            if createExportFolder, preferences.exportRootPath == nil { chooseExportRoot() }
-        }
+        .sheetFooter()
     }
 
-    private var editDescription: String {
-        guard let profile else { return "" }
-        let examples = model.exampleCounts[profile.id] ?? 0
-        let presetName = model.presets[profile.id]?.first(where: { $0.id == profile.editing.defaultPresetID })?.name
-        if profile.editing.learnFromExamples, examples >= profile.editing.minimumExamples {
-            return "Escolhe preset e ajustes com base nas \(examples) fotos que você já editou."
-        }
-        if let presetName {
-            return "Aplica \"\(presetName)\" e uniformiza a exposição do evento."
-        }
-        return "Este perfil ainda não tem presets: só a exposição será uniformizada."
+    private func whereItGoes(_ draft: ImportDraft) -> String {
+        if let target = draft.target { return tr("Vai para \(target.folderURL.lastPathComponent)") }
+        guard draft.copies else { return tr("O app só acrescenta os arquivos de ajuste (.xmp) nesta pasta.") }
+        return tr("Vai para \(destination.name) › \(EventNaming.folderName(eventName: draft.name, date: draft.eventDate))")
     }
 
-    private func profileDescription(_ profile: Profile) -> String {
-        let presets = model.presets[profile.id]?.count ?? 0
-        let examples = model.exampleCounts[profile.id] ?? 0
-        return "\(presets) preset(s) · \(examples) foto(s) de exemplo · seleção \(profile.culling.rigor.label.lowercased())"
+    // MARK: - Nome repetido
+
+    private var conflictTitle: String {
+        if case .event = conflict { return tr("Já existe um evento com este nome nesta data") }
+        return tr("A pasta deste evento já existe")
     }
 
-    private func chooseExportRoot() {
-        if let url = Finder.chooseFolder(
-            title: "Onde criar as pastas de exportação?",
-            message: "Dica: com o Google Drive para desktop, escolha a pasta compartilhada da equipe. O que você exportar do Lightroom para lá sobe sozinho."
-        ).first {
-            preferences.exportRootPath = url.path
-        } else if preferences.exportRootPath == nil {
-            createExportFolder = false
+    private func conflictMessage(_ conflict: EventDestination) -> String {
+        let other = draft.map { model.anotherFolder(eventName: $0.name, date: $0.eventDate).lastPathComponent } ?? ""
+        if case let .event(id, _) = conflict, let event = model.session(id) {
+            return tr("“\(event.eventName)” já tem \(Format.photos(event.summary.photos)). As fotos novas podem entrar nele ou ir para outra pasta, “\(other)”.")
         }
-    }
-
-    // MARK: - Passo 3: resumo
-
-    private var summaryStep: some View {
-        Form {
-            Section {
-                SummaryRow(symbol: "calendar", title: eventName.isEmpty ? request.title : eventName, detail: Format.day(eventDate))
-                if let newPhotoCount, let scan {
-                    SummaryRow(
-                        symbol: copyToEventFolder ? "doc.on.doc" : "folder",
-                        title: copyToEventFolder ? "Copiar \(Format.photos(newPhotoCount))" : "Processar \(Format.photos(newPhotoCount)) no lugar",
-                        detail: copyToEventFolder
-                            ? "Para \(URL(fileURLWithPath: preferences.destinationRootPath).lastPathComponent)/\(EventNaming.folderName(eventName: eventName, date: eventDate)), com verificação. \(skipPreviouslyImported && scan.previousCount > 0 ? "\(scan.previousCount) já importadas ficam de fora." : "")"
-                            : request.source.path
-                    )
-                }
-                if let profile {
-                    SummaryRow(symbol: profile.symbol, title: "Perfil \(profile.name)", detail: profileDescription(profile))
-                }
-                SummaryRow(symbol: cull ? "checkmark.circle" : "circle", title: cull ? "Pré-seleção ligada" : "Sem pré-seleção", detail: cull ? "Rejeitadas ficam marcadas no Lightroom. Você revisa antes." : "Todas as fotos ficam como mantidas.")
-                SummaryRow(symbol: edit ? "wand.and.stars" : "circle", title: edit ? "Pré-edição ligada" : "Sem pré-edição", detail: edit ? editDescription : "As fotos chegam ao Lightroom sem ajustes.")
-                if createExportFolder, let root = preferences.exportRootPath {
-                    SummaryRow(symbol: "square.and.arrow.up", title: "Pasta de exportação", detail: "\(URL(fileURLWithPath: root).lastPathComponent)/\(EventNaming.folderName(eventName: eventName, date: eventDate))")
-                }
-            } footer: {
-                Text("Tudo acontece neste Mac, sem internet. O cartão nunca é alterado.")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
+        return tr("“\(conflict.folder.lastPathComponent)” tem arquivos que não são de um evento do app. As fotos podem ir para outra pasta, “\(other)”.")
     }
 
     // MARK: - Ações
 
+    private var destinationFolder: URL {
+        guard draft?.copies ?? true else { return request.source }
+        return draft?.target?.folderURL ?? preferences.destinationRoot
+    }
+
     private func prepare() async {
-        profileID = model.currentProfile?.id
-        cull = preferences.lastCull
-        edit = preferences.lastEdit
-        createExportFolder = preferences.createExportFolder && preferences.exportRootPath != nil
-        ejectWhenDone = preferences.ejectAfterImport
-        copyToEventFolder = request.isCard
+        guard let empty = model.draft(for: request) else { return }
+        draft = empty
+        var contents = model.cards.first?.contents
+        if !AppInfo.isDemo { contents = await model.contents(of: request, profile: empty.profile) }
+        // O que você já mudou enquanto o cartão era lido continua.
+        guard let contents, var read = draft else { return }
+        read.read(contents, events: model.appendableSessions)
+        withAnimation(.snappy) { draft = read }
+        if Demo.importStep > 0 { showsOptions = true }
+    }
 
-        let extensions = (model.currentProfile?.importing ?? ImportSettings()).extensions
-        let source = request.source
-        let result = await Task.detached(priority: .userInitiated) { () -> ScanSummary in
-            let files = ImportScanner.scan(source, extensions: extensions)
-            let ledger = ImportLedger.load(from: AppInfo.ledgerURL)
-            let previous = ledger.previouslyImported(files).map { (eventName: $0.entry.eventName, count: $0.files.count) }
-            let dates = files.compactMap(\.modificationDate)
-            return ScanSummary(
-                count: files.count,
-                bytes: files.reduce(0) { $0 + $1.size },
-                date: EventNaming.representativeDate(dates),
-                previous: previous
-            )
+    private func checkDestination() async {
+        let folder = destinationFolder
+        if AppInfo.isDemo {
+            destination = Destination(name: tr("Imagens › PhotoEditor"), freeSpace: 112_000_000_000)
+            return
+        }
+        destination = await Task.detached(priority: .userInitiated) {
+            Destination(name: Finder.displayPath(folder), freeSpace: Volume.freeSpace(at: folder), isInCloud: ICloud.contains(folder))
         }.value
-        scan = result
+    }
 
-        // Data e nome sugeridos pelas fotos novas.
-        if let date = result.date {
-            eventDate = date
+    private func importPhotos() {
+        guard let draft, draft.canStart(freeSpace: destination.freeSpace) else { return }
+        guard draft.copies, draft.target == nil else {
+            start(in: draft.target?.folderURL ?? request.source)
+            return
         }
-        if eventName.isEmpty {
-            let prefix = model.currentProfile?.eventNamePrefix ?? ""
-            eventName = request.isCard || copyToEventFolder
-                ? EventNaming.suggestedName(prefix: prefix, date: eventDate)
-                : request.title
+        switch model.destination(eventName: draft.name, date: draft.eventDate) {
+        case let .free(folder): start(in: folder)
+        case let taken: conflict = taken
         }
     }
 
-    private func start() {
-        guard let profile else { return }
-        preferences.createExportFolder = createExportFolder
-        preferences.ejectAfterImport = ejectWhenDone
-        let configuration = ImportConfiguration(
-            source: request.source,
-            volume: request.volume,
-            copyToEventFolder: copyToEventFolder,
-            eventName: eventName.trimmingCharacters(in: .whitespaces).isEmpty ? request.title : eventName.trimmingCharacters(in: .whitespaces),
-            eventDate: eventDate,
-            destinationRoot: preferences.destinationRoot,
-            profile: profile,
-            cull: cull,
-            edit: edit,
-            exportRoot: createExportFolder ? preferences.exportRoot : nil,
-            ejectWhenDone: ejectWhenDone && request.isCard,
-            skipPreviouslyImported: skipPreviouslyImported
-        )
+    private func start(in folder: URL, joining event: UUID? = nil) {
+        guard let draft else { return }
         dismiss()
-        model.startImport(configuration)
+        model.startImport(draft, folder: folder, joining: event)
     }
 }
 
-// MARK: - Componentes
+// MARK: - Opções deste evento
 
-private struct StepPill: View {
-    enum Phase { case done, current, upcoming }
-    let index: Int
-    let title: String
-    let state: Phase
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ZStack {
-                Circle().fill(state == .upcoming ? AnyShapeStyle(.quaternary) : AnyShapeStyle(Color.accentColor))
-                if state == .done {
-                    Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundStyle(.white)
-                } else {
-                    Text("\(index)").font(.caption.weight(.semibold)).foregroundStyle(state == .current ? .white : .secondary)
-                }
-            }
-            .frame(width: 20, height: 20)
-            Text(title)
-                .font(.callout.weight(state == .current ? .semibold : .regular))
-                .foregroundStyle(state == .upcoming ? .secondary : .primary)
-        }
-    }
-}
-
-struct FolderButton: View {
-    let path: String
-    let action: () -> Void
+/// O que muda só neste evento. O perfil não muda, e o próximo evento começa de
+/// novo com o que está nele.
+private struct ImportOptions: View {
+    @Environment(Preferences.self) private var preferences
+    @Binding var draft: ImportDraft
+    var onDone: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: "folder")
-                Text(displayPath)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-        }
-        .help(path)
-    }
-
-    private var displayPath: String {
-        path.replacingOccurrences(of: NSHomeDirectory(), with: "~")
-    }
-}
-
-private struct SummaryRow: View {
-    let symbol: String
-    let title: String
-    let detail: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: symbol)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 20)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(detail)
-                    .font(.callout)
+        HStack(alignment: .top, spacing: 14) {
+            Button("Voltar", systemImage: "chevron.backward", action: onDone)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.circle)
+                .controlSize(.large)
+                .keyboardShortcut(.cancelAction)
+                .help("Voltar")
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Opções deste evento")
+                    .font(.title2.weight(.semibold))
+                Text("Valem só para ele: o perfil \(draft.profile.name) não muda. Dá para mudar depois, no evento.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            Spacer(minLength: 0)
         }
-        .padding(.vertical, 2)
+        .padding(.top, 24)
+        .padding(.horizontal, 28)
+
+        Form {
+            selection
+            editing
+            Section {
+                Picker(selection: $draft.options.quickAnalysis) {
+                    Text("Completa").tag(false)
+                    Text("Rápida").tag(true)
+                } label: {
+                    Text("Análise")
+                    Text(draft.options.quickAnalysis
+                         ? "Pula a pose, o contorno das pessoas e a nota estética. Um pouco menos certeira."
+                         : "Mede tudo: a seleção e a edição ficam mais certeiras.")
+                }
+            }
+            files
+        }
+        .formStyle(.grouped)
+        .scrollContentBackground(.hidden)
+        .frame(height: ScreenRoom.sheet(500, around: 130))
+
+        HStack {
+            Button("Voltar ao Perfil") { draft.resetOptions() }
+                .disabled(draft.options == EventOptions(profile: draft.profile))
+                .help("Tira o que você mudou para este evento")
+            Spacer()
+            Button("Pronto", action: onDone)
+                .keyboardShortcut(.defaultAction)
+        }
+        .sheetFooter()
+    }
+
+    private var selection: some View {
+        Section {
+            Toggle(isOn: $draft.options.culling.enabled) {
+                Text("Pré-selecionar as fotos")
+                Text("Marca como rejeitadas as desfocadas, as estouradas e as repetidas. Nada é apagado.")
+            }
+            if draft.options.culling.enabled {
+                Picker(selection: $draft.options.culling.focusLevel) {
+                    ForEach(FocusLevel.allCases, id: \.self) { Text($0.label).tag($0) }
+                } label: {
+                    Text("Foco")
+                    Text(draft.options.culling.focusLevel == .off ? tr("Não confere o foco, e a análise fica bem mais rápida.") : draft.options.culling.focusLevel.explanation)
+                }
+                Picker("Olhos fechados", selection: $draft.options.culling.eyesClosed) {
+                    ForEach(RuleAction.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            }
+        }
+    }
+
+    private var editing: some View {
+        Section {
+            Toggle(isOn: $draft.options.editingEnabled) {
+                Text("Pré-editar as fotos")
+                Text("Grava os ajustes para o Lightroom. Desligado, só as estrelas.")
+            }
+            if draft.options.editingEnabled {
+                if draft.profile.styleBook.isActive {
+                    Picker("Estilo", selection: $draft.options.styleOverride) {
+                        Text("O de cada câmera").tag(UUID?.none)
+                        ForEach(draft.profile.styleBook.styles) { style in
+                            Text(style.name).tag(Optional(style.id))
+                        }
+                    }
+                }
+                Picker(selection: $draft.options.intensity) {
+                    ForEach(StyleIntensity.allCases, id: \.self) { Text($0.label).tag($0) }
+                } label: {
+                    Text("Intensidade")
+                    Text(draft.options.intensity.explanation)
+                }
+                Toggle(isOn: $draft.options.allowMonochrome) {
+                    Text("Preto e branco")
+                    Text(draft.options.allowMonochrome ? "O app pode deixar fotos em P&B." : "Nenhuma foto em P&B, nem como sugestão.")
+                }
+            }
+        }
+    }
+
+    private var files: some View {
+        Section {
+            if draft.copies {
+                LabeledContent("Salvar em") {
+                    FolderButton(path: preferences.destinationRootPath) {
+                        if let url = Finder.chooseFolder(title: tr("Onde criar as pastas de evento?"), startingAt: preferences.destinationRoot).first {
+                            preferences.destinationRootPath = url.path
+                        }
+                    }
+                }
+            }
+            Toggle(isOn: Binding(get: { draft.createsExportFolder }, set: { isOn in
+                draft.createsExportFolder = isOn
+                if isOn, preferences.exportRootPath == nil { chooseExportRoot() }
+            })) {
+                Text("Criar pasta de exportação")
+                Text("Com o nome do evento. Por exemplo, na pasta da equipe no Google Drive.")
+            }
+            if draft.createsExportFolder {
+                LabeledContent("Exportar para") {
+                    FolderButton(path: preferences.exportRootPath ?? tr("Escolher…")) { chooseExportRoot() }
+                }
+            }
+            if draft.request.isCard {
+                Toggle(isOn: $draft.ejects) {
+                    Text("Ejetar o cartão depois de copiar")
+                    Text("Assim que todas as cópias forem conferidas. A análise continua sem ele.")
+                }
+            }
+        }
+    }
+
+    private func chooseExportRoot() {
+        if let url = Finder.chooseFolder(
+            title: tr("Onde criar as pastas de exportação?"),
+            message: tr("Com o Google Drive para computador, escolha a pasta compartilhada da equipe: o que você exportar do Lightroom para lá sobe sozinho.")
+        ).first {
+            preferences.exportRootPath = url.path
+        } else if preferences.exportRootPath == nil {
+            draft.createsExportFolder = false
+        }
     }
 }

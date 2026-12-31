@@ -19,3 +19,6 @@ Package.resolved
 *.zip
 *.dmg
 build.log
+
+# Conferência de tipos no Linux (scripts/confere_tipos.sh)
+.build-tipos/

@@ -6,3 +6,5 @@ APP_CHANNEL = dev
 APP_PRODUCT_NAME = PhotoEditor Dev
 APP_DISPLAY_NAME = PhotoEditor Dev
 PRODUCT_BUNDLE_IDENTIFIER = io.github.igabrielbrito.photoeditor.dev
+// O mesmo ícone, com a marca "DEV", para não confundir os dois no Dock.
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIconDev
