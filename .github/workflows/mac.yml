@@ -186,8 +186,9 @@ jobs:
         if: "!cancelled() && steps.package.outcome == 'success' && steps.meta.outputs.config == 'Dev' && inputs.only == 'tudo'"
         run: |
           APP=$(find "build/Build/Products/${{ steps.meta.outputs.config }}" -maxdepth 1 -name "*.app" | head -1)
-          # As telas todas saem no macOS 27; no 26 e no "Só compilar", só as principais.
-          scripts/capturas.sh "$APP" shots ${{ (inputs.sdk == '26' || inputs.quick) && 'poucas' || '' }}
+          # Num push, só as principais: o download não espera por elas. Todas as
+          # telas saem no macOS 27 pela execução manual e no PR para a main.
+          scripts/capturas.sh "$APP" shots ${{ (inputs.sdk == '26' || inputs.quick || github.event_name == 'push') && 'poucas' || '' }}
 
       - name: Testar a atualização pelo app
         # Duas vezes, pelo mesmo caminho do botão "Instalar e Reabrir": a versão
