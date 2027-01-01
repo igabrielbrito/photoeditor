@@ -142,6 +142,8 @@ struct EventMenuItems: View {
         .disabled(session == nil)
         if let export = session?.exportFolderPath {
             Button("Abrir Pasta de Exportação", systemImage: "square.and.arrow.up") { Finder.open(URL(fileURLWithPath: export)) }
+            Button("Conferir Exportações", systemImage: "square.and.arrow.up.on.square") { model.checkExports(in: URL(fileURLWithPath: export, isDirectory: true)) }
+                .help("Acha as fotos que foram exportadas mais de uma vez")
         }
         if let session { cloud(session) }
         Divider()

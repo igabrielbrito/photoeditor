@@ -59,7 +59,7 @@ screen() { swift "$HERE/tela.swift" "$1" "$2" || echo "::warning::A tela não mu
 
 main=(home session review import)
 if [[ -n "$FEW" ]]; then
-  for name in "${main[@]}" timeline lanes clocks picks report report-all conclude concluded edit progress profiles settings settings-review; do shoot "$name" --screen "$name" $(slow "$name"); done
+  for name in "${main[@]}" timeline lanes clocks picks report report-all conclude concluded edit progress profiles exports settings settings-review; do shoot "$name" --screen "$name" $(slow "$name"); done
   LANGUAGE="(en)"
   for name in session settings; do shoot "$name-en" --screen "$name"; done
   exit 0
@@ -68,16 +68,17 @@ fi
 # Janela pequena: o menor tamanho em que o app precisa funcionar bem.
 for name in home lesson first session timeline lanes several selection edit lightroom progress done \
             clocks picks report report-all conclude concluded import import-options \
-            profiles precision scenes preview review review-edit update training training-hud \
+            profiles precision scenes exports preview review review-edit update training training-hud \
             settings settings-review settings-analysis settings-data shortcuts; do
   shoot "$name" --screen "$name" $(slow "$name")
 done
 shoot home-dark --screen home --appearance dark
 shoot timeline-dark --screen timeline --appearance dark
+shoot exports-dark --screen exports --appearance dark
 
 # Em inglês.
 LANGUAGE="(en)"
-for name in "${main[@]}" timeline selection edit clocks report conclude settings; do shoot "$name-en" --screen "$name"; done
+for name in "${main[@]}" timeline selection edit clocks report conclude exports settings; do shoot "$name-en" --screen "$name"; done
 LANGUAGE="(pt-BR)"
 
 # Perto do tamanho do MacBook Pro 14" e uma tela grande.

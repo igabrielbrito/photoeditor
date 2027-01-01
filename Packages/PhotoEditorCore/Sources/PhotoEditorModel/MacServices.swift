@@ -68,6 +68,13 @@ public struct MacTools: Sendable {
     /// Junta uma pasta num arquivo .zip.
     public var archive: @Sendable (_ folder: URL, _ file: URL) throws -> Void
 
+    /// Lê uma foto exportada (nil = não abre).
+    public var readExport: @Sendable (URL) -> ExportReading?
+    /// O arquivo está só na nuvem (iCloud, Google Drive…)?
+    public var isOnlyInCloud: @Sendable (URL) -> Bool
+    /// Manda para o Lixo e diz onde o arquivo ficou (nil = o macOS não disse).
+    public var trash: @Sendable (URL) throws -> URL?
+
     public init(
         analyzer: @escaping @Sendable (URL?, Bool, Bool) -> any PhotoAnalyzing,
         cameraModel: @escaping @Sendable (URL) -> String? = { _ in nil },
@@ -78,7 +85,10 @@ public struct MacTools: Sendable {
         download: @escaping @Sendable (URL, [String]) -> Void = { _, _ in },
         setPinned: @escaping @Sendable (URL, Bool) -> Void = { _, _ in },
         captureHang: @escaping @Sendable (URL) -> Void = { _ in },
-        archive: @escaping @Sendable (URL, URL) throws -> Void = { _, _ in }
+        archive: @escaping @Sendable (URL, URL) throws -> Void = { _, _ in },
+        readExport: @escaping @Sendable (URL) -> ExportReading? = { _ in nil },
+        isOnlyInCloud: @escaping @Sendable (URL) -> Bool = { _ in false },
+        trash: @escaping @Sendable (URL) throws -> URL? = { _ in throw CocoaError(.featureUnsupported) }
     ) {
         self.analyzer = analyzer
         self.cameraModel = cameraModel
@@ -90,6 +100,9 @@ public struct MacTools: Sendable {
         self.setPinned = setPinned
         self.captureHang = captureHang
         self.archive = archive
+        self.readExport = readExport
+        self.isOnlyInCloud = isOnlyInCloud
+        self.trash = trash
     }
 }
 

@@ -16,7 +16,7 @@ mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
 # Sem a janela "fechou inesperadamente" do macOS por cima das próximas telas.
 defaults write com.apple.CrashReporter DialogType none
-screens=(home session lightroom several selection edit progress done profiles review)
+screens=(home session lightroom several selection edit progress done profiles exports review)
 rounds=1 drags=10
 [[ "${1:-}" == prova ]] && screens=() && rounds=4 && drags=24
 failed=0

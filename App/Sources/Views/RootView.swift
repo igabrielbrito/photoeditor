@@ -112,6 +112,9 @@ struct RootView: View {
         case .profiles:
             ProfilesView()
                 .column(minWidth: Columns.content)
+        case .exports:
+            ExportsView()
+                .column(minWidth: Columns.content)
         }
     }
 
@@ -198,6 +201,10 @@ struct Sidebar: View {
                         .tag(SidebarItem.home)
                     Label("Perfis", systemImage: "slider.horizontal.3")
                         .tag(SidebarItem.profiles)
+                    Label("Exportações", systemImage: "square.and.arrow.up.on.square")
+                        .badge(model.exports.stage == .ready ? model.exports.groups.count : 0)
+                        .help("Acha as fotos que foram exportadas mais de uma vez")
+                        .tag(SidebarItem.exports)
                 }
             }
 

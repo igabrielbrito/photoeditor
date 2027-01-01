@@ -111,8 +111,56 @@ enum ImportTest {
         try check(FileManager.default.fileExists(atPath: diagnostics.path), "o diagnóstico não foi salvo: \(model.alert?.message ?? "")")
         model.alert = nil
 
+        try await checkExports(in: folder)
         try await review(id)
         try JSONEncoder().encode(decisions(in: unwrap(model.session(id), "o evento sumiu"))).write(to: folder.appendingPathComponent(decisionsName))
+    }
+
+    /// Uma pasta de exportação com fotos repetidas: conferir, mandar para o Lixo e
+    /// trazer de volta, com arquivos JPEG de verdade.
+    private static func checkExports(in folder: URL) async throws {
+        let exports = folder.appendingPathComponent("Exportadas", isDirectory: true)
+        func picture(_ variant: Int, light: Double = 0.34) -> URL { SampleImages.drawing("teste-\(variant)-\(Int(light * 100))", hue: Double(variant) * 0.17, brightness: light, blur: false, variant: variant) }
+        func export(_ path: String, _ picture: URL, width: Int = 1800, quality: Double = 0.9, _ taken: String?, _ fraction: String = "", settings: String? = nil) throws {
+            try check(PhotoAnalyzer.writeExport(of: picture, to: exports.appendingPathComponent(path), width: width, quality: quality, taken: taken, fraction: fraction, settings: settings), "não gravou a exportação \(path)")
+        }
+        let raw = "crs:RawFileName=\"IMG_0005.CR2\" crs:Exposure2012="
+        // 1: igual nas duas entregas, com outra compressão. 2: editada de novo. 3 e 4: rajada.
+        try export("Entrega 1/IMG_0001.jpg", picture(1), "2026:12:20 19:30:05", "42")
+        try export("Entrega 1/IMG_0002.jpg", picture(2), "2026:12:20 19:31:00", "10")
+        try export("Entrega 1/IMG_0003.jpg", picture(3), "2026:12:20 19:32:00", "10")
+        try export("Entrega 1/IMG_0004.jpg", picture(3), "2026:12:20 19:32:00", "28")
+        // 5: um ajuste tão pequeno que só os dados do Lightroom mostram. 6: a mesma em dois tamanhos. 7: sem nenhum dado.
+        try export("Entrega 1/IMG_0005.jpg", picture(5), "2026:12:20 19:33:00", "55", settings: raw + "\"+0.30\"")
+        try export("Entrega 1/IMG_0006.jpg", picture(6), "2026:12:20 19:34:00", "66")
+        try export("Entrega 1/IMG_0007.jpg", picture(7), nil)
+        await pause(1100)
+        try export("Entrega 2/IMG_0001-2.jpg", picture(1), quality: 0.7, "2026:12:20 19:30:05", "42")
+        try export("Entrega 2/IMG_0002.jpg", picture(2, light: 0.5), "2026:12:20 19:31:00", "10")
+        try export("Entrega 2/IMG_0005.jpg", picture(5), "2026:12:20 19:33:00", "55", settings: raw + "\"+0.35\"")
+        try export("Entrega 2/IMG_0006.jpg", picture(6), width: 900, "2026:12:20 19:34:00", "66")
+        try export("Entrega 2/IMG_0007-2.jpg", picture(7), nil)
+
+        let previous = model.selection
+        model.checkExports(in: exports)
+        try await wait(60, for: "a conferência das exportações") { model.exports.stage == .ready }
+        let found = Dictionary(uniqueKeysWithValues: model.exports.groups.map { ($0.photos[0].stem, $0) })
+        note("exportações: " + found.keys.sorted().map { "\($0) \(found[$0]?.question.map { "\($0)" } ?? "iguais")" }.joined(separator: ", "))
+        try check(found.keys.sorted() == ["IMG_0001", "IMG_0002", "IMG_0005", "IMG_0006", "IMG_0007"], "as repetidas não são as esperadas")
+        try check(found["IMG_0001"]?.question == nil && found["IMG_0007"]?.question == nil, "as cópias iguais deviam ser reconhecidas")
+        try check(found["IMG_0002"]?.question == .edits && found["IMG_0005"]?.question == .edits, "as editadas de novo deviam ficar para você escolher")
+        try check(found["IMG_0006"]?.question == .sizes, "o outro tamanho devia ficar para você escolher")
+        let leaving = model.exports.leaving.map(\.path).sorted()
+        try check(leaving == ["Entrega 2/IMG_0001-2.jpg", "Entrega 2/IMG_0007-2.jpg"], "iam sair as erradas: \(leaving)")
+
+        func isThere(_ path: String) -> Bool { FileManager.default.fileExists(atPath: exports.appendingPathComponent(path).path) }
+        await model.trashExports()
+        try check(model.alert == nil, "o Lixo não aceitou: \(model.alert?.message ?? "")")
+        try check(!leaving.contains(where: isThere) && isThere("Entrega 1/IMG_0001.jpg"), "as repetidas não foram para o Lixo")
+        try check(model.exports.copies.isEmpty && model.exports.questions.count == 3, "a conferência não viu que elas saíram")
+        try check(await model.undoNow() != nil && leaving.allSatisfy(isThere), "⌘Z não trouxe as fotos do Lixo")
+        note("exportações repetidas: no Lixo e de volta")
+        model.selection = previous
     }
 
     /// As suas decisões, para conferir quando o app abrir de novo.

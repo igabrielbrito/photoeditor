@@ -13,9 +13,9 @@ public extension AppModel {
         )
     }
 
-    /// Algo está analisando ou aprendendo (importação, reanálise, exemplos, treino).
+    /// Algo está analisando ou aprendendo (importação, reanálise, exemplos, treino, exportações).
     var isWorking: Bool {
-        learning != nil || training != nil || jobs.values.contains(where: \.isRunning)
+        learning != nil || training != nil || exports.isReading || jobs.values.contains(where: \.isRunning)
     }
 
     /// Brilho em volta da janela para o trabalho em andamento, em qualquer tela.
@@ -30,7 +30,7 @@ public extension AppModel {
             tempo = min(1, (live[running.key]?.rate ?? 2) / 8)
         } else if let training {
             tempo = 0.3 + 0.5 * training.fraction
-        } else if learning != nil {
+        } else if learning != nil || exports.isReading {
             tempo = 0.6
         }
         return GlowState(active: true, settled: !busy, tempo: tempo, pulses: workPulses, policy: policy)

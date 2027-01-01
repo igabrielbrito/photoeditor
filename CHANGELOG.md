@@ -5,6 +5,13 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Conferir exportações (1.1.0)
+- **Ache as fotos que você exportou mais de uma vez.** Em Exportações, na barra lateral, escolha qualquer pasta do Lightroom. O app olha todas as entregas dentro dela e mostra as repetidas lado a lado, mesmo com outro nome ou em outra subpasta.
+- **As cópias iguais já vêm marcadas:** fica a que foi exportada primeiro. Um clique manda as outras para o Lixo, e ⌘Z traz de volta.
+- **Nas que têm alguma diferença, você escolhe:** a mesma foto com duas edições (o app sugere a mais nova) ou em dois tamanhos (sugere a maior).
+- **Fotos da mesma rajada não são repetidas.** O app confere a hora, a câmera, o arquivo de origem e a própria imagem, e não só o nome.
+- Ao voltar do Lightroom, ele confere de novo sozinho e só lê o que é novo.
+
 ## [1.0.0] - 2026-12-31
 
 ### A primeira versão final

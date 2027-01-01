@@ -23,6 +23,10 @@ public enum UndoChange: Sendable {
     case deleteProfile(UUID)
     /// O que o evento passou a ensinar ao perfil (ou deixou de ensinar).
     case lesson(LessonAnswer)
+    /// Traz do Lixo as fotos exportadas que saíram.
+    case returnExports([TrashedExport])
+    /// Manda as mesmas para o Lixo de novo.
+    case trashExports([TrashedExport])
 
     /// Guarda o que o app calculou (que uma análise nova deixa para trás).
     var isCalculated: Bool {
@@ -40,7 +44,7 @@ public enum UndoChange: Sendable {
     var changesPhotos: Bool {
         switch self {
         case .decisions, .versions, .highlights, .clocks, .event: return true
-        case .bringBack, .remove, .restoreProfile, .deleteProfile, .lesson: return false
+        case .bringBack, .remove, .restoreProfile, .deleteProfile, .lesson, .returnExports, .trashExports: return false
         }
     }
 }
@@ -197,6 +201,12 @@ extension AppModel {
                 await findLessons()
             }
             return (.lesson(answer.reversed), [])
+        case let .returnExports(files):
+            let back = await returnExports(files)
+            return back.isEmpty ? nil : (.trashExports(back), [])
+        case let .trashExports(files):
+            let moved = await trashAgain(files)
+            return moved.isEmpty ? nil : (.returnExports(moved), [])
         }
     }
 

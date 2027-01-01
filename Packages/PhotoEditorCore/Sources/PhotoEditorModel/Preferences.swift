@@ -18,6 +18,11 @@ public final class Preferences {
         didSet { defaults.set(exportRootPath, forKey: "exportRootPath") }
     }
 
+    /// A pasta de exportação que o app confere.
+    public var exportCheckPath: String? {
+        didSet { defaults.set(exportCheckPath, forKey: "exportCheckPath") }
+    }
+
     public var createExportFolder: Bool {
         didSet { defaults.set(createExportFolder, forKey: "createExportFolder") }
     }
@@ -106,6 +111,7 @@ public final class Preferences {
         checkForUpdates = defaults.object(forKey: "checkForUpdates") as? Bool ?? false
         destinationRootPath = defaults.string(forKey: "destinationRootPath") ?? Self.defaultDestination
         exportRootPath = defaults.string(forKey: "exportRootPath")
+        exportCheckPath = defaults.string(forKey: "exportCheckPath")
         createExportFolder = defaults.object(forKey: "createExportFolder") as? Bool ?? false
         showWindowOnCard = defaults.object(forKey: "showWindowOnCard") as? Bool ?? true
         ejectAfterImport = defaults.object(forKey: "ejectAfterImport") as? Bool ?? false
@@ -140,6 +146,7 @@ public final class Preferences {
     }
 
     public var destinationRoot: URL { URL(fileURLWithPath: destinationRootPath, isDirectory: true) }
+    public var exportCheckFolder: URL? { exportCheckPath.map { URL(fileURLWithPath: $0, isDirectory: true) } }
     public var exportRoot: URL? { exportRootPath.map { URL(fileURLWithPath: $0, isDirectory: true) } }
 }
 

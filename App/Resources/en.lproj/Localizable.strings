@@ -29,11 +29,13 @@
 "Evento" = "Event";
 "Importar %@…" = "Import %@…";
 "Importar Pasta…" = "Import Folder…";
+"Conferir Exportações…" = "Check Exports…";
 "Linha do Tempo" = "Timeline";
 "Aumentar Miniaturas" = "Larger Thumbnails";
 "Diminuir Miniaturas" = "Smaller Thumbnails";
 "Início" = "Home";
 "Perfis" = "Profiles";
+"Exportações" = "Exports";
 "Na revisão" = "In Review";
 "Nas miniaturas" = "In Thumbnails";
 "Com ⇧, ⌘ e ⌘A você escolhe várias fotos, e a tecla vale para todas." = "With ⇧, ⌘, and ⌘A you can select several photos, and the key applies to all of them.";
@@ -306,6 +308,8 @@
 "Mostrar no Finder" = "Show in Finder";
 "Copiar Caminho da Pasta" = "Copy Folder Path";
 "Abrir Pasta de Exportação" = "Open Export Folder";
+"Conferir Exportações" = "Check Exports";
+"Acha as fotos que foram exportadas mais de uma vez" = "Finds photos that were exported more than once";
 "Remover da Lista" = "Remove from List";
 "As fotos e os ajustes continuam na pasta. Dá para desfazer com ⌘Z." = "The photos and settings stay in the folder. You can undo with ⌘Z.";
 "Editar o Evento" = "Edit Event";
@@ -337,10 +341,49 @@
 "Câmera sem nome" = "Unnamed camera";
 "das %@ às %@" = "%@ to %@";
 
+/* ExportsView.swift */
+"Trocar Pasta" = "Change Folder";
+"Conferir outra pasta" = "Check another folder";
+"Conferir de Novo" = "Check Again";
+"Olhar a pasta de novo" = "Look at the folder again";
+"Confira uma exportação" = "Check an export";
+"Escolha a pasta para onde o Lightroom exportou, com todas as entregas dentro. O app acha as fotos que saíram mais de uma vez, mesmo com outro nome ou em outra subpasta." = "Choose the folder Lightroom exported to, with all your deliveries inside. The app finds photos that were exported more than once, even with another name or in another subfolder.";
+"Escolher Pasta…" = "Choose Folder…";
+"Conferindo as fotos" = "Checking photos";
+"Abrindo a pasta…" = "Opening the folder…";
+"Conferindo %@ de %@" = "Checking %@ of %@";
+"Nenhuma foto nesta pasta" = "No photos in this folder";
+"Nenhuma foto repetida" = "No duplicate photos";
+"O app confere JPEG, TIFF, HEIC, PNG, AVIF e JPEG XL. Os RAW ficam de fora." = "The app checks JPEG, TIFF, HEIC, PNG, AVIF and JPEG XL. RAW files are left out.";
+"%@ em “%@”" = "%@ in “%@”";
+"Pasta não encontrada" = "Folder not found";
+"“%@” não está no lugar. Se ela fica num disco externo, conecte o disco e confira de novo." = "“%@” isn’t where it was. If it’s on an external drive, connect the drive and check again.";
+"Escolher Outra Pasta…" = "Choose Another Folder…";
+"Esta pasta é de um cartão" = "This folder is on a card";
+"O app nunca apaga nada do cartão da câmera. Escolha a pasta para onde o Lightroom exportou." = "The app never deletes anything from your camera card. Choose the folder Lightroom exported to.";
+"Repetidas" = "Duplicates";
+"A mesma foto, com a mesma edição. Fica a que foi exportada primeiro." = "The same photo, with the same edit. The one exported first stays.";
+"Para você escolher" = "Your Choice";
+"A mesma foto, com alguma diferença. Clique nas que não quer." = "The same photo, with some difference. Click the ones you don’t want.";
+"Ficar com Todas" = "Keep All";
+"Ficar Só com as Sugeridas" = "Keep Only Suggested";
+"Entre edições, a sugerida é a última exportada; entre tamanhos, a maior" = "Between edits, the suggested one is the last exported; between sizes, the largest";
+"Mover para o Lixo" = "Move to Trash";
+"As fotos marcadas vão para o Lixo do Mac, e ⌘Z traz de volta" = "The marked photos go to your Mac’s Trash, and ⌘Z brings them back";
+"Mais nova" = "Newest";
+"Maior" = "Largest";
+"Ficar Só com Esta" = "Keep Only This One";
+"Abrir" = "Open";
+"Vai para o Lixo. Clique para deixar na pasta." = "Going to the Trash. Click to keep it in the folder.";
+"Fica na pasta. Clique para tirar." = "Staying in the folder. Click to remove it.";
+"Vai para o Lixo" = "Going to the Trash";
+"Fica na pasta" = "Staying in the folder";
+"Qual pasta conferir?" = "Which folder do you want to check?";
+"Escolha a pasta para onde o Lightroom exportou. As subpastas entram juntas." = "Choose the folder Lightroom exported to. Subfolders are included.";
+
 /* HomeView.swift */
 "Conecte um cartão" = "Connect a Card";
 "Quando o cartão da câmera for conectado, ele aparece aqui pronto para importar. Também dá para processar uma pasta que já está no Mac." = "When the camera’s card is connected, it shows up here ready to import. You can also process a folder that’s already on the Mac.";
-"Escolher Pasta…" = "Choose Folder…";
 "Importar Pasta" = "Import Folder";
 "Processar fotos que já estão no Mac (⇧⌘I)" = "Process photos that are already on the Mac (⇧⌘I)";
 "Conecte o cartão da câmera para importar um novo evento." = "Connect the camera’s card to import a new event.";
@@ -609,7 +652,6 @@
 /* ProfilesView.swift */
 "Perfil Apagado" = "Profile Deleted";
 "Para trazer de volta, use Editar > Desfazer (⌘Z)." = "To bring it back, use Edit > Undo (⌘Z).";
-"Abrir" = "Open";
 "Duplicar" = "Duplicate";
 "Apagar" = "Delete";
 "Novo Perfil" = "New Profile";
@@ -1055,6 +1097,14 @@
 "\n\nOs arquivos originais ficaram guardados." = "\n\nThe original files were kept.";
 "Não foi possível remover o evento" = "Couldn’t remove the event";
 
+/* AppModel+Exports.swift */
+"Mover 1 Foto para o Lixo" = "Move 1 Photo to Trash";
+"Mover %@ Fotos para o Lixo" = "Move %@ Photos to Trash";
+"1 foto continua na pasta" = "1 photo is still in the folder";
+"%@ continuam na pasta" = "%@ are still in the folder";
+"O macOS não deixou mover para o Lixo: %@" = "macOS didn’t allow moving to the Trash: %@";
+"Os arquivos mudaram desde a conferência. O app vai olhar a pasta de novo." = "The files changed since they were checked. The app will look at the folder again.";
+
 /* AppModel+Handover.swift */
 "Tudo o que estava no Dev está aqui" = "Everything from Dev is here";
 "Um item não veio do Dev" = "One item didn’t come from Dev";
@@ -1213,6 +1263,24 @@
 "os destaques" = "highlights";
 "as de um fotógrafo" = "one photographer’s photos";
 
+/* ExportReview.swift */
+"Nenhuma foto marcada" = "No photos marked";
+"1 foto vai para o Lixo · %@" = "1 photo will go to the Trash · %@";
+"%@ vão para o Lixo · %@" = "%@ will go to the Trash · %@";
+"1 foto conferida" = "1 photo checked";
+"%@ conferidas" = "%@ checked";
+"1 foto está só na nuvem e ficou de fora. Baixe no Finder e confira de novo." = "1 photo is only in the cloud and was left out. Download it in the Finder and check again.";
+"%@ estão só na nuvem e ficaram de fora. Baixe no Finder e confira de novo." = "%@ are only in the cloud and were left out. Download them in the Finder and check again.";
+"1 arquivo não abriu." = "1 file couldn’t be opened.";
+"%@ arquivos não abriram." = "%@ files couldn’t be opened.";
+"1 foto foi para o Lixo. ⌘Z traz de volta." = "1 photo went to the Trash. ⌘Z brings it back.";
+"%@ foram para o Lixo. ⌘Z traz de volta." = "%@ went to the Trash. ⌘Z brings them back.";
+"Exportada 2 vezes, igual" = "Exported twice, identical";
+"Exportada %@ vezes, igual" = "Exported %@ times, identical";
+"Cada uma com uma edição" = "Each with a different edit";
+"A mesma edição, em outro tamanho ou formato" = "Same edit, in another size or format";
+"Parecem a mesma foto, mas sem os dados da câmera não dá para ter certeza" = "They look like the same photo, but without camera data there’s no way to be sure";
+
 /* ImportDraft.swift */
 "Lendo %@…" = "Reading %@…";
 "Importar %@" = "Import %@";
@@ -1248,7 +1316,6 @@
 "Desfocadas" = "Out of focus";
 "Estouradas" = "Overexposed";
 "Escuras" = "Too dark";
-"Repetidas" = "Duplicates";
 "Caretas" = "Awkward expressions";
 "Rostos cortados" = "Cut-off faces";
 "Desligado" = "Off";

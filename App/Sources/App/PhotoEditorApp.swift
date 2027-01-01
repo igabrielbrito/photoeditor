@@ -174,6 +174,11 @@ struct AppCommands: Commands {
             }
             Button("Importar Pasta…", systemImage: "folder.badge.plus") { model.requestImportFromFolder() }
                 .keyboardShortcut("i", modifiers: [.command, .shift])
+            Divider()
+            Button("Conferir Exportações…", systemImage: "square.and.arrow.up.on.square") {
+                MainWindow.show()
+                model.chooseExportsFolder()
+            }
         }
         CommandGroup(after: .toolbar) {
             Toggle("Linha do Tempo", systemImage: "chart.bar.xaxis", isOn: Bindable(model.preferences).showsTimeline)
@@ -190,6 +195,8 @@ struct AppCommands: Commands {
                 .keyboardShortcut("1", modifiers: .command)
             Button("Perfis", systemImage: "slider.horizontal.3") { model.selection = .profiles }
                 .keyboardShortcut("2", modifiers: .command)
+            Button("Exportações", systemImage: "square.and.arrow.up.on.square") { model.selection = .exports }
+                .keyboardShortcut("3", modifiers: .command)
             Divider()
         }
         SidebarCommands()

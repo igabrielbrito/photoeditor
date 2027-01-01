@@ -177,6 +177,9 @@ enum DemoData {
             if let card = model.cards.first { model.requestImport(card: card) }
         case "profiles":
             model.selection = .profiles
+        case "exports":
+            model.exports = demoExports()
+            model.selection = .exports
         case "precision", "scenes":
             model.selection = .profiles
             Demo.scrollTarget = screen
@@ -254,6 +257,38 @@ enum DemoData {
         session.isLoaded = true
         session.refreshSummary()
         return session
+    }
+
+    // MARK: - Exportações
+
+    /// Três entregas, com fotos que saíram mais de uma vez.
+    private static func demoExports() -> ExportReview {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Exportadas", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        let start = Calendar.current.date(bySettingHour: 21, minute: 10, second: 0, of: Date().addingTimeInterval(-86400)) ?? Date()
+        /// - Parameter light: outra luz é outra edição da mesma foto.
+        func export(_ path: String, _ variant: Int, light: Double = 0.34, minute: Double, width: Int = 5472) -> ExportedPhoto? {
+            let drawing = SampleImages.drawing("exporta-\(variant)-\(Int(light * 100))", hue: 0.08 + Double(variant) * 0.11, brightness: light, blur: false, variant: variant)
+            let url = folder.appendingPathComponent(path)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.copyItem(at: drawing, to: url)
+            guard let reading = PhotoAnalyzer.readExport(drawing) else { return nil }
+            let date = start.addingTimeInterval(minute * 60)
+            return ExportedPhoto(path: path, bytes: Int64(width) * 2100 + Int64(variant) * 90_000, createdAt: date, modifiedAt: date, width: width, height: width * 2 / 3,
+                                 taken: String(format: "2026:12:27 19:%02d:%02d", 32 + variant, variant * 7 % 60), fraction: "4\(variant)", camera: "Canon EOS 6D", look: reading.look)
+        }
+        let photos = [
+            export("Entrega 1/IMG_0214.jpg", 0, minute: 0), export("Entrega 2/IMG_0214.jpg", 0, minute: 42),
+            export("Entrega 1/IMG_0231.jpg", 1, minute: 1), export("Entrega 2/IMG_0231.jpg", 1, minute: 42), export("Entrega 3/IMG_0231-2.jpg", 1, minute: 95),
+            export("Entrega 2/IMG_0308.jpg", 2, minute: 43), export("Entrega 3/IMG_0308.jpg", 2, minute: 95),
+            export("Entrega 1/IMG_0377.jpg", 3, light: 0.22, minute: 2), export("Entrega 3/IMG_0377.jpg", 3, light: 0.46, minute: 96),
+            export("Entrega 1/IMG_0402.jpg", 4, minute: 2), export("Web/IMG_0402.jpg", 4, minute: 50, width: 2048)
+        ].compactMap { $0 }
+        var review = ExportReview(folder: folder)
+        review.groups = ExportCheck.groups(photos)
+        review.photos = 386
+        review.stage = .ready
+        return review
     }
 
     // MARK: - Presets

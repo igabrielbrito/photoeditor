@@ -98,7 +98,14 @@ extension MacTools {
             download: { ICloud.download($0, files: $1) },
             setPinned: { ICloud.setPinned($0, $1) },
             captureHang: { hangs.record(in: $0) },
-            archive: { try Archive.zip($0, to: $1) }
+            archive: { try Archive.zip($0, to: $1) },
+            readExport: { PhotoAnalyzer.readExport($0) },
+            isOnlyInCloud: { ICloud.isDataless($0) },
+            trash: { url in
+                var place: NSURL?
+                try FileManager.default.trashItem(at: url, resultingItemURL: &place)
+                return place as URL?
+            }
         )
     }
 }

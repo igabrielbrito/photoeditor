@@ -10,6 +10,7 @@ public extension AppModel {
         var open = Set(holds.keys)
         if case let .session(id)? = selection { open.insert(id) }
         for id in open { refreshSession(id) }
+        if selection == .exports { checkExports() }
         findLessonsLater()
     }
 

@@ -112,6 +112,16 @@ fotógrafo, dá para abrir uma linha para cada um. ⌥⌘T mostra e esconde.
 - **Concluir** trava o evento e guarda uma versão dele. Para mexer de novo, o app
   pergunta antes, e dá para voltar à versão concluída.
 
+### Conferir exportações
+Em **Exportações** (⌘3), escolha a pasta para onde o Lightroom exportou, com todas
+as entregas dentro. O app mostra as fotos que saíram mais de uma vez, mesmo com
+outro nome ou em outra subpasta:
+- **cópias iguais** já vêm marcadas para sair, e fica a primeira exportada;
+- **com outra edição ou outro tamanho**, você escolhe qual fica.
+
+As marcadas vão para o Lixo, e ⌘Z traz de volta. Uma sempre fica, RAW e cartão
+nunca são tocados, e fotos da mesma rajada não contam como repetidas.
+
 Para atualizar: menu do app → **Verificar Atualizações…**. O app baixa a versão
 nova, confere, troca e abre de novo; perfis, eventos e exemplos continuam.
 

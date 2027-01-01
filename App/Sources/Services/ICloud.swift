@@ -33,6 +33,14 @@ enum ICloud {
         }
     }
 
+    /// O conteúdo do arquivo está fora deste Mac (iCloud, Google Drive e outros):
+    /// abrir faria o macOS baixar.
+    static func isDataless(_ url: URL) -> Bool {
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return false }
+        return info.st_flags & 0x4000_0000 != 0 // SF_DATALESS
+    }
+
     /// Mantém a pasta neste Mac e baixa o que estiver só na nuvem.
     static func keepDownloaded(_ folder: URL, files: [String] = []) {
         setPinned(folder, true)

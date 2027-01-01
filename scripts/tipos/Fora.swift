@@ -69,6 +69,9 @@ struct PhotoAnalyzer {
     static func preview(of url: URL, maxSize: Int) -> CGImage? { nil }
     static func writeJPEG(_ image: CGImage, to url: URL, quality: Double = 0.82) {}
     static func scaled(_ image: CGImage, maxSize: Int) -> CGImage? { nil }
+    static func readExport(_ url: URL) -> ExportReading? { nil }
+    static func exportThumbnail(of url: URL, maxSize: Int) -> CGImage? { nil }
+    static func writeExport(of picture: URL, to url: URL, width: Int, quality: Double, taken: String?, fraction: String = "", settings: String? = nil) -> Bool { false }
 }
 enum EditRenderer { @MainActor static func image(_ photo: NSImage, with edit: EditPreview) async -> NSImage? { nil } }
 enum SampleImages {

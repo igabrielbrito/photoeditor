@@ -6,6 +6,8 @@ public enum SidebarItem: Hashable, Sendable {
     case home
     case session(UUID)
     case profiles
+    /// Conferir uma pasta de exportação.
+    case exports
 }
 
 /// Pedido para abrir o assistente de importação.
@@ -183,6 +185,9 @@ public final class AppModel {
         didSet { if selection != oldValue { selectionChanged() } }
     }
     public var importRequest: ImportRequest?
+    /// A pasta de exportação que você mandou conferir.
+    public var exports = ExportReview()
+    public internal(set) var isTrashingExports = false
     /// Trabalho em andamento (ou que acabou de terminar), por evento.
     public var jobs: [UUID: JobProgress] = [:]
     /// Outro cartão sendo copiado enquanto as fotos do evento são analisadas.
@@ -331,6 +336,11 @@ public final class AppModel {
     /// As escolhas do evento antes do ajuste que ainda está sendo calculado.
     @ObservationIgnored var choicesBefore: [UUID: EventChoices] = [:]
     @ObservationIgnored var undoWork: Task<Void, Never>?
+    @ObservationIgnored var exportWork: Task<Void, Never>?
+    /// O que já foi lido da pasta de exportação.
+    @ObservationIgnored var exportCache: [String: ExportedPhoto] = [:]
+    /// Os arquivos dela que não abriram.
+    @ObservationIgnored var exportFailures: [ExportFile] = []
     @ObservationIgnored var cloudWatch: [UUID: Task<Void, Never>] = [:]
     /// Eventos com os XMP sendo conferidos (true = é para conferir de novo no fim).
     @ObservationIgnored var lightroomChecks: [UUID: Bool] = [:]

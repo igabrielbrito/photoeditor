@@ -46,6 +46,7 @@ public extension AppModel {
             switch selection {
             case let .session(id): screen = event(id)
             case .profiles: screen = "perfis"
+            case .exports: screen = "exportações"
             case .home, nil: screen = "início"
             }
         }

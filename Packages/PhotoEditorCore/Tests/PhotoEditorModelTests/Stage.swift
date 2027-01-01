@@ -153,6 +153,30 @@ final class FakeLab: @unchecked Sendable {
     var pinned: [Bool] { lock.withLock { pins } }
     var isInCloud = false
 
+    // MARK: - Exportações
+
+    private var exportsSeen: [String] = []
+    /// Todas as fotos exportadas que o app leu, na ordem.
+    var exportsRead: [String] { lock.withLock { exportsSeen } }
+    /// O Lixo de mentira (nil = o macOS não deixa).
+    var trashFolder: URL?
+
+    /// Uma foto de mentira é um texto: "cena hora fração luz".
+    private func readExport(_ url: URL) -> ExportReading? {
+        lock.withLock { exportsSeen.append(url.lastPathComponent) }
+        guard let parts = (try? String(contentsOf: url, encoding: .utf8))?.split(separator: " "), parts.count >= 4, let scene = Double(parts[0]), let light = Double(parts[3]) else { return nil }
+        let pixels = (0..<PhotoLook.side * PhotoLook.side * 3).map { UInt8(min(255, (120 + 90 * sin(Double($0) / 40 * scene)) * light)) }
+        return ExportReading(width: 3000, height: 2000, taken: "2026:12:20 \(parts[1])", fraction: String(parts[2]), camera: "Canon EOS 6D", look: PhotoLook(pixels: pixels))
+    }
+
+    private func trash(_ url: URL) throws -> URL? {
+        guard let trashFolder else { throw CocoaError(.fileWriteNoPermission) }
+        try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
+        let place = trashFolder.appendingPathComponent(UUID().uuidString + " " + url.lastPathComponent)
+        try FileManager.default.moveItem(at: url, to: place)
+        return place
+    }
+
     var tools: MacTools {
         MacTools(
             analyzer: { _, _, _ in self.analyzer },
@@ -170,7 +194,10 @@ final class FakeLab: @unchecked Sendable {
             },
             download: { _, files in self.onlyInCloud = self.onlyInCloud.subtracting(files) },
             setPinned: { _, pinned in self.lock.withLock { self.pins.append(pinned) } },
-            archive: { folder, file in try FileManager.default.copyItem(at: folder, to: file) }
+            archive: { folder, file in try FileManager.default.copyItem(at: folder, to: file) },
+            readExport: { self.readExport($0) },
+            isOnlyInCloud: { self.onlyInCloud.contains($0.lastPathComponent) },
+            trash: { try self.trash($0) }
         )
     }
 }
