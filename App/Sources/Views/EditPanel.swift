@@ -78,7 +78,7 @@ struct EditPanel: View {
                     Text(choice.allowMonochrome ? "O app pode deixar fotos em P&B." : "Nenhuma foto em P&B, nem como sugestão.")
                 }
             } footer: {
-                Text("Quer um visual só para este evento? Crie um perfil em Perfis, com os presets dele, e escolha aqui.")
+                Text("Este evento tem um visual só dele? Crie um perfil a partir daqui: ele começa com o que este sabe e com o que você editou.")
             }
             .disabled(!choice.editingEnabled)
 
@@ -100,6 +100,10 @@ struct EditPanel: View {
             }
 
             Section {
+                Button("Criar Perfil a Partir do Evento…") { onOpen(.profile) }
+                    .buttonStyle(.link)
+                    .disabled(!model.canCreateProfile(from: sessionID))
+                    .help("Um perfil novo, com o que este sabe e com o que você editou neste evento")
                 Button("Usar no Perfil…") { onOpen(.lesson) }
                     .buttonStyle(.link)
                     .help("Os próximos eventos começam com estes ajustes e com o que você ensinou aqui")

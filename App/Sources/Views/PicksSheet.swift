@@ -56,7 +56,7 @@ struct PicksSheet: View {
             guard count == 0 else { return }
             // As que você mesmo marcou como destaque já entram.
             fixed = session.photos.filter { $0.highlight == true && $0.verdict == .keep }.map(\.id)
-            count = min(limit, max(fixed.count, AppModel.suggestedPicks(kept: session.summary.kept)))
+            count = min(limit, max(fixed.count, AppModel.suggestedPicks(kept: session.summary.kept, kind: session.eventKind)))
         }
         .task(id: Request(count: count, fixed: fixed, removed: removed)) {
             guard count > 0 else { return }

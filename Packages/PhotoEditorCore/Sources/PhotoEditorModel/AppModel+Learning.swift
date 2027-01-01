@@ -61,7 +61,7 @@ extension AppModel {
     private func learn(_ request: LearningPipeline.Request, from reading: LearningPipeline.Reading, profileID: UUID, quietly: Bool = false) async {
         await knowledgeLoads.wait(for: profileID)
         let started = Date()
-        let pipeline = LearningPipeline(presets: presets[profileID] ?? [], analyzer: tools.analyzer(nil, false, false), plan: analysisPlan) { @MainActor [weak self] done, total in
+        let pipeline = LearningPipeline(presets: presets[profileID] ?? [], analyzer: tools.analyzer(nil, false, false, true), plan: analysisPlan) { @MainActor [weak self] done, total in
             guard let self, self.learning != nil else { return }
             self.learning = LearningState(profileID: profileID, completed: done, total: total, startedAt: started)
             if done % 4 == 0 { self.workPulses += 1 }
@@ -193,7 +193,7 @@ extension AppModel {
         log.write("treino com \(examples.count) exemplos")
         let presets = presets[profileID] ?? [], settings = profile.editing, started = Date()
         let context = PlanningContext(styleBook: profile.styleBook, recency: profile.editing.recency, now: started)
-        let analyzer = tools.analyzer(nil, false, true)
+        let analyzer = tools.analyzer(nil, false, true, true)
         let outcome = await Task.detached(priority: .utility) { [weak self] in
             let revision = analyzer.printRevision
             var lastUpdate = Date.distantPast

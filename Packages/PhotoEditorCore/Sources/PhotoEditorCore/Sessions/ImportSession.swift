@@ -91,6 +91,18 @@ public struct ImportSession: Identifiable, Equatable, Sendable {
     public var reviewsChanged: Bool?
     /// A análise começou e não chegou ao fim (a seleção, a edição e os XMP vêm depois dela).
     public var isUnfinished: Bool?
+    /// Cartões que estavam sendo copiados e não chegaram ao fim (o app fechou no
+    /// meio): pode haver fotos só neles.
+    public var unfinishedCards: [String]?
+    /// Que tipo de evento é (nil = importado antes da 1.2: vale como culto).
+    public var kind: EventKind?
+    /// O tamanho da prévia, se você mudou o do tipo de evento.
+    public var previewSize: PreviewSize?
+    /// true: primeiro você escolhe as fotos, e só as escolhidas são editadas.
+    /// nil = o app edita todas.
+    public var choosesFirst: Bool?
+    /// Você mandou editar as escolhidas, e isso ainda não terminou.
+    public var editsChosen: Bool?
     /// O que o app ainda estava fazendo quando o evento foi salvo (ver `PendingWork`).
     public var pending: PendingWork?
 
@@ -170,8 +182,9 @@ extension ImportSession: Codable {
         case id, eventName, folderPath, profileID, createdAt, eventDate, status, photos, summary, exportFolderPath, timings
         case cullingOverride, learnedAt, styleOverride, intensity, cropping, openedInLightroomAt, sidecarsUpdatedAt
         case keepDownloaded, quickAnalysis, allowMonochrome, cullingEnabled, editingEnabled, output, profileSnapshot
-        case missingFiles, acceptsClocks, lastActivityAt, learningScope, correctionsScope, reviewsChanged, isUnfinished
+        case missingFiles, acceptsClocks, lastActivityAt, learningScope, correctionsScope, reviewsChanged, isUnfinished, unfinishedCards
         case pending, clocks, photographers, conclusion, isChronological
+        case kind, previewSize, choosesFirst, editsChosen
     }
 
     public init(from decoder: Decoder) throws {
@@ -216,10 +229,15 @@ extension ImportSession: Codable {
         correctionsScope = c.optional(.correctionsScope)
         reviewsChanged = c.optional(.reviewsChanged)
         isUnfinished = c.optional(.isUnfinished)
+        unfinishedCards = c.optional(.unfinishedCards)
         pending = c.optional(.pending)
         clocks = c.value(.clocks, or: [:])
         photographers = c.value(.photographers, or: [:])
         conclusion = c.optional(.conclusion)
+        kind = c.optional(.kind)
+        previewSize = c.optional(.previewSize)
+        choosesFirst = c.optional(.choosesFirst)
+        editsChosen = c.optional(.editsChosen)
         isChronological = c.value(.isChronological, or: false)
         if isLoaded { opened() }
     }
@@ -258,10 +276,15 @@ extension ImportSession: Codable {
         try c.encodeIfPresent(correctionsScope, forKey: .correctionsScope)
         try c.encodeIfPresent(reviewsChanged, forKey: .reviewsChanged)
         try c.encodeIfPresent(isUnfinished, forKey: .isUnfinished)
+        try c.encodeIfPresent(unfinishedCards, forKey: .unfinishedCards)
         try c.encodeIfPresent(pending, forKey: .pending)
         if !clocks.isEmpty { try c.encode(clocks, forKey: .clocks) }
         if !photographers.isEmpty { try c.encode(photographers, forKey: .photographers) }
         try c.encodeIfPresent(conclusion, forKey: .conclusion)
+        try c.encodeIfPresent(kind, forKey: .kind)
+        try c.encodeIfPresent(previewSize, forKey: .previewSize)
+        try c.encodeIfPresent(choosesFirst, forKey: .choosesFirst)
+        try c.encodeIfPresent(editsChosen, forKey: .editsChosen)
         try c.encode(isChronological, forKey: .isChronological)
     }
 }

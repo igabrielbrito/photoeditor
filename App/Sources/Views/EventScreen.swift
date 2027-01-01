@@ -16,6 +16,12 @@ final class EventScreen {
         /// "Prévia…"
         case picks
         case conclude
+        /// "Criar Perfil a Partir do Evento…"
+        case profile
+        /// "O que Falta…"
+        case coverage
+        /// Todas as fotos de uma parte, para pôr ou tirar.
+        case part(SelectionBoard.Section)
 
         var id: String {
             switch self {
@@ -25,6 +31,9 @@ final class EventScreen {
             case .clocks: return "clocks"
             case .picks: return "picks"
             case .conclude: return "conclude"
+            case .profile: return "profile"
+            case .coverage: return "coverage"
+            case let .part(section): return "part-\(section.id.rawValue)"
             }
         }
     }
@@ -36,6 +45,9 @@ final class EventScreen {
     @ObservationIgnored let scroll = GridScroll()
     /// As fotos que o filtro mostra, na ordem da grade (`SessionView` mantém em dia).
     @ObservationIgnored var order: [String] = []
+    /// A seleção por partes ocupa o lugar da grade. nil = quem decide é o
+    /// evento: ela aparece até você mandar editar.
+    var showsBoard: Bool?
     var panel: EventPanel.Part = .photo
     var sheet: Sheet?
     /// Pergunta se reabre o Lightroom (ele ainda não leu os ajustes novos).
@@ -43,6 +55,10 @@ final class EventScreen {
 
     init(sessionID: UUID) {
         self.sessionID = sessionID
+    }
+
+    func isOnBoard(_ session: ImportSession) -> Bool {
+        session.choosesFirst == true && !session.isConcluded && session.summary.decided > 0 && (showsBoard ?? session.isChoosing)
     }
 
     #if DEMO
@@ -88,6 +104,12 @@ struct EventMenuItems: View {
                 .keyboardShortcut("r")
                 .disabled((session?.summary.toReview ?? 0) == 0)
         }
+        if let session, session.choosesFirst == true {
+            let isOnBoard = screen?.isOnBoard(session) == true
+            Button(isOnBoard ? "Ver como Grade" : "Editar Seleção", systemImage: isOnBoard ? "square.grid.3x3" : "rectangle.3.group") { screen?.showsBoard = !isOnBoard }
+                .disabled(!isReady || session.isConcluded)
+                .help("Pôr e tirar fotos, parte por parte do evento")
+        }
         Button("Revisar Todas as Fotos", systemImage: "rectangle.stack") { review(.all) }
             .disabled((session?.summary.decided ?? 0) == 0)
         if isMenuBar {
@@ -116,10 +138,18 @@ struct EventMenuItems: View {
         Button("Usar no Perfil…", systemImage: "checkmark.rectangle.stack") { screen?.sheet = .lesson }
             .disabled(!isReady || model.learning != nil)
             .help("Passa para os próximos eventos o que você ensinou neste")
+        Button("Criar Perfil a Partir do Evento…", systemImage: "person.crop.rectangle.badge.plus") { screen?.sheet = .profile }
+            .disabled(session.map { !model.canCreateProfile(from: $0.id) } ?? true)
+            .help("Um perfil novo, com o que este sabe e com o que você editou neste evento")
         Divider()
         Button("Relatório…", systemImage: "chart.bar.doc.horizontal") { screen?.sheet = .report }
             .disabled((session?.summary.decided ?? 0) == 0)
             .help("Quanto foi aproveitado, de quem, e o que aconteceu com as fotos")
+        if let session, session.kind != nil {
+            Button("O que Falta…", systemImage: "checklist") { screen?.sheet = .coverage }
+                .disabled(session.summary.decided == 0)
+                .help("O que este tipo de evento precisa ter, e o recado para o fotógrafo")
+        }
         Button("Prévia…", systemImage: "star") { screen?.sheet = .picks }
             .disabled(!isReady || (session?.summary.kept ?? 0) == 0)
             .help("Separa as melhores fotos, uma de cada momento, e marca como destaque")

@@ -5,15 +5,21 @@ public extension AppModel {
     // MARK: - Destaques e prévia
 
     /// Quantas fotos a prévia sugere num evento deste tamanho.
-    static func suggestedPicks(kept: Int) -> Int {
-        let wanted = max(12, Double(kept) * 0.03)
-        return min(kept, min(60, Int((wanted / 6).rounded(.up)) * 6))
+    static func suggestedPicks(kept: Int, kind: EventKind = .service) -> Int {
+        // Numa conferência ou num casamento, a entrega é maior.
+        let isLarge = kind.previewSize == .large
+        let wanted = max(12, Double(kept) * (isLarge ? 0.08 : 0.03))
+        return min(kept, min(isLarge ? 200 : 60, Int((wanted / 6).rounded(.up)) * 6))
     }
 
     /// Escolhe as melhores fotos, espalhadas pelos momentos do evento (não muda nada).
     func choosePicks(_ count: Int, in id: UUID, keeping fixed: [String] = [], without removed: Set<String> = []) async -> EventPicks {
-        guard await loadPhotos(of: id), let photos = session(id)?.photos else { return EventPicks() }
-        return await Task.detached(priority: .userInitiated) { EventPicks.choose(count, from: photos, keeping: fixed, without: removed) }.value
+        guard await loadPhotos(of: id), let session = session(id) else { return EventPicks() }
+        return await Task.detached(priority: .userInitiated) {
+            // Primeiro, um pouco de cada parte do evento; depois, as melhores.
+            let varied = session.kind == nil ? [] : session.essentials(max(0, count - fixed.count) / 2, without: removed.union(fixed))
+            return EventPicks.choose(count, from: session.photos, keeping: fixed + varied, without: removed)
+        }.value
     }
 
     /// Estas passam a ser os destaques do evento, e as outras mantidas deixam de

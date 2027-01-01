@@ -45,7 +45,11 @@ public struct EventAnalysis: Sendable {
         let decideStart = Date()
         await host.show(JobProgress(phase: .deciding))
         guard var decided = await host.current() else { throw JobError.eventGone }
-        EventProcessor.decide(&decided, profile: profile, knowledge: knowledge)
+        // Mandar editar não muda a sua seleção: ela só é refeita se chegaram fotos.
+        let hasNew = decided.photos.contains { $0.analysis != nil && $0.decision == nil }
+        if decided.editsChosen != true || hasNew {
+            EventProcessor.decide(&decided, profile: profile, knowledge: knowledge)
+        }
         try Task.checkCancellation()
         let photos = decided.photos, edited = await host.editsStaying(with: photos)
         let decideSeconds = Date().timeIntervalSince(decideStart)
@@ -56,9 +60,11 @@ public struct EventAnalysis: Sendable {
         guard let current = await host.current() else { throw JobError.eventGone }
         await host.show(.decided(EventProcessor.summary(of: current, presetNames: knowledge.presetNames)))
         await host.saveProgress()
+        try await editChosen()
 
         // XMP.
-        let writeStart = Date(), total = current.photos.count, host = host
+        let writeStart = Date(), host = host
+        let total = current.choosesFirst == true ? current.photos.filter { !current.isUntouched($0) }.count : current.photos.count
         await host.show(.writing)
         await host.show(JobProgress(phase: .writing, total: total, phaseStartedAt: writeStart))
         let report = await host.writeSidecars { done in
@@ -74,6 +80,7 @@ public struct EventAnalysis: Sendable {
             }
             session.status = .ready
             session.isUnfinished = nil
+            session.editsChosen = nil
         }
         await host.saveProgress()
         return report
@@ -92,12 +99,14 @@ public struct EventAnalysis: Sendable {
         var tried = Set<String>()
         var pending = session.photos.filter(\.isWaitingForAnalysis).map(\.id)
         guard !pending.isEmpty else { return }
-        let planner = EventProcessor.planner(for: session, profile: profile, knowledge: knowledge)
+        // Quem escolhe primeiro só vê a edição depois, nas escolhidas.
+        let planner = session.choosesFirst == true ? nil : EventProcessor.planner(for: session, profile: profile, knowledge: knowledge)
+        let usesExamples = planner?.canUseExamples == true
         await host.show(.analysisStarted(
             total: pending.count,
-            exampleCount: planner.canUseExamples ? knowledge.examples.count : 0,
-            method: planner.canUseExamples ? planner.resolvedMethod : nil,
-            presetName: knowledge.presets.first { $0.id == profile.editing.defaultPresetID }?.name
+            exampleCount: usesExamples ? knowledge.examples.count : 0,
+            method: usesExamples ? planner?.resolvedMethod : nil,
+            presetName: planner == nil ? nil : defaultPresetName
         ))
         var preview = LivePreview(planner: planner, presetNames: knowledge.presetNames, thumbnails: thumbnails, known: session.photos.analyses)
         var done = 0
@@ -221,6 +230,111 @@ public struct EventAnalysis: Sendable {
         }
     }
 
+    private var defaultPresetName: String? { knowledge.presets.first { $0.id == profile.editing.defaultPresetID }?.name }
+
+    // MARK: - Editar as escolhidas
+
+    /// Mede a luz no RAW das escolhidas que ainda não têm edição (a parte que a
+    /// primeira análise deixou para depois) e edita só elas.
+    private func editChosen() async throws {
+        guard let session = await host.current() else { throw JobError.eventGone }
+        guard session.choosesFirst == true else { return }
+        let chosen = session.editsChosen == true ? session.photosToEdit : []
+        // Uma editada que foi analisada de novo também perdeu a medida.
+        let dark = session.photos.filter { ($0.plan != nil || chosen.contains($0.id)) && ($0.analysis?.meteringVersion ?? 0) < 2 }.analyses
+        let isEditing = !chosen.isEmpty
+        guard isEditing || !dark.isEmpty else { return }
+
+        let planner = EventProcessor.planner(for: session, profile: profile, knowledge: knowledge), started = Date()
+        if isEditing {
+            await host.show(.editingStarted(
+                total: chosen.count,
+                exampleCount: planner.canUseExamples ? knowledge.examples.count : 0,
+                method: planner.canUseExamples ? planner.resolvedMethod : nil,
+                presetName: defaultPresetName
+            ))
+        }
+        await host.show(JobProgress(phase: .editing, total: dark.count, phaseStartedAt: started))
+        try await measureLight(dark, in: session, planner: planner, started: started)
+
+        guard var edited = await host.current() else { throw JobError.eventGone }
+        // As que você escolheu (ou tirou) enquanto isso contam.
+        let ids = session.editsChosen == true ? edited.photosToEdit : []
+        if ids.isEmpty {
+            EventProcessor.decide(&edited, profile: profile, knowledge: knowledge, selecting: false)
+        } else {
+            EventProcessor.edit(ids, in: &edited, profile: profile, knowledge: knowledge)
+        }
+        try Task.checkCancellation()
+        let photos = edited.photos, seconds = Date().timeIntervalSince(started)
+        await host.change { session in
+            session.mergeEdits(photos)
+            session.addTimings { $0.decisionSeconds += seconds }
+        }
+        environment.log("edição: \(ids.count) escolhidas em \(Int(seconds)) s")
+        await host.saveProgress()
+    }
+
+    private func measureLight(_ photos: [PhotoAnalysis], in session: ImportSession, planner: EditPlanner, started: Date) async throws {
+        let folder = session.folderURL, ids = photos.map(\.id)
+        let inCloud = Set(environment.onlyInCloud(folder, ids))
+        if !inCloud.isEmpty { environment.download(folder, Array(inCloud)) }
+        var preview = LivePreview(planner: planner, presetNames: knowledge.presetNames, thumbnails: thumbnails, known: [])
+        var ready: [String: PhotoAnalysis] = [:]
+        var done = 0, stopped = false
+        var hangs = HangWatch(limit: environment.hangLimit)
+
+        func save() async {
+            guard !ready.isEmpty else { return }
+            let measured = ready
+            ready = [:]
+            await host.change { $0.merge(analyses: measured) }
+            await host.saveProgress()
+        }
+
+        await withTaskGroup(of: (PhotoAnalysis, HeavyWork.Result<PhotoAnalysis?>).self) { group in
+            var waiting = photos[...]
+            func startNext() {
+                guard let photo = waiting.popFirst() else { return }
+                let limit = inCloud.contains(photo.id) ? environment.cloudTimeout : environment.photoTimeout
+                group.addTask(priority: priority) {
+                    let analyzer = analyzer
+                    return (photo, await HeavyWork.run(timeout: limit, quality: HeavyWork.quality(for: priority)) {
+                        analyzer.measureLight(folder.file(photo.id), analysis: photo)
+                    })
+                }
+            }
+            for _ in 0..<concurrency { startNext() }
+            while let (photo, result) = await group.next() {
+                var measured = photo
+                switch result {
+                case let .finished(light):
+                    _ = hangs.record(timedOut: false)
+                    if let light {
+                        ready[photo.id] = light
+                        measured = light
+                    }
+                case .timedOut:
+                    if hangs.record(timedOut: true) {
+                        stopped = true
+                        group.cancelAll()
+                    }
+                case .cancelled:
+                    continue
+                }
+                guard !stopped, !Task.isCancelled else { continue }
+                startNext()
+                done += 1
+                await host.show(JobProgress(phase: .editing, completed: done, total: photos.count, phaseStartedAt: started))
+                await host.show(.analyzed(preview.activity(for: measured)))
+                if ready.count >= environment.checkpoint { await save() }
+            }
+        }
+        await save()
+        if stopped { throw JobError.hanging }
+        try Task.checkCancellation()
+    }
+
     // MARK: - Rajadas
 
     /// Segunda passada: nas rajadas com rostos, o foco dos olhos em resolução
@@ -283,14 +397,15 @@ public struct EventAnalysis: Sendable {
 /// O que a tela mostra de cada foto enquanto o evento é analisado (uma
 /// primeira ideia: a decisão de verdade vem no fim, com o evento inteiro).
 struct LivePreview {
-    let planner: EditPlanner
+    /// nil = só a análise, sem mostrar como ficaria a edição.
+    let planner: EditPlanner?
     let presetNames: [String: String]
     let thumbnails: URL
     private var known: [PhotoAnalysis]
     private var blur = RunningBlurDetector()
     private var batch: BatchStats?
 
-    init(planner: EditPlanner, presetNames: [String: String], thumbnails: URL, known: [PhotoAnalysis]) {
+    init(planner: EditPlanner?, presetNames: [String: String], thumbnails: URL, known: [PhotoAnalysis]) {
         self.planner = planner
         self.presetNames = presetNames
         self.thumbnails = thumbnails
@@ -301,8 +416,8 @@ struct LivePreview {
         known.append(analysis)
         let likelyBlurry = blur.add(analysis.subjectSharpness)
         // As médias do evento mudam devagar.
-        if batch == nil || known.count % 25 == 0 { batch = BatchStats(photos: known) }
-        let plan = planner.plan(for: analysis, batch: batch ?? BatchStats(photos: known))
+        if planner != nil, batch == nil || known.count % 25 == 0 { batch = BatchStats(photos: known) }
+        let plan = planner?.plan(for: analysis, batch: batch ?? BatchStats(photos: known))
         let scene = SceneClassifier.assess(analysis)
         return PhotoActivity(
             id: analysis.id,
@@ -311,18 +426,18 @@ struct LivePreview {
             iso: analysis.iso,
             likelyBlurry: likelyBlurry,
             overexposed: (analysis.subject?.highlightClip ?? analysis.exposure.highlightClip) > 0.2,
-            presetName: plan.presetID.flatMap { presetNames[$0] },
-            reference: plan.referenceFiles.first,
-            exposure: plan.settings.double("Exposure2012"),
-            denoise: plan.denoiseSuggested == true,
+            presetName: plan?.presetID.flatMap { presetNames[$0] },
+            reference: plan?.referenceFiles.first,
+            exposure: plan?.settings.double("Exposure2012"),
+            denoise: plan?.denoiseSuggested == true,
             scene: scene.primary,
             equipment: scene.equipment.first,
-            monochrome: plan.isMonochrome,
-            suggestion: plan.hasSuggestions,
+            monochrome: plan?.isMonochrome == true,
+            suggestion: plan?.hasSuggestions == true,
             smiling: analysis.prominentFaces().contains { ($0.smile ?? 0) >= 0.5 },
             handsRaised: (analysis.handsRaised ?? 0) > 0,
-            subjectExposure: plan.has(.exposureFromSubject),
-            protectedBlacks: plan.has(.protectedBlacks)
+            subjectExposure: plan?.has(.exposureFromSubject) == true,
+            protectedBlacks: plan?.has(.protectedBlacks) == true
         )
     }
 }

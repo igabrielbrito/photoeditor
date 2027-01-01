@@ -89,6 +89,15 @@ enum DemoData {
             model.exampleCounts = [:]
         case "session":
             model.selection = .session(main)
+        case "board", "part", "coverage", "event-profile":
+            if let index = model.sessions.firstIndex(where: { $0.id == main }) {
+                if screen != "event-profile" { chooseFirst(&model.sessions[index], profile: model.profile(profile)) }
+                model.lightroomEdits[main] = nil
+            }
+            model.selection = .session(main)
+            Demo.opensPart = screen == "part"
+            if screen == "coverage" { Demo.sheet = .coverage }
+            if screen == "event-profile" { Demo.sheet = .profile }
         case "timeline", "lanes":
             // O ponteiro em cima da linha do tempo.
             model.selection = .session(main)
@@ -205,6 +214,21 @@ enum DemoData {
     }
 
     // MARK: - Sessões
+
+    /// O evento como fica quando você escolhe primeiro: com a prévia, sem edição.
+    private static func chooseFirst(_ session: inout ImportSession, profile: Profile?) {
+        guard let profile else { return }
+        session.kind = .service
+        session.choosesFirst = true
+        for index in session.photos.indices {
+            session.photos[index].setPlan(nil)
+            session.photos[index].override = nil
+            session.photos[index].decision = nil
+        }
+        let decisions = EventProcessor.select(in: session, settings: profile.culling, output: profile.output, learned: nil)
+        for index in session.photos.indices { session.photos[index].decision = decisions[session.photos[index].id] }
+        session.refreshSummary()
+    }
 
     /// Um evento com as fotos, as análises, as decisões e a pré-edição.
     /// - Parameter reviewed: quanto dele você já revisou, de 0 a 1.

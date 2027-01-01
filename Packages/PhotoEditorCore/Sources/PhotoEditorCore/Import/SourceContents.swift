@@ -78,16 +78,47 @@ public enum EventDestination: Equatable, Sendable {
     case event(UUID, URL)
     /// A pasta já existe, com arquivos, e não é de nenhum evento da lista.
     case occupied(URL)
+    /// Ela ficaria dentro da pasta de outro evento.
+    /// - Parameter outside: a mesma pasta, criada ao lado dele.
+    case inside(URL, event: String, outside: URL)
 
     public var folder: URL {
         switch self {
-        case let .free(url), let .event(_, url), let .occupied(url): return url
+        case let .free(url), let .event(_, url), let .occupied(url), let .inside(url, _, _): return url
         }
     }
 
     public static func find(eventName: String, date: Date, in root: URL, events: [ImportSession], fileManager: FileManager = .default) -> EventDestination {
-        check(root.appendingPathComponent(EventNaming.folderName(eventName: eventName, date: date), isDirectory: true), events: events, fileManager: fileManager)
+        let name = EventNaming.folderName(eventName: eventName, date: date), folder = root.appendingPathComponent(name, isDirectory: true)
+        if let outer = outer(of: root, events: events, fileManager: fileManager) {
+            return .inside(folder, event: outer.event, outside: outer.root.appendingPathComponent(name, isDirectory: true))
+        }
+        return check(folder, events: events, fileManager: fileManager)
     }
+
+    /// A pasta escolhida para guardar os eventos é (ou está dentro de) a de um
+    /// evento: devolve a que fica fora dele. Uma pasta com fotos RAW soltas
+    /// também conta: é de um evento que saiu da lista.
+    public static func outer(of root: URL, events: [ImportSession], fileManager: FileManager = .default) -> (event: String, root: URL)? {
+        let folders = Dictionary(events.map { (key($0.folderURL), $0) }, uniquingKeysWith: { first, _ in first })
+        var found: (event: String, root: URL)?
+        var place = root.standardizedFileURL
+        // O de fora vale: pode haver um evento dentro de outro.
+        while place.path != "/", !place.path.isEmpty {
+            if let event = folders[key(place)] {
+                let name = event.eventName.isEmpty ? place.lastPathComponent : event.eventName
+                found = (name, place.deletingLastPathComponent())
+            }
+            place = place.deletingLastPathComponent()
+        }
+        if let found { return found }
+        let files = (try? fileManager.contentsOfDirectory(atPath: root.path)) ?? []
+        guard files.contains(where: { !$0.hasPrefix(".") && ImportSettings.rawExtensions.contains(($0 as NSString).pathExtension.lowercased()) }) else { return nil }
+        return (root.lastPathComponent, root.standardizedFileURL.deletingLastPathComponent())
+    }
+
+    // O disco do Mac não diferencia maiúsculas de minúsculas.
+    private static func key(_ url: URL) -> String { url.standardizedFileURL.path.lowercased() }
 
     /// Outra pasta, com um número no fim do nome.
     public static func another(eventName: String, date: Date, in root: URL, events: [ImportSession], fileManager: FileManager = .default) -> URL {
@@ -99,8 +130,6 @@ public enum EventDestination: Equatable, Sendable {
     }
 
     private static func check(_ folder: URL, events: [ImportSession], fileManager: FileManager) -> EventDestination {
-        // O disco do Mac não diferencia maiúsculas de minúsculas.
-        func key(_ url: URL) -> String { url.standardizedFileURL.path.lowercased() }
         let wanted = key(folder)
         if let event = events.first(where: { key($0.folderURL) == wanted }) { return .event(event.id, event.folderURL) }
         let inside = (try? fileManager.contentsOfDirectory(atPath: folder.path)) ?? []

@@ -85,6 +85,7 @@ enum ImportTest {
         try check(Set(session.photos.map { $0.id.lowercased() }).count == 12, "duas fotos ficaram com o mesmo nome")
         try check(session.summary.failed == 1, "só o arquivo com defeito devia falhar, e falharam \(session.summary.failed)")
         try checkAnalysis(session)
+        try await checkLightLater(session)
         try checkSequences(session)
         try checkSidecars(session)
 
@@ -381,6 +382,40 @@ enum ImportTest {
     }
 
     /// De cada sequência fica a nítida, em cada câmera.
+    /// Quem escolhe primeiro mede a luz do RAW só na hora de editar: o resultado
+    /// tem que ser o mesmo de uma análise completa.
+    private static func checkLightLater(_ session: ImportSession) async throws {
+        let folder = session.folderURL
+        let names = session.photos.filter { $0.analysis?.meteringVersion == 2 }.prefix(3).map(\.id)
+        try check(!names.isEmpty, "nenhuma foto teve a luz medida no RAW")
+        try await Task.detached {
+            let whole = PhotoAnalyzer(thumbnailsFolder: nil, measureFocus: true, quick: false)
+            let dark = PhotoAnalyzer(thumbnailsFolder: nil, measureFocus: true, quick: false, measuresLight: false)
+            var times = [0.0, 0, 0]
+            for name in names {
+                let url = folder.appendingPathComponent(name)
+                var start = Date()
+                func lap(_ index: Int) {
+                    times[index] += Date().timeIntervalSince(start)
+                    start = Date()
+                }
+                let full = try whole.analyze(url, id: name)
+                lap(0)
+                let first = try dark.analyze(url, id: name)
+                lap(1)
+                let later = try unwrap(dark.measureLight(url, analysis: first), "a luz de \(name) não foi medida depois")
+                lap(2)
+                try check(first.meteringVersion != 2, "a primeira análise de \(name) já tinha a luz do RAW")
+                try check(later.exposure == full.exposure && later.meteringVersion == 2, "a luz de \(name), medida depois, ficou diferente")
+                try check(later.asShotTemperature == full.asShotTemperature && later.asShotTint == full.asShotTint, "a cor de \(name), medida depois, ficou diferente")
+                let gap = abs((later.subject?.meanLuma ?? 0) - (full.subject?.meanLuma ?? 0))
+                try check(gap < 0.01, "a luz do assunto de \(name), medida depois, ficou diferente (\(gap))")
+            }
+            let seconds = times.map { String(format: "%.2f s", $0 / Double(names.count)) }
+            await note("por foto: completa \(seconds[0]), para escolher \(seconds[1]), luz depois \(seconds[2])")
+        }.value
+    }
+
     private static func checkSequences(_ session: ImportSession) throws {
         func photo(_ time: String, _ camera: String) -> SessionPhoto? {
             session.photos.first { $0.analysis?.cameraSerial == camera && $0.analysis?.captureDate.map(clock) == time }
@@ -475,11 +510,11 @@ enum ImportTest {
         }
     }
 
-    static func check(_ condition: Bool, _ problem: String) throws {
+    nonisolated static func check(_ condition: Bool, _ problem: String) throws {
         if !condition { throw Problem(problem) }
     }
 
-    private static func unwrap<Value>(_ value: Value?, _ problem: String) throws -> Value {
+    private nonisolated static func unwrap<Value>(_ value: Value?, _ problem: String) throws -> Value {
         guard let value else { throw Problem(problem) }
         return value
     }

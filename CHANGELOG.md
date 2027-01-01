@@ -5,6 +5,28 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Escolher primeiro, editar depois (1.2.0)
+- **Um jeito novo de importar.** Na primeira tela da importação, escolha entre *Editar todas*, como sempre foi, e *Escolher primeiro*. No modo novo, o app copia, analisa e mostra a prévia sem editar nada. Você confere, clica em Editar, e ele edita só as escolhidas.
+- **A prévia vem separada por partes:** abertura, preletores, músicos, adoração, pessoas, voluntários, altar, abertas e fechadas. *Adicionar Mais…* mostra todas as fotos daquela parte, e um clique põe ou tira.
+- **Sentiu falta de alguma depois?** Em *Editar Seleção*, acrescente e clique em Editar: ele só edita as que faltam. O que já estava pronto, e o que você mexeu no Lightroom, não muda.
+- **Nenhum arquivo muda de lugar.** As que ficam de fora continuam na pasta do evento, sem ajustes gravados.
+
+### Tipo de evento (1.2.0)
+- **Culto, culto especial ou conferência, casamento ou outro.** O tipo diz o que não pode faltar e o tamanho da prévia, e não depende do perfil. O app sugere pelo nome, e dá para mudar no evento.
+- **Todo mundo que falou com o microfone tem foto,** mesmo que só haja foto ruim. De quem mais falou, ele separa várias: sorrindo, de outros ângulos e de perto.
+- **No casamento, cada pessoa que o app reconhece tem pelo menos uma foto,** mesmo tremida. Entradas e pais aparecem numa lista para você conferir, porque ele não sabe quem é quem.
+
+### Recado para o fotógrafo (1.2.0)
+- **Importe no meio do culto e veja o que ainda falta:** foto aberta, voluntários, o preletor em foco ou de outro ângulo. Também diz se a velocidade está baixa, se o ISO dá para baixar ou se a exposição está errada, e em qual câmera. Um clique copia o texto para mandar.
+
+### Perfil a partir do evento (1.2.0)
+- **Crie um perfil com o que você editou num evento só.** Ele começa com tudo o que o perfil atual sabe, mais as suas edições daquele evento. As fotos novas do evento já usam o perfil novo, e o antigo continua como estava.
+
+### Segurança das fotos (1.2.0)
+- **Se o app fechar no meio da cópia, ele avisa que ficou cartão para trás** e pede para não formatar. Importar de novo completa o que falta, sem repetir.
+- **Evento novo não cai mais dentro da pasta de outro.** O app avisa e oferece criar ao lado.
+- **Nas exportações, a versão em preto e branco não conta como repetida** da colorida.
+
 ### Conferir exportações (1.1.0)
 - **Ache as fotos que você exportou mais de uma vez.** Em Exportações, na barra lateral, escolha qualquer pasta do Lightroom. O app olha todas as entregas dentro dela e mostra as repetidas lado a lado, mesmo com outro nome ou em outra subpasta.
 - **As cópias iguais já vêm marcadas:** fica a que foi exportada primeiro. Um clique manda as outras para o Lixo, e ⌘Z traz de volta.

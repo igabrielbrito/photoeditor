@@ -367,6 +367,29 @@ public final class ProfileStore: @unchecked Sendable {
         return true
     }
 
+    // MARK: - Perfil a partir de outro
+
+    /// Copia para um perfil novo os presets e tudo o que o outro aprendeu. O
+    /// outro não muda.
+    /// - Parameter event: o que este evento ensinou não é copiado: vai junto com ele (ver `collectLessons`).
+    public func copyKnowledge(from old: UUID, to new: UUID, without event: UUID) throws {
+        lock.lock(); defer { lock.unlock() }
+        let presets = presetsFolder(for: old)
+        if fileManager.fileExists(atPath: presets.path) { _ = try importPresets(from: [presets], into: new) }
+        let examples = loadExamples(for: old).filter { $0.teachesProfile }
+        if !examples.isEmpty { try saveExamples(examples, for: new) }
+        try saveModel(loadModel(for: old), for: new)
+        try saveCorrector(loadCorrector(for: old), for: new)
+        try saveReport(loadReport(for: old), for: new)
+        // As revisões dos outros eventos continuam sendo do perfil antigo; aqui
+        // fica uma cópia, com outro nome, que não muda com eles.
+        for reviews in loadReviews(for: old).teaching(nil) where reviews.id != event {
+            var copy = reviews
+            copy.id = UUID()
+            try saveReviews(copy, for: new)
+        }
+    }
+
     // MARK: - Modelo treinado e relatório
 
     public func loadModel(for id: UUID) -> TrainedModel? { read(TrainedModel.self, "model.json", for: id) }

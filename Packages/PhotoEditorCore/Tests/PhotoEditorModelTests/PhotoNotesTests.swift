@@ -105,7 +105,7 @@ final class PhotoNotesTests: XCTestCase {
             "Desfocadas", "Foco no fundo", "Estouradas ou escuras", "Repetidas", "Olhos fechados", "Caretas", "Rostos cortados"
         ])
         let covered = Set(SelectionRule.allCases.flatMap(\.reasons))
-        XCTAssertEqual(covered.union([.learned]), Set(CullReason.allCases), "todo motivo vem de uma regra (ou do seu critério)")
+        XCTAssertEqual(covered.union([.learned, .notChosen]), Set(CullReason.allCases), "todo motivo vem de uma regra (ou do seu critério, ou do tamanho da prévia)")
         var settings = CullingSettings()
         for rule in SelectionRule.allCases {
             settings[keyPath: rule.setting] = .ignore

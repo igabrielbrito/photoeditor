@@ -87,8 +87,8 @@ extension MacTools {
     static var live: MacTools {
         let hangs = HangRecorder()
         return MacTools(
-            analyzer: { thumbnails, measuresFocus, quick in
-                PhotoAnalyzer(thumbnailsFolder: thumbnails, measureFocus: measuresFocus, quick: quick)
+            analyzer: { thumbnails, measuresFocus, quick, measuresLight in
+                PhotoAnalyzer(thumbnailsFolder: thumbnails, measureFocus: measuresFocus, quick: quick, measuresLight: measuresLight)
             },
             cameraModel: { PhotoAnalyzer.cameraModel(of: $0) },
             freeSpace: { Volume.freeSpace(at: $0) },

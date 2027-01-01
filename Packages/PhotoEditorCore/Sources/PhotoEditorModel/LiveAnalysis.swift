@@ -53,6 +53,8 @@ public struct LiveAnalysis: Equatable, Sendable {
     public var summary: DecisionSummary?
     /// Quantas fotos esta análise tem.
     public var total = 0
+    /// Editando as que você escolheu (a análise já tinha sido feita).
+    public var isEditing = false
 
     public static let recentLimit = 40
     /// Cada linha fica na tela o bastante para dar para ler: as fotos passam
@@ -68,6 +70,19 @@ public struct LiveAnalysis: Equatable, Sendable {
         case let .copying(fileName, speed):
             copySpeed = speed ?? copySpeed
             show(ActivityLine(symbol: "sdcard", text: tr("Copiando \(fileName)")), now: now)
+
+        case let .editingStarted(total, examples, method, presetName):
+            let pulses = pulses
+            self = LiveAnalysis()
+            self.pulses = pulses + 1
+            isEditing = true
+            exampleCount = examples
+            self.method = method
+            self.total = total
+            let text = examples > 0
+                ? tr("Comparando \(Format.photos(total)) com \(Format.photos(examples)) que você já editou")
+                : presetName.map { tr("Preparando \(Format.photos(total)) com o preset \($0)") } ?? tr("Editando \(Format.photos(total))")
+            show(ActivityLine(symbol: "wand.and.stars", text: text), now: now, force: true)
 
         case let .analysisStarted(total, examples, method, presetName):
             exampleCount = examples
@@ -167,8 +182,10 @@ public struct LiveAnalysis: Equatable, Sendable {
         switch progress.phase {
         case .scanning, .done, .failed: return nil
         case .copying: return (progress.completed, progress.total == 1 ? tr("de 1 foto copiada") : tr("de \(Format.photos(progress.total)) copiadas"))
+        case .editing: return (progress.completed, progress.total == 1 ? tr("de 1 foto editada") : tr("de \(Format.photos(progress.total)) editadas"))
         case .analyzing: return (progress.completed, progress.total == 1 ? tr("de 1 foto analisada") : tr("de \(Format.photos(progress.total)) analisadas"))
         case .refining, .deciding, .writing:
+            if isEditing { return (total, total == 1 ? tr("foto editada") : tr("fotos editadas")) }
             let number = max(total, analyzed, progress.phase == .writing ? progress.total : 0)
             return (number, number == 1 ? tr("foto analisada") : tr("fotos analisadas"))
         }

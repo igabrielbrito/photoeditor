@@ -59,7 +59,12 @@ public struct PhotoIntake: Sendable {
         let folder = session.folderURL
         if source.skipsImported {
             let known = ledger.importedFingerprints(files)
-            files.removeAll { known.contains($0.fingerprint) }
+            // Uma que já está na pasta e o evento não conhece (o app caiu no meio) entra nele.
+            let listed = Set(session.photos.map { $0.id.lowercased() })
+            files.removeAll { file in
+                guard known.contains(file.fingerprint) else { return false }
+                return listed.contains(file.fileName.lowercased()) || !FileManager.default.fileExists(atPath: folder.file(file.fileName).path)
+            }
         }
         guard !files.isEmpty else {
             // Continuando uma cópia: não falta mais nada.
@@ -119,8 +124,10 @@ public struct PhotoIntake: Sendable {
                 session.missingFiles?.removeAll { arrived.contains($0.name) }
                 if session.missingFiles?.isEmpty == true { session.missingFiles = nil }
             }
-            ledger.record(items.map(\.source), eventName: session.eventName, folder: folder)
+            // O evento primeiro: se o app cair entre os dois, a foto é conferida
+            // de novo. Ao contrário, ela seria pulada sem estar em evento nenhum.
             await host.saveProgress()
+            ledger.record(items.map(\.source), eventName: session.eventName, folder: folder)
         }
 
         var run = CopyRun(plan.items)

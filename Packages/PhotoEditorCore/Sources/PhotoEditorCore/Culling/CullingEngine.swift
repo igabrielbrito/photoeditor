@@ -15,6 +15,8 @@ public enum CullReason: String, Codable, CaseIterable, Sendable {
     case croppedFace
     /// Rejeitada pelo que o app aprendeu com as suas revisões (sem outro motivo).
     case learned
+    /// Boa, mas ficou fora da prévia.
+    case notChosen
 }
 
 public enum Verdict: String, Codable, Sendable {
@@ -49,9 +51,11 @@ public struct CullDecision: Equatable, Codable, Sendable {
     public var ruleVerdict: Verdict?
     /// Tem algum problema, mas é a melhor (ou a única) foto daquele momento: fica.
     public var isOnlyOfMoment: Bool = false
+    /// Ficou, mesmo com problemas, porque esta parte do evento não tem outra.
+    public var neededFor: PhotoCategory?
 
     /// A decisão veio do que o app aprendeu com as suas revisões (e não das regras).
-    public var changedByLearning: Bool { !isOnlyOfMoment && ruleVerdict != nil && ruleVerdict != verdict }
+    public var changedByLearning: Bool { !isOnlyOfMoment && neededFor == nil && !rejectReasons.contains(.notChosen) && ruleVerdict != nil && ruleVerdict != verdict }
 
     /// O que as regras decidiram (antes do aprendido).
     public var rulesVerdict: Verdict { ruleVerdict ?? verdict }
@@ -68,8 +72,14 @@ public struct CullDecision: Equatable, Codable, Sendable {
         result.isHighlight = old.isHighlight
         result.ruleVerdict = old.ruleVerdict
         result.isOnlyOfMoment = old.isOnlyOfMoment
+        result.neededFor = old.neededFor
         return result
     }
+
+    /// O que o app achou da foto em si. Ficar fora da prévia é falta de lugar,
+    /// não um defeito: não ensina nada.
+    var qualityVerdict: Verdict { rejectReasons.contains(.notChosen) ? .keep : verdict }
+    var qualityReasons: [CullReason] { rejectReasons.filter { $0 != .notChosen } }
 
     /// O limite antes do que foi aprendido nas revisões.
     public var baseFocusThreshold: Double? {
@@ -100,7 +110,7 @@ public struct CullDecision: Equatable, Codable, Sendable {
 extension CullDecision {
     enum CodingKeys: String, CodingKey {
         case verdict, rejectReasons, flags, score, sequenceID, isSequencePick, isHighlight, focus, focusThreshold
-        case learnedFocusOffset, keepChance, ruleVerdict, isOnlyOfMoment
+        case learnedFocusOffset, keepChance, ruleVerdict, isOnlyOfMoment, neededFor
     }
 
     public init(from decoder: Decoder) throws {
@@ -120,6 +130,7 @@ extension CullDecision {
         keepChance = c.optional(.keepChance)
         ruleVerdict = c.optional(.ruleVerdict)
         isOnlyOfMoment = c.value(.isOnlyOfMoment, or: false)
+        neededFor = c.optional(.neededFor)
     }
 }
 
@@ -357,7 +368,7 @@ public enum CullingEngine {
         case .badExpression: return settings.expression
         case .missedFocus: return settings.missedFocus
         case .croppedFace: return settings.croppedFace
-        case .learned: return .reject
+        case .learned, .notChosen: return .reject
         }
     }
 

@@ -9,6 +9,8 @@ public struct JobProgress: Equatable, Sendable {
         /// Segunda passada: foco das rajadas em resolução máxima.
         case refining
         case deciding
+        /// Medindo a luz e editando as escolhidas.
+        case editing
         case writing
         case done
         case failed(String)
@@ -43,7 +45,7 @@ public struct JobProgress: Equatable, Sendable {
         switch phase {
         case .scanning, .failed: return 0
         case .copying: return fraction
-        case .analyzing: return 0.9 * fraction
+        case .analyzing, .editing: return 0.9 * fraction
         case .refining: return 0.9 + 0.06 * fraction
         case .deciding: return 0.96
         case .writing: return 0.96 + 0.04 * fraction
@@ -53,7 +55,7 @@ public struct JobProgress: Equatable, Sendable {
 
     public var isRunning: Bool {
         switch phase {
-        case .scanning, .copying, .analyzing, .refining, .deciding, .writing: return true
+        case .scanning, .copying, .analyzing, .refining, .deciding, .editing, .writing: return true
         case .done, .failed: return false
         }
     }
@@ -70,6 +72,8 @@ public struct JobProgress: Equatable, Sendable {
 public enum PipelineEvent: Sendable {
     case copying(fileName: String, bytesPerSecond: Double?)
     case analysisStarted(total: Int, exampleCount: Int, method: PredictionMethod?, presetName: String?)
+    /// Começou a editar as que você escolheu.
+    case editingStarted(total: Int, exampleCount: Int, method: PredictionMethod?, presetName: String?)
     case analyzed(PhotoActivity)
     /// Segunda passada nas rajadas.
     case refining(total: Int)

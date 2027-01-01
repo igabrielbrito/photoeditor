@@ -79,7 +79,8 @@ public enum SidecarBatch {
             }
             done += 1
             onProgress(done)
-            guard photo.analysis != nil else { continue }
+            // Uma foto que nunca foi editada não ganha XMP: no Lightroom, ela está como saiu da câmera.
+            guard photo.analysis != nil, !session.isUntouched(photo) else { continue }
             writeOne(&session.photos[index], isConcluded: isConcluded, folder: session.folderURL, profile: profile, options: options, fileManager: fileManager, report: &report)
             if duplicates { writeAlternativeCopy(&session.photos[index], folder: session.folderURL, profile: profile, options: options, fileManager: fileManager) }
         }
@@ -150,7 +151,7 @@ public enum SidecarBatch {
     /// - Returns: o registro que faltou guardar, foto a foto.
     public static func unrecorded(_ session: ImportSession, except edited: Set<String> = [], profile: Profile, options: Options) -> [String: WrittenSidecar] {
         var found: [String: WrittenSidecar] = [:]
-        for photo in session.photos where photo.analysis != nil && !edited.contains(photo.id) {
+        for photo in session.photos where photo.analysis != nil && !edited.contains(photo.id) && !session.isUntouched(photo) {
             let url = Sidecar.sidecarURL(for: session.folderURL.file(photo.id))
             guard let data = try? Data(contentsOf: url) else { continue }
             let hash = ContentHash.hex(ContentHash.fnv1a64(data)), before = photo.written

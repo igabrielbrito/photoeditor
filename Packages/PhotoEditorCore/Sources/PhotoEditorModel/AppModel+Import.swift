@@ -287,6 +287,11 @@ public extension AppModel {
     func dismissMissingFiles(_ id: UUID) {
         update(id) { $0.missingFiles = nil }
     }
+
+    /// Você já conferiu que as fotos do cartão estão no Mac.
+    func dismissUnfinishedCards(_ id: UUID) {
+        update(id) { $0.unfinishedCards = nil }
+    }
 }
 
 // MARK: - Por dentro
@@ -320,7 +325,14 @@ extension AppModel {
         begin(id)
         unfinishedCopies[id, default: []].append(order)
         running[id]?.copyProgress.append((order.id, JobProgress(phase: .scanning)))
-        update(id, save: false) { if !$0.wasFinished { $0.status = .copying } }
+        update(id) { event in
+            if !event.wasFinished { event.status = .copying }
+            // Se o app fechar no meio, ele sabe que ficou cartão para trás.
+            if order.source.copies {
+                let path = order.source.folder.path
+                event.unfinishedCards = (event.unfinishedCards ?? []).filter { $0 != path } + [path]
+            }
+        }
         refreshJob(id)
         let host = EventJobHost(model: self, event: id, copy: order.id)
         let intake = PhotoIntake(source: order.source, ledger: ledger, environment: environment(for: id), host: host)
@@ -333,6 +345,14 @@ extension AppModel {
         }
     }
 
+    private func forgetCard(_ path: String, in id: UUID) {
+        guard session(id)?.unfinishedCards?.contains(path) == true else { return }
+        update(id) { event in
+            let left = (event.unfinishedCards ?? []).filter { $0 != path }
+            event.unfinishedCards = left.isEmpty ? nil : left
+        }
+    }
+
     private func copyEnded(_ order: CopyOrder, in id: UUID, _ outcome: Result<PhotoIntake.Result, Error>) {
         running[id]?.copies[order.id] = nil
         running[id]?.copyProgress.removeAll { $0.id == order.id }
@@ -342,6 +362,8 @@ extension AppModel {
         }
         switch outcome {
         case let .success(result):
+            // (Os arquivos com defeito têm o aviso deles.)
+            forgetCard(order.source.folder.path, in: id)
             if result.isComplete {
                 unfinishedCopies[id]?.removeAll { $0.id == order.id }
                 if order.ejects, let volume = order.volume { ejectAfterCopy(volume) }
@@ -416,7 +438,9 @@ extension AppModel {
         }
         begin(id)
         update(id, save: false) { $0.status = .analyzing }
-        running[id]?.analysisProgress = JobProgress(phase: .analyzing, total: session.summary.waiting)
+        running[id]?.analysisProgress = session.editsChosen == true && session.summary.waiting == 0
+            ? JobProgress(phase: .editing, total: session.toEdit)
+            : JobProgress(phase: .analyzing, total: session.summary.waiting)
         refreshJob(id)
         if session.summary.waiting > 40 { askToNotify() }
         running[id]?.analysis = Task { [weak self] in
@@ -449,7 +473,7 @@ extension AppModel {
         let work = EventAnalysis(
             profile: profile,
             knowledge: knowledge,
-            analyzer: tools.analyzer(thumbnails, measuresFocus, session.quickAnalysis == true),
+            analyzer: tools.analyzer(thumbnails, measuresFocus, session.quickAnalysis == true, session.choosesFirst != true),
             thumbnails: thumbnails,
             concurrency: plan.concurrency,
             priority: plan.priority,
@@ -541,6 +565,11 @@ extension AppModel {
     private func finished(_ id: UUID) {
         guard let session = session(id) else { return }
         log.write("\(ActivityLog.label(id)): pronto, \(session.summary.kept) mantidas, \(session.summary.rejected) rejeitadas, \(session.summary.failed) com erro")
+        if session.toEdit > 0 {
+            let chosen = Format.photos(session.toEdit)
+            mac.notify(title: tr("A seleção de \(session.eventName) está pronta"), body: tr("O app separou \(chosen). Confira e clique em Editar."))
+            return
+        }
         var body = "\(Format.kept(session.summary.kept)), \(Format.rejected(session.summary.rejected))."
         if session.summary.failed > 0 { body += tr(" \(Format.photos(session.summary.failed)) com erro.") }
         mac.notify(title: tr("\(session.eventName) está pronto"), body: body + tr(" Já pode abrir no Lightroom."))

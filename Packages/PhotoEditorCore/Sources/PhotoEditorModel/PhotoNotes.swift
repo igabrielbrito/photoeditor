@@ -13,6 +13,7 @@ public extension SessionPhoto {
         if decision.isHighlight { return tr("Destaque") }
         // Você manteve: a dúvida do app não importa mais.
         if override == nil, decision.isOnlyOfMoment { return Self.onlyOfMoment }
+        if override == nil, decision.neededFor != nil { return tr("Faz falta") }
         if override == nil, let flag = decision.flags.first { return flag.label }
         return nil
     }
@@ -28,6 +29,10 @@ public extension SessionPhoto {
         if decision.isOnlyOfMoment {
             guard !decision.flags.isEmpty else { return Self.onlyOfMoment }
             return tr("\(Self.list(decision.flags.map(\.label))), mas é a única do momento")
+        }
+        if let category = decision.neededFor {
+            guard !decision.flags.isEmpty else { return tr("Não há outra para \(category.label)") }
+            return tr("\(Self.list(decision.flags.map(\.label))), mas não há outra para \(category.label)")
         }
         if !decision.flags.isEmpty { return Self.list(decision.flags.map(\.label)) }
         if decision.isHighlight { return tr("Entre as melhores do evento") }

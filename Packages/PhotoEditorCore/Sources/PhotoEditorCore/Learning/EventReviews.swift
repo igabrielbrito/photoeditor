@@ -116,9 +116,9 @@ public struct EventReviews: Equatable, Codable, Sendable, Identifiable {
             var entry = ReviewedPhoto(
                 id: photo.id,
                 chosen: chosen,
-                automatic: photo.decision?.verdict ?? .keep,
+                automatic: photo.decision?.qualityVerdict ?? .keep,
                 rules: photo.decision?.rulesVerdict ?? .keep,
-                reasons: photo.decision?.rejectReasons ?? [],
+                reasons: photo.decision?.qualityReasons ?? [],
                 camera: photo.analysis?.cameraModel,
                 focus: photo.decision?.focus,
                 focusThreshold: photo.decision?.baseFocusThreshold,

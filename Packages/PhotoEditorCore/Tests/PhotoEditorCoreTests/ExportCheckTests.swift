@@ -122,9 +122,24 @@ final class ExportCheckTests: XCTestCase {
     func testTemplatesShareTheirID() {
         func art(_ path: String, _ scene: Int) -> ExportedPhoto { photo(path, scene) { $0.originalID = "MODELO" } }
         XCTAssertEqual(ExportCheck.groups([art("a.png", 1), art("b.png", 2)]), [])
-        // A mesma foto em preto e branco, sem os dados da câmera.
-        let twice = [art("a.jpg", 1), photo("b.jpg", 1, order: 5, look: look(1, light: 0.8, gray: true)) { $0.originalID = "MODELO" }]
+        // A mesma foto com outra luz, sem os dados da câmera.
+        let twice = [art("a.jpg", 1), photo("b.jpg", 1, order: 5, look: look(1, light: 0.8)) { $0.originalID = "MODELO" }]
         XCTAssertEqual(ExportCheck.groups(twice).map(\.question), [.edits])
+    }
+
+    /// Colorida e preto e branco são duas entregas; duas em preto e branco, não.
+    func testBlackAndWhiteIsAnotherPhoto() {
+        let color = photo("IMG_0001.jpg", 1, at: 5, fraction: "42", order: 0)
+        let gray = photo("IMG_0001-2.jpg", 1, at: 5, fraction: "42", order: 5, look: look(1, gray: true))
+        XCTAssertEqual(ExportCheck.groups([color, gray]), [])
+        let again = photo("PB/IMG_0001.jpg", 1, at: 5, fraction: "42", order: 9, look: look(1, gray: true))
+        let groups = ExportCheck.groups([color, gray, again])
+        XCTAssertEqual(groups.map { $0.photos.map(\.path) }, [["IMG_0001-2.jpg", "PB/IMG_0001.jpg"]])
+        // Os ajustes também dizem (a cena quase não tem cor).
+        func plain(_ path: String, _ settings: String, order: Double) -> ExportedPhoto {
+            photo(path, 1, at: 5, fraction: "42", order: order, look: look(1, gray: true)) { $0.read(xmp: self.xmp("crs:Exposure2012=\"+0.30\" \(settings)")) }
+        }
+        XCTAssertEqual(ExportCheck.groups([plain("a.jpg", "", order: 0), plain("b.jpg", "crs:ConvertToGrayscale=\"True\"", order: 1)]), [])
     }
 
     func testCopyNames() {

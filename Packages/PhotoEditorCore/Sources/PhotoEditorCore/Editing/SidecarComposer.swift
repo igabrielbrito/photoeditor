@@ -16,6 +16,7 @@ public enum SidecarComposer {
         case .missedFocus: return "\(keywordPrefix): foco no fundo"
         case .croppedFace: return "\(keywordPrefix): rosto cortado"
         case .learned: return "\(keywordPrefix): pelo seu critério"
+        case .notChosen: return "\(keywordPrefix): fora da prévia"
         }
     }
 

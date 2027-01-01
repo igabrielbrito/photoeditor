@@ -11,6 +11,8 @@ struct AnalysisStage: View {
     let live: LiveAnalysis
     /// Fotos prontas que você ainda não revisou.
     let toReview: Int
+    /// A seleção está pronta e espera você conferir e mandar editar.
+    var isChoosing = false
     var onPause: () -> Void
     var onShowPhotos: () -> Void
     var onReview: () -> Void
@@ -77,6 +79,7 @@ struct AnalysisStage: View {
         case .copying: return "sdcard"
         case .analyzing: return "sparkle.magnifyingglass"
         case .refining: return "scope"
+        case .editing: return "wand.and.stars"
         case .deciding: return "square.stack.3d.up"
         case .writing: return "square.and.pencil"
         case .done: return "checkmark.circle.fill"
@@ -265,7 +268,7 @@ struct AnalysisStage: View {
                 .symbolEffect(.bounce, value: isDone)
                 .accessibilityHidden(true)
             if let summary = live.summary {
-                Text("\(Format.kept(summary.kept)) e \(Format.rejected(summary.rejected))")
+                Text(isChoosing ? "\(Format.photos(summary.kept)) na seleção" : "\(Format.kept(summary.kept)) e \(Format.rejected(summary.rejected))")
                     .font(.title2.weight(.semibold))
                     .monospacedDigit()
                 HStack(spacing: 10) {
@@ -304,7 +307,11 @@ struct AnalysisStage: View {
                     Button("Abrir no Lightroom", systemImage: "arrow.up.forward.app", action: onOpenLightroom)
                         .buttonStyle(.glass)
                 }
-                if toReview > 0 {
+                if isChoosing {
+                    Button("Ver a Seleção", systemImage: "rectangle.3.group", action: onShowPhotos)
+                        .buttonStyle(.glassProminent)
+                        .keyboardShortcut(.defaultAction)
+                } else if toReview > 0 {
                     Button("Ver as Fotos", action: onShowPhotos)
                         .buttonStyle(.glass)
                     Button("Revisar \(Format.number(toReview))", systemImage: "rectangle.stack", action: onReview)

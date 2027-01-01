@@ -15,6 +15,7 @@ public extension CullReason {
         case .missedFocus: return tr("Foco no fundo")
         case .croppedFace: return tr("Rosto cortado")
         case .learned: return tr("Pelo seu critério")
+        case .notChosen: return tr("Fora da prévia")
         }
     }
 
@@ -29,6 +30,7 @@ public extension CullReason {
         case .missedFocus: return tr("Foco no fundo")
         case .croppedFace: return tr("Rostos cortados")
         case .learned: return tr("Pelo seu critério")
+        case .notChosen: return tr("Fora da prévia")
         }
     }
 
@@ -43,6 +45,7 @@ public extension CullReason {
         case .missedFocus: return "scope"
         case .croppedFace: return "crop"
         case .learned: return "person.crop.circle.badge.checkmark"
+        case .notChosen: return "tray"
         }
     }
 }
@@ -741,7 +744,7 @@ public extension CullingSettings {
         case .badExpression: return expression
         case .missedFocus: return missedFocus
         case .croppedFace: return croppedFace
-        case .learned: return .reject
+        case .learned, .notChosen: return .reject
         }
     }
 
@@ -754,7 +757,7 @@ public extension CullingSettings {
         case .badExpression: expression = action
         case .missedFocus: missedFocus = action
         case .croppedFace: croppedFace = action
-        case .learned: break
+        case .learned, .notChosen: break
         }
     }
 }
@@ -832,6 +835,7 @@ public extension JobProgress {
         case .copying: return tr("Copiando \(Format.number(min(completed + 1, max(total, 1)))) de \(Format.number(total))")
         case .analyzing: return tr("Analisando \(Format.number(completed)) de \(Format.number(total))")
         case .refining: return tr("Conferindo rajadas: \(Format.number(completed)) de \(Format.number(total))")
+        case .editing: return tr("Editando \(Format.number(completed)) de \(Format.number(total))")
         case .deciding: return tr("Selecionando e escolhendo ajustes…")
         case .writing: return tr("Gravando ajustes: \(Format.number(completed)) de \(Format.number(total))")
         case .done: return tr("Pronto")
@@ -846,6 +850,7 @@ public extension JobProgress {
         case .copying: return tr("Copiando")
         case .analyzing: return tr("Analisando")
         case .refining: return tr("Conferindo")
+        case .editing: return tr("Editando")
         case .deciding: return tr("Selecionando")
         case .writing: return tr("Gravando")
         case .done: return tr("Pronto")

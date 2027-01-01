@@ -50,9 +50,19 @@ struct ImportSheet: View {
                 Button("Juntar ao Evento") { start(in: folder, joining: id) }
                     .keyboardShortcut(.defaultAction)
             }
-            Button("Criar Outra Pasta") {
-                guard let draft else { return }
-                start(in: model.anotherFolder(eventName: draft.name, date: draft.eventDate))
+            if case let .inside(folder, _, outside) = conflict {
+                Button("Criar ao Lado") {
+                    preferences.destinationRootPath = outside.deletingLastPathComponent().path
+                    // Ao lado também pode já haver um evento com este nome.
+                    Task { importPhotos() }
+                }
+                .keyboardShortcut(.defaultAction)
+                Button("Criar Lá Dentro") { start(in: folder) }
+            } else {
+                Button("Criar Outra Pasta") {
+                    guard let draft else { return }
+                    start(in: model.anotherFolder(eventName: draft.name, date: draft.eventDate))
+                }
             }
             Button("Cancelar", role: .cancel) {}
         } message: { conflict in
@@ -107,6 +117,9 @@ struct ImportSheet: View {
                 }
                 if value.target == nil {
                     TextField("Nome", text: draft.eventName, prompt: Text(value.name))
+                    Picker("Tipo", selection: draft.kind) {
+                        ForEach(EventKind.allCases, id: \.self) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                    }
                     DatePicker("Data", selection: Binding(get: { value.eventDate }, set: { draft.wrappedValue.setDate($0) }), displayedComponents: .date)
                         .environment(\.locale, Format.locale)
                     Picker("Perfil", selection: Binding(get: { value.profile.id }, set: { id in
@@ -120,6 +133,20 @@ struct ImportSheet: View {
             } footer: {
                 if let target = value.target {
                     Text("As fotos novas entram na pasta de \(target.eventName), que já tem \(Format.photos(target.summary.photos)). A seleção é refeita com o evento inteiro. O que você decidiu e editou não muda.")
+                }
+            }
+
+            if value.target == nil {
+                Section {
+                    Picker("O que fazer", selection: draft.options.choosesFirst) {
+                        Text("Editar todas").tag(false)
+                        Text("Escolher primeiro").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                } footer: {
+                    Text(value.options.choosesFirst
+                         ? "O app separa a prévia por partes do evento. Você confere, e ele edita só as escolhidas. Mais rápido."
+                         : "O app escolhe e edita as fotos de uma vez. Você revisa depois.")
                 }
             }
 
@@ -204,11 +231,15 @@ struct ImportSheet: View {
     // MARK: - Nome repetido
 
     private var conflictTitle: String {
+        if case .inside = conflict { return tr("Esta pasta é de outro evento") }
         if case .event = conflict { return tr("Já existe um evento com este nome nesta data") }
         return tr("A pasta deste evento já existe")
     }
 
     private func conflictMessage(_ conflict: EventDestination) -> String {
+        if case let .inside(_, event, outside) = conflict {
+            return tr("“\(Finder.displayPath(preferences.destinationRoot))” tem as fotos de “\(event)”, e o evento novo ficaria dentro dele. Ao lado, ele fica em “\(Finder.displayPath(outside.deletingLastPathComponent()))”, e os próximos também.")
+        }
         let other = draft.map { model.anotherFolder(eventName: $0.name, date: $0.eventDate).lastPathComponent } ?? ""
         if case let .event(id, _) = conflict, let event = model.session(id) {
             return tr("“\(event.eventName)” já tem \(Format.photos(event.summary.photos)). As fotos novas podem entrar nele ou ir para outra pasta, “\(other)”.")
@@ -317,7 +348,7 @@ private struct ImportOptions: View {
 
         HStack {
             Button("Voltar ao Perfil") { draft.resetOptions() }
-                .disabled(draft.options == EventOptions(profile: draft.profile))
+                .disabled(!draft.hasOwnOptions)
                 .help("Tira o que você mudou para este evento")
             Spacer()
             Button("Pronto", action: onDone)
@@ -331,6 +362,15 @@ private struct ImportOptions: View {
             Toggle(isOn: $draft.options.culling.enabled) {
                 Text("Pré-selecionar as fotos")
                 Text("Marca como rejeitadas as desfocadas, as estouradas e as repetidas. Nada é apagado.")
+            }
+            .disabled(draft.options.choosesFirst)
+            if draft.options.choosesFirst {
+                Picker(selection: Binding(get: { draft.options.previewSize ?? draft.options.kind.previewSize }, set: { draft.options.previewSize = $0 })) {
+                    ForEach(PreviewSize.allCases, id: \.self) { Text($0.label).tag($0) }
+                } label: {
+                    Text("Tamanho da prévia")
+                    Text((draft.options.previewSize ?? draft.options.kind.previewSize).explanation)
+                }
             }
             if draft.options.culling.enabled {
                 Picker(selection: $draft.options.culling.focusLevel) {

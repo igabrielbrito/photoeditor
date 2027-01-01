@@ -9,6 +9,8 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     case reopeningLightroom(waitsForYou: Bool)
     /// A importação parou antes do fim.
     case stopped(left: Int)
+    /// O app fechou no meio da cópia: pode haver fotos só no cartão.
+    case unfinishedCard
     /// O evento está num cartão: o app não grava nele.
     case onCard
     /// A pasta do evento não está no lugar: os XMP esperam por ela.
@@ -41,6 +43,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         case .openingLightroom: return "openingLightroom"
         case .reopeningLightroom: return "reopeningLightroom"
         case .stopped: return "stopped"
+        case .unfinishedCard: return "unfinishedCard"
         case .onCard: return "onCard"
         case .folderGone: return "folderGone"
         case .criterion: return "criterion"
@@ -72,7 +75,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
         switch self {
         case .openingLightroom, .reopeningLightroom, .reopenLightroom: return "arrow.triangle.2.circlepath"
         case .stopped: return "pause.circle"
-        case .onCard, .missingFiles: return "sdcard"
+        case .onCard, .missingFiles, .unfinishedCard: return "sdcard"
         case .folderGone: return "folder.badge.questionmark"
         case .criterion, .lightroomEdits, .lesson: return "sparkles"
         case .downloading, .onlyInCloud: return "icloud.and.arrow.down"
@@ -99,6 +102,8 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
             case 1: return tr("A importação parou antes do fim. Falta 1 foto.")
             default: return tr("A importação parou antes do fim. Faltam \(Format.photos(left)).")
             }
+        case .unfinishedCard:
+            return tr("A cópia do cartão parou antes do fim. Não formate o cartão: conecte e importe de novo neste evento. O que já chegou é pulado.")
         case .onCard:
             return tr("As fotos deste evento estão num cartão, e o app não grava nele. Copie para o Mac para ter os ajustes no Lightroom.")
         case .folderGone:
@@ -141,7 +146,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     /// O botão do aviso (nil = só informa).
     public var action: String? {
         switch self {
-        case .openingLightroom, .downloading, .folderGone: return nil
+        case .openingLightroom, .downloading, .folderGone, .unfinishedCard: return nil
         case let .reopeningLightroom(waitsForYou): return waitsForYou ? tr("Cancelar") : nil
         case .clocks: return tr("Acertar…")
         case .stopped: return tr("Continuar")
@@ -165,7 +170,7 @@ public enum EventNotice: Equatable, Sendable, Identifiable {
     public var dismissal: String? {
         switch self {
         case .criterion: return tr("Agora Não")
-        case .missingFiles, .clocks: return tr("Entendi")
+        case .missingFiles, .clocks, .unfinishedCard: return tr("Entendi")
         case .reopened: return tr("Voltar à Versão Concluída")
         default: return nil
         }
@@ -222,6 +227,8 @@ public extension AppModel {
             notices.append(.openingLightroom)
         }
         guard !isBusy(id) else { return notices }
+        // (Com a cópia ainda na memória, Continuar termina ela.)
+        if session.unfinishedCards?.isEmpty == false, unfinishedCopies[id]?.isEmpty != false { notices.append(.unfinishedCard) }
         if session.canContinue { notices.append(.stopped(left: summary.waiting)) }
         if eventsOnCard.contains(id) { notices.append(.onCard) }
         if foldersGone.contains(id) { notices.append(.folderGone(path: session.folderPath)) }

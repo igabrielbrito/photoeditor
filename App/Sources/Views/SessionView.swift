@@ -34,7 +34,7 @@ struct SessionView: View {
             main(session, visible: visible)
                 .animation(.smooth(duration: 0.5), value: showsStage)
                 .animation(.smooth, value: progress?.phase)
-                .sidePanel(isShown: showsPanel && !showsStage) {
+                .sidePanel(isShown: showsPanel && !showsStage && !screen.isOnBoard(session)) {
                     EventPanel(session: session, screen: screen)
                 }
                 .column(minWidth: Columns.content)
@@ -50,6 +50,9 @@ struct SessionView: View {
                     case .clocks: ClocksSheet(session: session)
                     case .picks: PicksSheet(session: session) { screen.filter = EventFilter(onlyHighlights: true) }
                     case .conclude: ConcludeSheet(session: session)
+                    case .profile: EventProfileSheet(session: session)
+                    case .coverage: CoverageSheet(session: session)
+                    case let .part(section): PartSheet(session: session, section: section)
                     }
                 }
                 .onChange(of: visible.map(\.id), initial: true) { old, new in
@@ -61,7 +64,16 @@ struct SessionView: View {
                     // Notas que você deu no Lightroom e fotos que estão só no iCloud.
                     model.refreshSession(sessionID)
                 }
-                .onAppear { prepareDemo(visible) }
+                .onAppear {
+                    // Depois de escolher e editar, só as escolhidas interessam.
+                    if session.choosesFirst == true, !session.isChoosing, screen.filter == EventFilter() { screen.filter.show = .kept }
+                    prepareDemo(visible)
+                }
+                .onChange(of: session.isChoosing) { _, isChoosing in
+                    guard session.choosesFirst == true else { return }
+                    screen.showsBoard = nil
+                    screen.filter = EventFilter(show: isChoosing ? .all : .kept)
+                }
         }
     }
 
@@ -72,19 +84,22 @@ struct SessionView: View {
                     eventName: name(session),
                     progress: progress,
                     live: model.live[sessionID] ?? LiveAnalysis(),
-                    toReview: session.summary.toReview,
+                    toReview: session.choosesFirst == true ? 0 : session.summary.toReview,
+                    isChoosing: session.toEdit > 0,
                     onPause: { model.pause(sessionID) },
                     onShowPhotos: { withAnimation(.smooth(duration: 0.5)) { model.dismissJob(sessionID) } },
                     onReview: {
                         model.dismissJob(sessionID)
                         reviewRemaining()
                     },
-                    onOpenLightroom: session.status == .ready ? { model.openInLightroom(session) } : nil
+                    onOpenLightroom: session.status == .ready && !session.isChoosing ? { model.openInLightroom(session) } : nil
                 )
                 .transition(.opacity)
             } else {
                 content(session, visible: visible)
-                    .safeAreaBar(edge: .top, spacing: 0) { EventTimelineBar(session: session, screen: screen) }
+                    .safeAreaBar(edge: .top, spacing: 0) {
+                        if !screen.isOnBoard(session) { EventTimelineBar(session: session, screen: screen) }
+                    }
                     .overlay(alignment: .bottom) {
                         if case let .failed(reason)? = progress?.phase {
                             FailureHUD(sessionID: sessionID, reason: reason)
@@ -107,6 +122,8 @@ struct SessionView: View {
         var parts = [Format.shortDay(session.eventDate)]
         if summary.decided == 0 {
             if summary.photos > 0 { parts.append(Format.photos(summary.photos)) }
+        } else if session.choosesFirst == true {
+            parts.append(tr("\(Format.number(summary.kept)) de \(Format.photos(summary.decided)) na seleção"))
         } else if summary.toReview == 0 {
             parts.append(summary.decided == 1 ? tr("1 foto revisada") : tr("todas as \(Format.photos(summary.decided)) revisadas"))
         } else {
@@ -125,6 +142,8 @@ struct SessionView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if session.summary.analyzed == 0 {
             stopped(session)
+        } else if screen.isOnBoard(session) {
+            SelectionBoardView(session: session, screen: screen, bottomSpace: progress != nil ? 110 : 24)
         } else if visible.isEmpty {
             VStack(spacing: 0) {
                 EventNotices(session: session, screen: screen)
@@ -201,25 +220,40 @@ struct SessionView: View {
     @ToolbarContentBuilder
     private func toolbar(_ session: ImportSession) -> some ToolbarContent {
         let summary = session.summary
-        ToolbarItem(placement: .principal) {
-            Group {
-                if isNarrow {
-                    showPicker(summary).pickerStyle(.menu)
-                } else {
-                    showPicker(summary).pickerStyle(.segmented)
+        let isOnBoard = screen.isOnBoard(session)
+        if !isOnBoard {
+            ToolbarItem(placement: .principal) {
+                Group {
+                    if isNarrow {
+                        showPicker(session).pickerStyle(.menu)
+                    } else {
+                        showPicker(session).pickerStyle(.segmented)
+                    }
                 }
+                .labelsHidden()
+                .fixedSize()
+                .disabled(showsStage)
+                .help("\(Format.photos(summary.analyzed)): \(Format.kept(summary.kept)) e \(Format.rejected(summary.rejected))")
             }
-            .labelsHidden()
-            .fixedSize()
-            .disabled(showsStage)
-            .help("\(Format.photos(summary.analyzed)): \(Format.kept(summary.kept)) e \(Format.rejected(summary.rejected))")
+
+            ToolbarItem {
+                filterMenu(session)
+            }
         }
 
-        ToolbarItem {
-            filterMenu(session)
+        if session.choosesFirst == true, !session.isConcluded {
+            ToolbarItem {
+                Button {
+                    screen.showsBoard = !isOnBoard
+                } label: {
+                    if isOnBoard { Label("Ver como Grade", systemImage: "square.grid.3x3") } else { Label("Editar Seleção", systemImage: "rectangle.3.group") }
+                }
+                .disabled(showsStage || summary.decided == 0)
+                .help(isOnBoard ? "Ver todas as fotos na ordem do evento" : "Pôr e tirar fotos, parte por parte do evento")
+            }
         }
 
-        if !isTight {
+        if !isTight, !isOnBoard {
             ToolbarItemGroup {
                 Button {
                     screen.toggle(.selection)
@@ -238,8 +272,11 @@ struct SessionView: View {
 
         ToolbarSpacer(.fixed)
 
-        ToolbarItem {
-            lightroomButton(session)
+        // Antes de editar não há o que abrir lá.
+        if !session.isChoosing {
+            ToolbarItem {
+                lightroomButton(session)
+            }
         }
 
         // O passo que falta, no mesmo lugar: revisar, concluir ou "Concluído".
@@ -266,15 +303,16 @@ struct SessionView: View {
             } label: {
                 Label("Painel", systemImage: "sidebar.right")
             }
-            .disabled(showsStage)
+            .disabled(showsStage || isOnBoard)
             .help(showsPanel ? "Esconder o painel" : "Mostrar o painel")
         }
     }
 
-    private func showPicker(_ summary: EventSummary) -> some View {
-        Picker("Mostrar", selection: Bindable(screen).filter.show) {
+    private func showPicker(_ session: ImportSession) -> some View {
+        let summary = session.summary
+        return Picker("Mostrar", selection: Bindable(screen).filter.show) {
             ForEach(EventFilter.Show.allCases, id: \.self) { show in
-                Text(room.bar == .roomy || isNarrow ? "\(show.label) \(Format.number(show.count(in: summary)))" : show.label).tag(show)
+                Text(room.bar == .roomy || isNarrow ? "\(show.label(in: session)) \(Format.number(show.count(in: summary)))" : show.label(in: session)).tag(show)
             }
         }
     }
@@ -345,6 +383,18 @@ struct SessionView: View {
             }
             .buttonStyle(.glassProminent)
             .help("Revisar uma a uma as que faltam: \(PhotoCommand.sentence([.keep, .reject], in: .review))")
+        case let .edit(count):
+            Button {
+                // No fim, a grade mostra só as escolhidas.
+                screen.showsBoard = nil
+                model.editChosen(session.id)
+            } label: {
+                Label(count == 1 ? "Editar 1 Foto" : "Editar \(Format.photos(count))", systemImage: "wand.and.stars")
+                    .labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(showsStage || !model.canEditChosen(session.id))
+            .help("Edita só as escolhidas que ainda não têm edição. As outras ficam como estão.")
         case .lightroom, .conclude:
             let button = Button { screen.sheet = .conclude } label: {
                 Label("Concluir", systemImage: "checkmark.seal").labelStyle(.titleAndIcon)

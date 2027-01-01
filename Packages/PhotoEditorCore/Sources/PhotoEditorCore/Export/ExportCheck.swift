@@ -31,7 +31,8 @@ public struct ExportGroup: Identifiable, Equatable, Sendable {
 /// O nome do arquivo não basta: o Lightroom numera as repetidas ("-2"), e cada
 /// entrega pode ter outro nome. O app compara o que o Lightroom grava na foto (o
 /// arquivo de origem, a hora até a fração do segundo, a câmera e os ajustes) e a
-/// própria imagem. Fotos de uma rajada não são repetidas.
+/// própria imagem. Fotos de uma rajada não são repetidas, nem a versão em preto e
+/// branco de uma foto colorida: as duas são entregas suas.
 public enum ExportCheck {
     /// - Parameter sameBytes: os dois arquivos são idênticos? (Só é perguntado quando eles parecem iguais.)
     public static func groups(_ photos: [ExportedPhoto], sameBytes: (ExportedPhoto, ExportedPhoto) -> Bool = { _, _ in false }) -> [ExportGroup] {
@@ -107,7 +108,15 @@ public enum ExportCheck {
 
     enum Relation { case same, maybe, different }
 
+    /// Uma é a versão em preto e branco da outra?
+    static func isColorVersion(_ a: ExportedPhoto, _ b: ExportedPhoto) -> Bool {
+        if let mine = a.settings, let other = b.settings, Monochrome.isMonochrome(mine) != Monochrome.isMonochrome(other) { return true }
+        guard let look = a.look, let other = b.look else { return false }
+        return look.isColorVersion(of: other)
+    }
+
     static func relation(_ a: ExportedPhoto, _ b: ExportedPhoto, sameBytes: (ExportedPhoto, ExportedPhoto) -> Bool) -> Relation {
+        guard !isColorVersion(a, b) else { return .different }
         let sameID = a.originalID != nil && a.originalID == b.originalID
         let sameRaw: Bool? = a.rawName.flatMap { raw in b.rawName.map { $0.lowercased() == raw.lowercased() } }
         if let time = a.taken, let other = b.taken {

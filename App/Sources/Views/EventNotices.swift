@@ -108,7 +108,7 @@ private struct NoticeLine: View {
     private func perform() {
         let id = session.id
         switch notice {
-        case .openingLightroom, .downloading, .folderGone: break
+        case .openingLightroom, .downloading, .folderGone, .unfinishedCard: break
         case .clocks: screen.sheet = .clocks
         case .concluded: model.reopen(id)
         case .reopened: screen.sheet = .conclude
@@ -131,6 +131,7 @@ private struct NoticeLine: View {
         switch notice {
         case .criterion: model.dismissCriterion(session.id)
         case .missingFiles: model.dismissMissingFiles(session.id)
+        case .unfinishedCard: model.dismissUnfinishedCards(session.id)
         case .clocks: model.acceptClocks(session.id)
         case let .reopened(version):
             let id = session.id

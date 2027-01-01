@@ -98,6 +98,8 @@ final class AnalysisSimulator {
                 progress = JobProgress(phase: .deciding)
                 live.apply(.decided(DecisionSummary(kept: total - 21, rejected: 21, reasons: [.blurry: 7, .duplicate: 11, .badExpression: 3], sequences: 9, presetUsage: [:], denoiseSuggested: total / 4, monochrome: total / 9, suggestions: total / 11, needsReview: 4)), now: now)
             }
+        case .editing:
+            progress = JobProgress(phase: .writing, total: total)
         case .deciding:
             if tick % 12 == 0 {
                 progress = JobProgress(phase: .writing, total: total)

@@ -50,6 +50,14 @@ struct SelectionPanel: View {
                 Text("Só para este evento. As fotos que você já revisou ficam como estão.")
             }
 
+            if let session, settings.enabled {
+                Section {
+                    KindPicker(session: session)
+                } footer: {
+                    Text(session.kind == nil ? tr("Diga o tipo para o app não deixar faltar nenhuma parte do evento.") : session.eventKind.explanation)
+                }
+            }
+
             Section("Seu critério") {
                 Toggle("Escolher como eu escolho", isOn: $settings.useLearning)
                     .help("Usa as fotos que você já revisou neste evento e nos que ensinam o perfil.")

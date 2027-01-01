@@ -29,6 +29,9 @@ struct PhotoAnalyzer: PhotoAnalyzing {
     /// Análise rápida: pula a pose do corpo, o contorno das pessoas e a nota
     /// estética (o resto da análise é igual).
     var quick = false
+    /// Mede a luz e a cor no RAW, para a edição. Quem escolhe primeiro deixa
+    /// para medir depois, só nas escolhidas (ver `measureLight`).
+    var measuresLight = true
 
     static let analysisSize = 1536
     static let graySize = 1024
@@ -65,7 +68,7 @@ struct PhotoAnalyzer: PhotoAnalyzing {
         let isRAW = ImportSettings.rawExtensions.contains(url.pathExtension.lowercased())
         // Uma etapa de cada vez: rodar em paralelo dentro da foto prendia todas
         // as threads e podia travar a análise (0.9.0).
-        let raw: RawMetering? = isRAW ? Self.rawMetering(url, matching: gray) : nil
+        let raw: RawMetering? = isRAW && measuresLight ? Self.rawMetering(url, matching: gray) : nil
 
         var faces: [FaceInfo] = []
         var featurePrint: [Float]?
@@ -96,6 +99,7 @@ struct PhotoAnalyzer: PhotoAnalyzing {
                     Self.measureFocus(&faces[index], in: detail)
                 }
             }
+            if !quick { Self.measureFacePrints(&faces, in: preview) }
             if let observation = printRequest.results?.first {
                 featurePrint = Self.floats(from: observation)
             }
@@ -118,23 +122,7 @@ struct PhotoAnalyzer: PhotoAnalyzing {
                 saliency: scene.saliency,
                 salientRects: scene.salientRects
             ))
-            // Luz do assunto e do fundo no RAW; nitidez continua da prévia.
-            if let rawGray, var measured = subject {
-                let fromRAW = SubjectAnalyzer.analyze(.init(
-                    gray: rawGray,
-                    faces: faces,
-                    personMask: scene.personMask,
-                    saliency: scene.saliency,
-                    salientRects: scene.salientRects
-                ))
-                measured.meanLuma = fromRAW.meanLuma
-                measured.p95Luma = fromRAW.p95Luma
-                measured.highlightClip = fromRAW.highlightClip
-                measured.faceLuma = fromRAW.faceLuma
-                measured.backgroundLuma = fromRAW.backgroundLuma
-                measured.backgroundShadowClip = fromRAW.backgroundShadowClip
-                subject = measured
-            }
+            if let rawGray { subject = subject.map { Self.lit($0, by: rawGray, faces: faces, scene: scene) } }
         }
         var color: ColorStats?
         let rgb = Self.rgbImage(from: preview, maxSize: Self.colorSize)
@@ -182,6 +170,71 @@ struct PhotoAnalyzer: PhotoAnalyzing {
         analysis.meteringVersion = rawGray != nil ? 2 : nil
         analysis.printRevision = featurePrint == nil ? nil : printRequest.revision
         return analysis
+    }
+
+    /// Luz do assunto e do fundo no RAW; a nitidez continua a da prévia.
+    private static func lit(_ subject: SubjectStats, by rawGray: GrayImage, faces: [FaceInfo], scene: SceneObservations) -> SubjectStats {
+        let fromRAW = SubjectAnalyzer.analyze(.init(
+            gray: rawGray,
+            faces: faces,
+            personMask: scene.personMask,
+            saliency: scene.saliency,
+            salientRects: scene.salientRects
+        ))
+        var measured = subject
+        measured.meanLuma = fromRAW.meanLuma
+        measured.p95Luma = fromRAW.p95Luma
+        measured.highlightClip = fromRAW.highlightClip
+        measured.faceLuma = fromRAW.faceLuma
+        measured.backgroundLuma = fromRAW.backgroundLuma
+        measured.backgroundShadowClip = fromRAW.backgroundShadowClip
+        return measured
+    }
+
+    /// O que a primeira análise deixou para depois: a luz e a cor no RAW. O
+    /// resultado é o mesmo de uma análise completa.
+    func measureLight(_ url: URL, analysis: PhotoAnalysis) -> PhotoAnalysis? {
+        guard ImportSettings.rawExtensions.contains(url.pathExtension.lowercased()),
+              let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let metadata = Metadata(source: source), longest = max(metadata.width ?? 0, metadata.height ?? 0)
+        guard let preview = Self.preview(from: source, maxSize: Self.decodeSize(Self.analysisSize, longest: longest)),
+              let raw = Self.rawMetering(url, matching: Self.grayImage(from: preview, maxSize: Self.graySize)) else { return nil }
+        var updated = analysis
+        updated.asShotTemperature = raw.temperature
+        updated.asShotTint = raw.tint
+        guard let rawGray = raw.gray else { return updated }
+        updated.exposure = rawGray.exposureStats()
+        if let subject = analysis.subject {
+            // O contorno das pessoas não fica guardado: é achado de novo.
+            let handler = VNImageRequestHandler(cgImage: preview, orientation: .up, options: [:])
+            let scene = Self.subjectObservations(quick: quick, handler: handler)
+            updated.subject = Self.lit(subject, by: rawGray, faces: analysis.faces, scene: scene)
+        }
+        updated.meteringVersion = 2
+        return updated
+    }
+
+    // MARK: - Rostos do evento
+
+    /// Rostos medidos em cada foto: numa multidão, só os maiores.
+    private static let maximumFacePrints = 12
+
+    /// A impressão digital de cada rosto (com um pouco do cabelo e da roupa),
+    /// para achar a mesma pessoa em outras fotos do evento.
+    private static func measureFacePrints(_ faces: inout [FaceInfo], in image: CGImage) {
+        let largest = faces.indices.filter { faces[$0].bounds.width >= PeopleMap.minimumWidth }
+            .sorted { faces[$0].bounds.width > faces[$1].bounds.width }
+            .prefix(maximumFacePrints)
+        let width = Double(image.width), height = Double(image.height)
+        for index in largest {
+            let box = faces[index].bounds.expanded(by: 1.5).clamped()
+            let pixels = CGRect(x: box.x * width, y: box.y * height, width: box.width * width, height: box.height * height).integral
+            guard pixels.width >= 32, pixels.height >= 32, let crop = image.cropping(to: pixels) else { continue }
+            let request = printRequest()
+            guard (try? VNImageRequestHandler(cgImage: crop, orientation: .up, options: [:]).perform([request])) != nil,
+                  let values = request.results?.first.flatMap(floats) else { continue }
+            faces[index].print = FacePrint(shortening: values)
+        }
     }
 
     // MARK: - Impressão digital
@@ -429,6 +482,12 @@ struct PhotoAnalyzer: PhotoAnalyzing {
             result.handsRaised = raised
         }
 
+        readSubject(requests, into: &result, run: run)
+        return result
+    }
+
+    /// O que chama atenção e o contorno das pessoas.
+    private static func readSubject(_ requests: SceneRequests, into result: inout SceneObservations, run: (VNRequest) -> Bool) {
         if run(requests.saliency), let observation = requests.saliency.results?.first {
             result.saliency = grayImage(from: observation.pixelBuffer)
             result.salientRects = (observation.salientObjects ?? []).map { box in
@@ -439,6 +498,12 @@ struct PhotoAnalyzer: PhotoAnalyzing {
         if let segmentation = requests.segmentation, run(segmentation), let observation = segmentation.results?.first {
             result.personMask = grayImage(from: observation.pixelBuffer)
         }
+    }
+
+    /// Só a parte da cena que diz onde está o assunto.
+    static func subjectObservations(quick: Bool, handler: VNImageRequestHandler) -> SceneObservations {
+        var result = SceneObservations()
+        readSubject(SceneRequests(quick: quick), into: &result) { (try? handler.perform([$0])) != nil }
         return result
     }
 

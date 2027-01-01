@@ -128,6 +128,8 @@ enum Demo {
     static var opensPreview = false
     static var opensSelection = false
     static var opensReview = false
+    /// "Adicionar Mais…" aberto na seleção por partes.
+    static var opensPart = false
     /// Os atalhos da revisão, como na primeira vez.
     static var showsReviewKeys = false
     /// A revisão com a edição aparecendo (a tecla E apertada).

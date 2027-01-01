@@ -135,6 +135,21 @@ public extension AppModel {
         calculate(id, calculation)
     }
 
+    /// Muda o tipo do evento ou o tamanho da prévia e refaz a seleção. Suas
+    /// decisões (e as fotos já editadas) não mudam.
+    func setKind(_ kind: EventKind, size: PreviewSize?, of id: UUID) {
+        guard canEdit(id, orThen: { [weak self] in self?.setKind(kind, size: size, of: id) }) else { return }
+        guard canAdjust(id), let session = session(id) else { return }
+        let size = size == kind.previewSize ? nil : size
+        guard session.kind != kind || session.previewSize != size else { return }
+        remember(id)
+        update(id) { event in
+            event.kind = kind
+            event.previewSize = size
+        }
+        applyCulling(cullingSettings(for: session), to: id, name: tr("Mudar o Tipo do Evento"))
+    }
+
     /// As duas escolhem do mesmo jeito (o que o app aprendeu não conta: vem sempre do perfil).
     nonisolated static func sameRules(_ lhs: CullingSettings, _ rhs: CullingSettings) -> Bool {
         var lhs = lhs
@@ -210,7 +225,7 @@ extension AppModel {
         } else {
             let settings = EventProcessor.culling(for: session, profile: profile), learned = await selectionModel(for: session)
             decided = await Disk.run {
-                let decisions = EventProcessor.select(session.photos.analyses, settings: settings, output: profile.output, learned: learned)
+                let decisions = EventProcessor.select(in: session, settings: settings, output: profile.output, learned: learned)
                 return session.photos.compactMap { photo in
                     guard let decision = decisions[photo.id], decision != photo.decision else { return nil }
                     var photo = photo

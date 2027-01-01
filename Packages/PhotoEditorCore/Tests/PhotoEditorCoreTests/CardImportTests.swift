@@ -276,6 +276,14 @@ final class SourceContentsTests: XCTestCase {
         let event = ImportSession(eventName: "culto", folderPath: folder.path.replacingOccurrences(of: "Culto", with: "culto"), profileID: UUID(), eventDate: date)
         let second = ImportSession(eventName: "Culto", folderPath: folder.path + " 2", profileID: UUID(), eventDate: date)
         XCTAssertEqual(EventDestination.find(eventName: "Culto", date: date, in: root, events: [event]), .event(event.id, event.folderURL))
+        // A pasta escolhida é a do evento: o novo ficaria dentro dele.
+        XCTAssertEqual(EventDestination.find(eventName: "Culto", date: date, in: folder, events: [event]), .inside(folder.appendingPathComponent(name, isDirectory: true), event: event.eventName, outside: folder))
+        let deep = folder.appendingPathComponent("Sub", isDirectory: true)
+        XCTAssertEqual(EventDestination.outer(of: deep, events: [event])?.root.path, root.standardizedFileURL.path)
+        XCTAssertNil(EventDestination.outer(of: root, events: [event]))
+        // Um evento que saiu da lista: as fotos dele dizem o que a pasta é.
+        try Data("x".utf8).write(to: folder.appendingPathComponent("IMG_0001.CR3"))
+        XCTAssertEqual(EventDestination.outer(of: folder, events: [])?.root.path, root.standardizedFileURL.path)
         XCTAssertEqual(EventDestination.another(eventName: "Culto", date: date, in: root, events: [event, second]).lastPathComponent, "\(name) 3")
     }
 }

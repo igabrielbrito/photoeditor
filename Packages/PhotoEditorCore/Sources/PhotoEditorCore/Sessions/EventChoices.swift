@@ -13,6 +13,8 @@ public struct EventChoices: Equatable, Sendable {
     public var cropping: CroppingMode?
     public var allowMonochrome: Bool?
     public var output: OutputSettings?
+    public var kind: EventKind?
+    public var previewSize: PreviewSize?
     /// Os relógios das câmeras. (Quem fotografou com cada uma fica de fora: um
     /// nome que você deu não some com o ⌘Z de outra coisa.)
     public var clocks: [String: Double]
@@ -28,6 +30,8 @@ public struct EventChoices: Equatable, Sendable {
         cropping = session.cropping
         allowMonochrome = session.allowMonochrome
         output = session.output
+        kind = session.kind
+        previewSize = session.previewSize
         clocks = session.clocks
     }
 }
@@ -101,6 +105,8 @@ public extension ImportSession {
         cropping = choices.cropping
         allowMonochrome = choices.allowMonochrome
         output = choices.output
+        kind = choices.kind
+        previewSize = choices.previewSize
         if clocks != choices.clocks { setClocks(choices.clocks) }
     }
 

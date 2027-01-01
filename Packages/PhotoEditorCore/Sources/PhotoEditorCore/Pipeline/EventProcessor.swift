@@ -101,12 +101,26 @@ public enum EventProcessor {
         adoptLegacySidecars(&session, output: profile.output)
         let analyses = session.photos.analyses
         let isSelected = !selecting && session.photos.allSatisfy { $0.analysis == nil || $0.decision != nil }
-        let decisions = isSelected ? [:] : select(analyses, settings: culling(for: session, profile: profile), output: profile.output, learned: knowledge.selection)
-        let plans = planner(for: session, profile: profile, knowledge: knowledge, now: now).planAll(analyses, batch: BatchStats(photos: analyses))
+        let decisions = isSelected ? [:] : select(in: session, settings: culling(for: session, profile: profile), output: profile.output, learned: knowledge.selection)
+        // Quem escolhe primeiro só tem edição nas que já mandou editar.
+        let edited = session.choosesFirst == true ? session.photos.filter { $0.plan != nil }.analyses : analyses
+        let plans = edited.isEmpty ? [:] : planner(for: session, profile: profile, knowledge: knowledge, now: now).planAll(edited, batch: BatchStats(photos: edited))
         for index in session.photos.indices {
             guard let analysis = session.photos[index].analysis else { continue }
             if selecting || session.photos[index].decision == nil { session.photos[index].decision = decisions[analysis.id] }
             session.photos[index].setPlan(plans[analysis.id])
+        }
+        session.refreshSummary()
+    }
+
+    /// Edita as que você escolheu e que ainda não têm edição. As que já têm ficam
+    /// como estão, e as cenas delas ajudam as novas a saírem parecidas.
+    public static func edit(_ ids: Set<String>, in session: inout ImportSession, profile: Profile, knowledge: ProfileKnowledge, now: Date = Date()) {
+        let analyses = session.photos.filter { $0.plan != nil || ids.contains($0.id) }.analyses
+        guard !analyses.isEmpty else { return }
+        let plans = planner(for: session, profile: profile, knowledge: knowledge, now: now).planAll(analyses, batch: BatchStats(photos: analyses))
+        for index in session.photos.indices where ids.contains(session.photos[index].id) && session.photos[index].plan == nil {
+            session.photos[index].setPlan(plans[session.photos[index].id])
         }
         session.refreshSummary()
     }

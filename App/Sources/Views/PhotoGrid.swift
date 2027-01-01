@@ -307,6 +307,8 @@ private struct PhotoCell: View, Equatable {
         let name: String
         let note: String?
         let isRejected: Bool
+        /// Boa, mas fora da prévia.
+        let isLeftOut: Bool
         let isHighlight: Bool
         let isReviewed: Bool
         let isMonochrome: Bool
@@ -315,6 +317,7 @@ private struct PhotoCell: View, Equatable {
             name = photo.baseName
             note = photo.note
             isRejected = photo.verdict == .reject
+            isLeftOut = isRejected && photo.decision?.rejectReasons == [.notChosen]
             isHighlight = photo.isHighlight
             isReviewed = photo.override != nil
             isMonochrome = !isRejected && photo.plan?.isMonochrome == true
@@ -341,7 +344,9 @@ private struct PhotoCell: View, Equatable {
                 // Sempre nas cores da câmera (a edição só aparece no Lightroom).
                 .opacity(content.isRejected ? 0.5 : 1)
                 .overlay(alignment: .topLeading) {
-                    if content.isRejected {
+                    if content.isLeftOut {
+                        EmptyView()
+                    } else if content.isRejected {
                         PhotoBadge(symbol: "xmark", foreground: .white, background: .rejectFill)
                     } else if content.isHighlight {
                         PhotoBadge(symbol: "star.fill", foreground: .black.opacity(0.8), background: .yellow)

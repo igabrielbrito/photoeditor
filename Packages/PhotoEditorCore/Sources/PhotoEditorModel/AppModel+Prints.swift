@@ -37,7 +37,7 @@ extension AppModel {
 
     /// - Returns: true = algum exemplo mudou.
     private func refreshExamplePrints(of id: UUID) async -> Bool {
-        let store = profileStore, analyzer = tools.analyzer(nil, false, true)
+        let store = profileStore, analyzer = tools.analyzer(nil, false, true, true)
         // Perguntar a versão ao Vision pode demorar na primeira vez: nunca com a janela esperando.
         let (revision, old) = await Disk.run { () -> (Int, [ExampleRecord]) in
             let revision = analyzer.printRevision
@@ -68,7 +68,7 @@ extension AppModel {
 
     /// As fotos de um evento aberto.
     func refreshPrints(ofEvent id: UUID) async {
-        let analyzer = tools.analyzer(nil, false, true)
+        let analyzer = tools.analyzer(nil, false, true, true)
         let revision = await Disk.run { analyzer.printRevision }
         guard let session = session(id), session.isLoaded, !isBusy(id), !refreshingPrints.contains(id) else { return }
         let old = session.photos.filter { photo in

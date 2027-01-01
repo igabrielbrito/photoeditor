@@ -32,6 +32,11 @@ public struct EventOptions: Equatable, Sendable {
     public var allowMonochrome: Bool
     /// Análise rápida (pula a pose, o contorno das pessoas e a nota estética).
     public var quickAnalysis: Bool
+    public var kind: EventKind = .service
+    /// nil = o do tipo de evento.
+    public var previewSize: PreviewSize?
+    /// Escolher primeiro e editar só as escolhidas.
+    public var choosesFirst = false
 
     public init(profile: Profile, quickAnalysis: Bool = false) {
         styleOverride = nil
@@ -49,12 +54,16 @@ public struct EventOptions: Equatable, Sendable {
         var rules = culling
         rules.enabled = profile.culling.enabled
         session.cullingOverride = rules == profile.culling ? nil : rules
-        session.cullingEnabled = culling.enabled
+        // Sem pré-seleção não há o que escolher primeiro.
+        session.cullingEnabled = culling.enabled || choosesFirst
         session.editingEnabled = editingEnabled
         session.intensity = intensity == .full ? nil : intensity
         session.cropping = cropping == profile.editing.cropping ? nil : cropping
         session.allowMonochrome = allowMonochrome ? nil : false
         session.quickAnalysis = quickAnalysis ? true : nil
+        session.kind = kind
+        session.previewSize = previewSize == kind.previewSize ? nil : previewSize
+        session.choosesFirst = choosesFirst ? true : nil
     }
 }
 

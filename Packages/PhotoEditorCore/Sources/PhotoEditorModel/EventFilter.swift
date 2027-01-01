@@ -14,6 +14,16 @@ public struct EventFilter: Equatable, Sendable {
             }
         }
 
+        /// O nome, num evento em que você escolhe antes de editar.
+        public func label(in session: ImportSession) -> String {
+            guard session.choosesFirst == true else { return label }
+            switch self {
+            case .all: return tr("Todas")
+            case .kept: return tr("Escolhidas")
+            case .rejected: return tr("De fora")
+            }
+        }
+
         public func count(in summary: EventSummary) -> Int {
             switch self {
             case .all: return summary.analyzed

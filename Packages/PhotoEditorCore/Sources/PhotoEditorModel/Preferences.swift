@@ -67,6 +67,14 @@ public final class Preferences {
         didSet { defaults.set(quickAnalysis, forKey: "lastQuickAnalysis") }
     }
 
+    /// A última importação foi para escolher primeiro e editar depois?
+    public var choosesFirst: Bool {
+        didSet { defaults.set(choosesFirst, forKey: "choosesFirst") }
+    }
+    /// O tipo do último evento novo.
+    public var eventKind: String {
+        didSet { defaults.set(eventKind, forKey: "eventKind") }
+    }
     /// Manter as fotos baixadas quando a pasta está no iCloud.
     public var keepDownloaded: Bool {
         didSet { defaults.set(keepDownloaded, forKey: "keepDownloaded") }
@@ -117,6 +125,8 @@ public final class Preferences {
         ejectAfterImport = defaults.object(forKey: "ejectAfterImport") as? Bool ?? false
         lastProfileID = defaults.string(forKey: "lastProfileID")
         quickAnalysis = defaults.bool(forKey: "lastQuickAnalysis")
+        choosesFirst = defaults.bool(forKey: "choosesFirst")
+        eventKind = defaults.string(forKey: "eventKind") ?? ""
         keepDownloaded = defaults.object(forKey: "keepDownloaded") as? Bool ?? true
         showMenuBarIcon = defaults.object(forKey: "showMenuBarIcon") as? Bool ?? true
         finishedSetup = defaults.bool(forKey: "finishedSetup")

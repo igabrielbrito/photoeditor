@@ -49,7 +49,8 @@ public struct MacTools: Sendable {
     ///   - thumbnails: onde gravar as miniaturas (nil = não grava).
     ///   - measuresFocus: mede o foco nos olhos e no rosto.
     ///   - quick: pula a pose, o contorno das pessoas e a nota estética.
-    public var analyzer: @Sendable (_ thumbnails: URL?, _ measuresFocus: Bool, _ quick: Bool) -> any PhotoAnalyzing
+    ///   - measuresLight: mede a luz no RAW, para a edição (sem isso, a análise é bem mais rápida).
+    public var analyzer: @Sendable (_ thumbnails: URL?, _ measuresFocus: Bool, _ quick: Bool, _ measuresLight: Bool) -> any PhotoAnalyzing
     public var cameraModel: @Sendable (URL) -> String?
     public var freeSpace: @Sendable (URL) -> Int64?
     /// A pasta está num cartão de câmera ou noutro disco removível: o app nunca grava nela.
@@ -76,7 +77,7 @@ public struct MacTools: Sendable {
     public var trash: @Sendable (URL) throws -> URL?
 
     public init(
-        analyzer: @escaping @Sendable (URL?, Bool, Bool) -> any PhotoAnalyzing,
+        analyzer: @escaping @Sendable (URL?, Bool, Bool, Bool) -> any PhotoAnalyzing,
         cameraModel: @escaping @Sendable (URL) -> String? = { _ in nil },
         freeSpace: @escaping @Sendable (URL) -> Int64? = { _ in nil },
         isOnCard: @escaping @Sendable (URL) -> Bool = { _ in false },

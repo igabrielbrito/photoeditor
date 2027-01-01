@@ -5,6 +5,8 @@ public protocol PhotoAnalyzing: Sendable {
     func analyze(_ url: URL, id: String) throws -> PhotoAnalysis
     /// Mede o foco dos olhos em resolução máxima (rajadas).
     func refineFocus(_ url: URL, analysis: PhotoAnalysis) -> PhotoAnalysis?
+    /// Mede a luz no RAW de uma foto analisada sem ela (nil = não deu).
+    func measureLight(_ url: URL, analysis: PhotoAnalysis) -> PhotoAnalysis?
     /// A conta de impressão digital que este Mac faz (ver `FeaturePrint`).
     var printRevision: Int { get }
     /// Só a impressão digital de uma imagem (miniatura ou original).
@@ -14,6 +16,7 @@ public protocol PhotoAnalyzing: Sendable {
 public extension PhotoAnalyzing {
     var printRevision: Int { FeaturePrint.revision }
     func featurePrint(of image: URL) -> [Float]? { nil }
+    func measureLight(_ url: URL, analysis: PhotoAnalysis) -> PhotoAnalysis? { nil }
 }
 
 /// Quem é dono do evento. O trabalho em segundo plano nunca devolve o evento

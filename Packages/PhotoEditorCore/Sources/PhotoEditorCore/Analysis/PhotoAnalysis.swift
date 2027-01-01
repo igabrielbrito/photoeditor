@@ -97,6 +97,8 @@ public struct FaceInfo: Equatable, Hashable, Codable, Sendable {
     /// Foco nos olhos medido em resolução máxima (segunda passada, nas
     /// rajadas). Só vale para comparar fotos da mesma rajada entre si.
     public var eyeFocusFull: Double?
+    /// Para achar a mesma pessoa em outras fotos do evento.
+    public var print: FacePrint?
 
     public init(
         bounds: NormalizedRect,
@@ -115,7 +117,8 @@ public struct FaceInfo: Equatable, Hashable, Codable, Sendable {
         faceFocus: Double? = nil,
         leftEyeBounds: NormalizedRect? = nil,
         rightEyeBounds: NormalizedRect? = nil,
-        eyeFocusFull: Double? = nil
+        eyeFocusFull: Double? = nil,
+        print: FacePrint? = nil
     ) {
         self.bounds = bounds
         self.captureQuality = captureQuality
@@ -134,6 +137,7 @@ public struct FaceInfo: Equatable, Hashable, Codable, Sendable {
         self.leftEyeBounds = leftEyeBounds
         self.rightEyeBounds = rightEyeBounds
         self.eyeFocusFull = eyeFocusFull
+        self.print = print
     }
 
     /// Abertura do olho mais aberto (um olho de perfil costuma sair mal medido).

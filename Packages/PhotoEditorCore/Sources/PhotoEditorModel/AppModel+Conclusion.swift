@@ -5,6 +5,8 @@ import PhotoEditorCore
 public enum EventStep: Equatable, Sendable {
     /// Quantas faltam.
     case review(Int)
+    /// Escolhidas que ainda não foram editadas.
+    case edit(Int)
     case lightroom
     case conclude
     /// Concluído: nada a fazer.
@@ -15,7 +17,9 @@ public extension ImportSession {
     /// Revisar, abrir no Lightroom e concluir, nesta ordem (nil = ainda não há o que fazer).
     var nextStep: EventStep? {
         if isConcluded { return .done }
-        if summary.toReview > 0 { return .review(summary.toReview) }
+        if toEdit > 0 { return status == .ready || status == .analyzing ? .edit(toEdit) : nil }
+        // Quem escolhe primeiro já olhou as fotos: a revisão uma a uma fica à mão, sem cobrar.
+        if choosesFirst != true, summary.toReview > 0 { return .review(summary.toReview) }
         guard summary.decided > 0, status == .ready else { return nil }
         // Depois de abrir no Lightroom com tudo o que você decidiu.
         guard let opened = openedInLightroomAt, opened >= sidecarsUpdatedAt ?? .distantPast else { return .lightroom }

@@ -105,6 +105,8 @@ public struct PhotoLook: Equatable, Sendable {
     let mean: Double
     /// Quanto os pontos variam: uma foto toda escura quase não tem o que comparar.
     let spread: Double
+    /// Quanto os pontos têm de cor, em média (0 = tudo cinza).
+    let chroma: Double
 
     public init?(pixels: [UInt8]) {
         guard pixels.count == Self.side * Self.side * 3 else { return nil }
@@ -118,6 +120,12 @@ public struct PhotoLook: Equatable, Sendable {
         let count = Double(pixels.count)
         mean = sum / count
         spread = max(0, squares / count - mean * mean).squareRoot()
+        var colors = 0
+        for index in stride(from: 0, to: pixels.count, by: 3) {
+            let red = Int(pixels[index]), green = Int(pixels[index + 1]), blue = Int(pixels[index + 2])
+            colors += max(red, green, blue) - min(red, green, blue)
+        }
+        chroma = Double(colors) / Double(pixels.count / 3)
     }
 
     /// Duas exportações da mesma edição mudam pouco (tamanho, qualidade, nitidez).
@@ -139,6 +147,10 @@ public struct PhotoLook: Equatable, Sendable {
         }
         return Double(sum) / Double(pixels.count) <= limit
     }
+
+    /// Uma das duas é preto e branco, e a outra é colorida? (Uma cena quase sem
+    /// cor fica no meio: não dá para dizer.)
+    func isColorVersion(of other: PhotoLook) -> Bool { min(chroma, other.chroma) <= 1.5 && max(chroma, other.chroma) >= 4 }
 
     /// Tem o que comparar (não é uma imagem lisa)?
     var hasDetail: Bool { spread >= 6 }

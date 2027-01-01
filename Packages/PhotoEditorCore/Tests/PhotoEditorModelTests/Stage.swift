@@ -49,6 +49,28 @@ final class FakeMac: MacServices {
     }
 }
 
+/// A análise sem a luz do RAW, de quem escolhe antes de editar.
+struct DarkAnalyzer: PhotoAnalyzing {
+    let analyzer: FakeAnalyzer
+    var printRevision: Int { analyzer.printRevision }
+
+    func analyze(_ url: URL, id: String) throws -> PhotoAnalysis {
+        var analysis = try analyzer.analyze(url, id: id)
+        analysis.meteringVersion = nil
+        return analysis
+    }
+
+    func refineFocus(_ url: URL, analysis: PhotoAnalysis) -> PhotoAnalysis? { analyzer.refineFocus(url, analysis: analysis) }
+    func featurePrint(of image: URL) -> [Float]? { analyzer.featurePrint(of: image) }
+
+    func measureLight(_ url: URL, analysis: PhotoAnalysis) -> PhotoAnalysis? {
+        analyzer.noteLight(analysis.id)
+        var lit = analysis
+        lit.meteringVersion = 2
+        return lit
+    }
+}
+
 /// Analisa de mentira. O nome da foto decide as medidas: um momento por
 /// minuto, com 5 fotos da mesma cena, e a última de cada um tremida.
 final class FakeAnalyzer: PhotoAnalyzing, @unchecked Sendable {
@@ -59,6 +81,10 @@ final class FakeAnalyzer: PhotoAnalyzing, @unchecked Sendable {
     private var revision = FeaturePrint.revision
 
     var analyzed: [String] { lock.withLock { seen } }
+    private var lit: [String] = []
+    /// As que tiveram a luz medida depois, na hora de editar.
+    var measured: [String] { lock.withLock { lit } }
+    func noteLight(_ id: String) { lock.withLock { lit.append(id) } }
     /// A conta de impressão digital que este Mac de mentira faz.
     var printRevision: Int { get { lock.withLock { revision } } set { lock.withLock { revision = newValue } } }
     /// Chamado antes de cada foto, com quantas já foram.
@@ -179,7 +205,10 @@ final class FakeLab: @unchecked Sendable {
 
     var tools: MacTools {
         MacTools(
-            analyzer: { _, _, _ in self.analyzer },
+            analyzer: { _, _, _, measuresLight in
+                if measuresLight { return self.analyzer }
+                return DarkAnalyzer(analyzer: self.analyzer)
+            },
             cameraModel: { _ in "Canon EOS 5D Mark III" },
             freeSpace: { _ in self.freeSpace },
             isOnCard: { url in
@@ -246,10 +275,30 @@ final class Stage {
     @discardableResult
     func closeNow() async throws -> AppModel {
         model.flushPendingWrites()
-        let next = root.appendingPathComponent("Dados-\(UUID().uuidString)")
-        try FileManager.default.copyItem(at: support, to: next)
+        // Uma cópia do disco num instante só: se uma gravação de fundo mudou algo
+        // enquanto ela era feita, tira outra.
+        var next = root.appendingPathComponent("Dados-\(UUID().uuidString)")
+        while true {
+            let before = files(in: support)
+            let isWhole = (try? FileManager.default.copyItem(at: support, to: next)) != nil
+            if isWhole, files(in: support) == before { break }
+            next = root.appendingPathComponent("Dados-\(UUID().uuidString)")
+        }
         support = next
+        // O app de antes morreu: ele não continua copiando para a mesma pasta.
+        let old = model, busy = old.sessions.map(\.id).filter(old.isBusy)
+        busy.forEach(old.pause)
+        try? await wait { !busy.contains(where: old.isBusy) }
         return await open()
+    }
+
+    private func files(in folder: URL) -> [String: [Int64]] {
+        var result: [String: [Int64]] = [:]
+        for case let name as String in FileManager.default.enumerator(atPath: folder.path) ?? .init() {
+            let values = try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(name).path)
+            result[name] = [(values?[.size] as? NSNumber)?.int64Value ?? 0, Int64(((values?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0) * 1_000_000), (values?[.systemFileNumber] as? NSNumber)?.int64Value ?? 0]
+        }
+        return result
     }
 
     /// O app cai no meio da gravação que `action` começa: só os primeiros XMP

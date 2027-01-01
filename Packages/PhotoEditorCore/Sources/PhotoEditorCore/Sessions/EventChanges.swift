@@ -75,6 +75,13 @@ public extension ImportSession {
         refreshSummary()
     }
 
+    /// A edição das escolhidas, calculada em segundo plano. A seleção não muda.
+    mutating func mergeEdits(_ edited: [SessionPhoto]) {
+        let fresh = Dictionary(edited.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for index in photos.indices { if let plan = fresh[photos[index].id]?.plan { photos[index].setPlan(plan) } }
+        refreshSummary()
+    }
+
     /// As fotos que você não decidiu e que estas contas mudariam de lado
     /// (mantida, destaque ou rejeitada).
     func changingSides(with decided: [SessionPhoto]) -> [String] {

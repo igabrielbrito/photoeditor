@@ -66,6 +66,12 @@ enum ICloud { static func contains(_ url: URL) -> Bool { false } }
 struct PhotoAnalyzer {
     static let fullSize = 8192
     static let minimumFocusFaceWidth = 0.035
+    var thumbnailsFolder: URL?
+    var measureFocus = true
+    var quick = false
+    var measuresLight = true
+    func analyze(_ url: URL, id: String) throws -> PhotoAnalysis { nada() }
+    func measureLight(_ url: URL, analysis: PhotoAnalysis) -> PhotoAnalysis? { nil }
     static func preview(of url: URL, maxSize: Int) -> CGImage? { nil }
     static func writeJPEG(_ image: CGImage, to url: URL, quality: Double = 0.82) {}
     static func scaled(_ image: CGImage, maxSize: Int) -> CGImage? { nil }

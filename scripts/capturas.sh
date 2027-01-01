@@ -59,14 +59,14 @@ screen() { swift "$HERE/tela.swift" "$1" "$2" || echo "::warning::A tela não mu
 
 main=(home session review import)
 if [[ -n "$FEW" ]]; then
-  for name in "${main[@]}" timeline lanes clocks picks report report-all conclude concluded edit progress profiles exports settings settings-review; do shoot "$name" --screen "$name" $(slow "$name"); done
+  for name in "${main[@]}" board part coverage event-profile timeline lanes clocks picks report report-all conclude concluded edit progress profiles exports settings settings-review; do shoot "$name" --screen "$name" $(slow "$name"); done
   LANGUAGE="(en)"
-  for name in session settings; do shoot "$name-en" --screen "$name"; done
+  for name in session board settings; do shoot "$name-en" --screen "$name"; done
   exit 0
 fi
 
 # Janela pequena: o menor tamanho em que o app precisa funcionar bem.
-for name in home lesson first session timeline lanes several selection edit lightroom progress done \
+for name in home lesson first session board part coverage event-profile timeline lanes several selection edit lightroom progress done \
             clocks picks report report-all conclude concluded import import-options \
             profiles precision scenes exports preview review review-edit update training training-hud \
             settings settings-review settings-analysis settings-data shortcuts; do
@@ -78,12 +78,12 @@ shoot exports-dark --screen exports --appearance dark
 
 # Em inglês.
 LANGUAGE="(en)"
-for name in "${main[@]}" timeline selection edit clocks report conclude exports settings; do shoot "$name-en" --screen "$name"; done
+for name in "${main[@]}" board timeline selection edit clocks report conclude exports settings; do shoot "$name-en" --screen "$name"; done
 LANGUAGE="(pt-BR)"
 
 # Perto do tamanho do MacBook Pro 14" e uma tela grande.
 screen 1600 900
-for name in "${main[@]}" timeline lanes selection; do shoot "$name-medium" --screen "$name"; done
+for name in "${main[@]}" board timeline lanes selection; do shoot "$name-medium" --screen "$name"; done
 screen 1920 1080
 for name in "${main[@]}"; do shoot "$name-large" --screen "$name"; done
 

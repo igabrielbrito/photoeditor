@@ -108,11 +108,13 @@
 "com outra versão" = "with another version";
 "Denoise sugerido" = "Denoise suggested";
 "fotos suas de referência" = "of your photos for reference";
+"%@ na seleção" = "%@ in the selection";
 "%@ e %@" = "%@ and %@";
 "sequência" = "burst";
 "sequências" = "bursts";
 "Os ajustes e as estrelas já estão ao lado das fotos, prontos para o Lightroom." = "The settings and stars are already next to the photos, ready for Lightroom.";
 "Abrir no Lightroom" = "Open in Lightroom";
+"Ver a Seleção" = "Show Selection";
 "Ver as Fotos" = "See Photos";
 "Revisar %@" = "Review %@";
 "Pausar" = "Pause";
@@ -183,12 +185,14 @@
 "Preto e branco" = "Black and white";
 "O app pode deixar fotos em P&B." = "The app can make photos B&W.";
 "Nenhuma foto em P&B, nem como sugestão." = "No photos in B&W, not even as a suggestion.";
-"Quer um visual só para este evento? Crie um perfil em Perfis, com os presets dele, e escolha aqui." = "Want a look just for this event? Create a profile in Profiles, with its presets, and choose it here.";
+"Este evento tem um visual só dele? Crie um perfil a partir daqui: ele começa com o que este sabe e com o que você editou." = "Does this event have its own look? Create a profile from it: it starts with what this one knows and with what you edited.";
 "1 foto que você editou no Lightroom" = "1 photo you edited in Lightroom";
 "%@ que você editou no Lightroom" = "%@ you edited in Lightroom";
 "Fica como está. Se atualizar, a sua edição fica guardada e volta com ⌘Z." = "It stays as it is. If you update it, your edit is saved and comes back with ⌘Z.";
 "Ficam como estão. Se atualizar, a sua edição fica guardada e volta com ⌘Z." = "They stay as they are. If you update them, your edit is saved and comes back with ⌘Z.";
 "Atualizar Também" = "Update Too";
+"Criar Perfil a Partir do Evento…" = "Create Profile from Event…";
+"Um perfil novo, com o que este sabe e com o que você editou neste evento" = "A new profile, with what this one knows and what you edited in this event";
 "Usar no Perfil…" = "Use in Profile…";
 "Os próximos eventos começam com estes ajustes e com o que você ensinou aqui" = "The next events start with these settings and with what you taught here";
 "Só as estrelas" = "Stars only";
@@ -293,6 +297,9 @@
 
 /* EventScreen.swift */
 "Revisar as que Faltam" = "Review Remaining";
+"Ver como Grade" = "Show as Grid";
+"Editar Seleção" = "Edit Selection";
+"Pôr e tirar fotos, parte por parte do evento" = "Add and remove photos, one part of the event at a time";
 "Revisar Todas as Fotos" = "Review All Photos";
 "Reabrir o Lightroom" = "Reopen Lightroom";
 "Ajustar Seleção" = "Adjust Selection";
@@ -301,6 +308,8 @@
 "Aprender com as Correções no Lightroom" = "Learn from Corrections in Lightroom";
 "Passa para os próximos eventos o que você ensinou neste" = "Passes on to the next events what you taught in this one";
 "Quanto foi aproveitado, de quem, e o que aconteceu com as fotos" = "How much was used, whose it was, and what happened to the photos";
+"O que Falta…" = "What’s Missing…";
+"O que este tipo de evento precisa ter, e o recado para o fotógrafo" = "What this kind of event needs, and the note for the photographer";
 "Prévia…" = "Sneak Peek…";
 "Separa as melhores fotos, uma de cada momento, e marca como destaque" = "Picks the best photos, one from each moment, and marks them as highlights";
 "Acertar Relógios…" = "Sync Clocks…";
@@ -410,6 +419,8 @@
 
 /* ImportSheet.swift */
 "Juntar ao Evento" = "Add to the Event";
+"Criar ao Lado" = "Create Next to It";
+"Criar Lá Dentro" = "Create Inside";
 "Criar Outra Pasta" = "Create Another Folder";
 "Novo evento" = "New event";
 "Adicionar ao evento sem nome · %@" = "Add to the untitled event · %@";
@@ -417,6 +428,11 @@
 "Nome" = "Name";
 "Data" = "Date";
 "As fotos novas entram na pasta de %@, que já tem %@. A seleção é refeita com o evento inteiro. O que você decidiu e editou não muda." = "The new photos go into the folder of %@, which already has %@. The selection is redone with the whole event. What you decided and edited doesn’t change.";
+"O que fazer" = "What to do";
+"Editar todas" = "Edit all";
+"Escolher primeiro" = "Choose first";
+"O app separa a prévia por partes do evento. Você confere, e ele edita só as escolhidas. Mais rápido." = "The app sorts a preview by parts of the event. You check it, and only the chosen photos are edited. Faster.";
+"O app escolhe e edita as fotos de uma vez. Você revisa depois." = "The app selects and edits the photos in one go. You review them afterwards.";
 "Fotos" = "Photos";
 "Usar esta pasta como está" = "Use this folder as is";
 "Copiar para uma pasta de evento" = "Copy to an event folder";
@@ -430,8 +446,10 @@
 "Vai para %@" = "Goes to %@";
 "O app só acrescenta os arquivos de ajuste (.xmp) nesta pasta." = "The app only adds the settings files (.xmp) to this folder.";
 "Vai para %@ › %@" = "Goes to %@ › %@";
+"Esta pasta é de outro evento" = "This folder belongs to another event";
 "Já existe um evento com este nome nesta data" = "There’s Already an Event with This Name on This Date";
 "A pasta deste evento já existe" = "This Event’s Folder Already Exists";
+"“%@” tem as fotos de “%@”, e o evento novo ficaria dentro dele. Ao lado, ele fica em “%@”, e os próximos também." = "“%@” holds the photos of “%@”, and the new event would go inside it. Next to it, the new event goes in “%@”, and so will the next ones.";
 "“%@” já tem %@. As fotos novas podem entrar nele ou ir para outra pasta, “%@”." = "“%@” already has %@. The new photos can go into it or into another folder, “%@”.";
 "“%@” tem arquivos que não são de um evento do app. As fotos podem ir para outra pasta, “%@”." = "“%@” has files that aren’t from an event of the app. The photos can go into another folder, “%@”.";
 "Imagens › PhotoEditor" = "Pictures › PhotoEditor";
@@ -446,6 +464,7 @@
 "Tira o que você mudou para este evento" = "Removes what you changed for this event";
 "Pré-selecionar as fotos" = "Pre-select the photos";
 "Marca como rejeitadas as desfocadas, as estouradas e as repetidas. Nada é apagado." = "Marks out-of-focus, overexposed, and duplicate photos as rejected. Nothing is deleted.";
+"Tamanho da prévia" = "Preview size";
 "Não confere o foco, e a análise fica bem mais rápida." = "Doesn’t check focus, and the analysis is much faster.";
 "Olhos fechados" = "Eyes closed";
 "Grava os ajustes para o Lightroom. Desligado, só as estrelas." = "Saves the settings for Lightroom. When off, only the stars.";
@@ -793,9 +812,39 @@
 "Lendo exemplos de %@" = "Reading samples for %@";
 "Procurando fotos" = "Looking for photos";
 
+/* SelectionBoardView.swift */
+"Separando as fotos…" = "Sorting the photos…";
+"Ponha ou tire o que quiser. Só as escolhidas são editadas, e nenhuma foto sai da pasta." = "Add or remove whatever you like. Only the chosen photos are edited, and no photo leaves the folder.";
+"Adicionar Mais…" = "Add More…";
+"Ver todas as fotos desta parte, para pôr ou tirar" = "See every photo of this part, to add or remove";
+"Tipo do evento" = "Event type";
+"Sem tipo" = "No type";
+"Quantas das fotos boas entram na prévia" = "How many of the good photos go in the preview";
+"Tirar da Seleção" = "Remove from Selection";
+"Tirar da seleção" = "Remove from selection";
+"Nenhuma foto aqui" = "No photos here";
+"Clique numa foto para pôr ou tirar." = "Click a photo to add or remove it.";
+"%@ de %@ na seleção" = "%@ of %@ in the selection";
+"De fora" = "Left out";
+"Copiado" = "Copied";
+"Copiar Recado" = "Copy Note";
+"Copia o texto para mandar a quem está fotografando" = "Copies the text to send to whoever is shooting";
+"Confira você:" = "Check these yourself:";
+"Cada pessoa que o app reconheceu tem pelo menos uma foto na seleção. Rostos muito pequenos ou de costas ficam de fora dessa conta." = "Every person the app recognized has at least one photo in the selection. Very small faces, or people facing away, aren’t counted.";
+"O app não conseguiu separar bem as pessoas deste evento. Confira se todo mundo tem foto." = "The app couldn’t reliably tell people apart in this event. Check that everyone has a photo.";
+"Para dizer ao fotógrafo" = "To tell the photographer";
+"Nada faltando neste evento" = "Nothing missing in this event";
+"O que falta neste evento" = "What’s missing in this event";
+"Fechar" = "Close";
+"Criar Perfil a Partir do Evento" = "Create Profile from Event";
+"Ele começa com tudo o que o %@ sabe, mais o que você editou e escolheu neste evento." = "It starts with everything %@ knows, plus what you edited and chose in this event.";
+"Este evento passa a usar o perfil novo, e as próximas fotos dele também. O %@ continua como estava, sem aprender com este evento." = "This event switches to the new profile, and so will its next photos. %@ stays as it was, without learning from this event.";
+"Criar Perfil" = "Create Profile";
+
 /* SelectionPanel.swift */
 "Todas mantidas" = "All kept";
 "Só para este evento. As fotos que você já revisou ficam como estão." = "Only for this event. The photos you’ve already reviewed stay as they are.";
+"Diga o tipo para o app não deixar faltar nenhuma parte do evento." = "Set the type so the app doesn’t miss any part of the event.";
 "Usa as fotos que você já revisou neste evento e nos que ensinam o perfil." = "Uses the photos you’ve already reviewed in this event and in the ones that teach the profile.";
 "Nível" = "Level";
 "Onde conferir" = "Where to check";
@@ -823,6 +872,7 @@
 "%@ já estão no Mac, esperando a análise. Dá para continuar de onde parou." = "%@ are already on the Mac, waiting for analysis. You can continue where it stopped.";
 "A pasta deste evento não tem fotos RAW." = "This event’s folder has no RAW photos.";
 "%@: %@ e %@" = "%@: %@ and %@";
+"Ver todas as fotos na ordem do evento" = "See every photo in the order of the event";
 "Mudar as regras da seleção deste evento e ver o resultado nas fotos" = "Change this event’s selection rules and see the result on the photos";
 "Este evento usa regras próprias de seleção" = "This event uses its own selection rules";
 "Trocar o perfil, a intensidade ou o recorte deste evento" = "Change this event’s profile, intensity, or crop";
@@ -840,13 +890,15 @@
 "Mostrando só %@" = "Showing only: %@";
 "Filtrar pelo que falta revisar, pelo motivo ou pela edição" = "Filter by what’s left to review, by reason, or by edit";
 "Revisar uma a uma as que faltam: %@" = "Review the remaining ones one by one: %@";
+"Editar 1 Foto" = "Edit 1 Photo";
+"Editar %@" = "Edit %@";
+"Edita só as escolhidas que ainda não têm edição. As outras ficam como estão." = "Edits only the chosen photos that haven’t been edited yet. The others stay as they are.";
 "Guarda o evento como está e fecha para mudanças" = "Saves the event as it is and closes it to changes";
 "Abre o Lightroom e mostra a pasta do evento no Finder" = "Opens Lightroom and shows the event folder in the Finder";
 "Reabrir o Lightroom?" = "Reopen Lightroom?";
 "Só Mostrar o Lightroom" = "Just Show Lightroom";
 "O Lightroom ainda mostra os ajustes anteriores: ele só lê o que mudou aqui quando é aberto de novo. Reabrir fecha o Lightroom (como o ⌘Q) e abre de novo neste evento." = "Lightroom still shows the previous settings: it only reads what changed here when it’s opened again. Reopen quits Lightroom (like ⌘Q) and opens it again at this event.";
 "O trabalho parou no meio" = "The Work Stopped Midway";
-"Fechar" = "Close";
 
 /* SettingsView.swift */
 "Pastas" = "Folders";
@@ -1051,6 +1103,7 @@
 "Evento atualizado" = "Event updated";
 "1 foto com edição sua no Lightroom ficou como estava. O resto foi atualizado." = "1 photo you edited in Lightroom stayed as it was. The rest was updated.";
 "%@ com edição sua no Lightroom ficaram como estavam. O resto foi atualizado." = "%@ you edited in Lightroom stayed as they were. The rest was updated.";
+"Mudar o Tipo do Evento" = "Change Event Type";
 "O perfil deste evento foi apagado" = "This event’s profile was deleted";
 "Escolha outro em Ajustar Edição para refazer a pré-edição." = "Choose another one in Adjust Editing to redo the pre-edit.";
 
@@ -1086,6 +1139,11 @@
 "A foto não mudou no Lightroom" = "The photo didn’t change in Lightroom";
 "%@ já tem uma edição sua no Lightroom, então o app não mexeu nela. A versão escolhida fica guardada aqui." = "%@ already has your own edit in Lightroom, so the app didn’t touch it. The version you chose is saved here.";
 "Trocar Versão" = "Switch Version";
+
+/* AppModel+EventProfile.swift */
+"Não foi possível criar o perfil" = "Couldn’t create the profile";
+"Perfil “%@” criado" = "Profile “%@” created";
+"Ele começa com tudo o que o %@ sabe e com o que você editou neste evento. As fotos novas daqui já usam ele, e o %@ continua como estava." = "It starts with everything %@ knows and with what you edited in this event. New photos here already use it, and %@ stays as it was.";
 
 /* AppModel+Events.swift */
 "Remover Evento da Lista" = "Remove Event from List";
@@ -1134,6 +1192,8 @@
 "A análise parou" = "The analysis stopped";
 "O macOS parou de responder em várias fotos seguidas. O que já foi analisado está guardado.\n\nReinicie o Mac e clique em Continuar. Se acontecer de novo, use Ajuda > Salvar Diagnóstico." = "macOS stopped responding on several photos in a row. What was already analyzed is saved.\n\nRestart the Mac and click Continue. If it happens again, use Help > Save Diagnostics.";
 "A importação não começou" = "The import didn’t start";
+"A seleção de %@ está pronta" = "The selection for %@ is ready";
+"O app separou %@. Confira e clique em Editar." = "The app picked %@. Check them and click Edit.";
 " %@ com erro." = " %@ with errors.";
 "%@ está pronto" = "%@ is ready";
 " Já pode abrir no Lightroom." = " You can open it in Lightroom now.";
@@ -1225,7 +1285,6 @@
 "Os que você usa no Lightroom. O app escolhe um para cada foto." = "The ones you use in Lightroom. The app chooses one for each photo.";
 "Uma pasta de fotos editadas no Lightroom. O app aprende o seu jeito com elas." = "A folder of photos edited in Lightroom. The app learns your style from them.";
 "Escolher Presets…" = "Choose Presets…";
-"Adicionar Mais…" = "Add More…";
 "Mudar…" = "Change…";
 
 /* AppModel+Sidecars.swift */
@@ -1254,6 +1313,64 @@
 "%@ atrasado" = "%@ slow";
 "1 dia" = "1 day";
 "%@ dias" = "%@ days";
+
+/* CoverageTexts.swift */
+"Culto especial ou conferência" = "Special service or conference";
+"Outro" = "Other";
+"Uma prévia enxuta, com foto de todos que falaram, músicos, adoração, pessoas e voluntários." = "A short preview, with everyone who spoke, musicians, worship, people and volunteers.";
+"Uma prévia bem maior: quase todas as fotos boas." = "A much larger preview: almost every good photo.";
+"Quase todas as boas, com pelo menos uma foto de cada pessoa que o app reconhecer." = "Almost every good photo, with at least one of each person the app recognizes.";
+"Uma prévia com as melhores de cada momento." = "A preview with the best of each moment.";
+"Enxuta" = "Short";
+"Normal" = "Normal";
+"Grande" = "Large";
+"Cerca de 1 em cada 5 fotos boas." = "About 1 in 5 good photos.";
+"Cerca de 2 em cada 5 fotos boas." = "About 2 in 5 good photos.";
+"Quase todas as fotos boas." = "Almost every good photo.";
+"Abertura" = "Opening";
+"Preletores" = "Speakers";
+"Músicos" = "Musicians";
+"Adoração" = "Worship";
+"Voluntários" = "Volunteers";
+"Altar" = "Stage";
+"Abertas" = "Wide Shots";
+"Fechadas" = "Close-ups";
+"Cerimônia" = "Ceremony";
+"Noivos" = "Couple";
+"Protocolares" = "Group Portraits";
+"Festa" = "Party";
+"Falta foto do início." = "Missing a photo of the beginning.";
+"Falta foto de quem está falando." = "Missing a photo of whoever is speaking.";
+"Falta foto dos músicos." = "Missing a photo of the musicians.";
+"Falta foto de pessoas adorando, com as mãos levantadas." = "Missing a photo of people worshipping with raised hands.";
+"Falta foto de pessoas." = "Missing a photo of people.";
+"Falta foto dos voluntários." = "Missing a photo of the volunteers.";
+"Falta foto do altar." = "Missing a photo of the stage.";
+"Falta foto aberta, com o lugar todo." = "Missing a wide shot of the whole place.";
+"Falta foto fechada, de perto." = "Missing a close-up.";
+"Falta foto de detalhes." = "Missing a photo of details.";
+"Falta foto da cerimônia." = "Missing a photo of the ceremony.";
+"Falta foto dos noivos." = "Missing a photo of the couple.";
+"Falta foto protocolar." = "Missing a group portrait.";
+"Falta foto da festa." = "Missing a photo of the party.";
+"Todo mundo que entrou na cerimônia tem foto" = "Everyone who walked in at the ceremony has a photo";
+"Os pais dos noivos têm foto" = "The couple’s parents have photos";
+"Só fotos com problema" = "Only photos with problems";
+"Só 1 foto boa" = "Only 1 good photo";
+"Só %@ boas" = "Only %@ in good shape";
+"As fotos de quem está falando saíram sem foco. Precisa de mais, com o foco no olho." = "The photos of whoever is speaking came out of focus. We need more, focused on the eye.";
+"Todas as fotos de quem está falando são do mesmo lado. Faz de outro ângulo." = "Every photo of whoever is speaking is from the same side. Try another angle.";
+"Falta uma foto sorrindo de quem está falando." = "Missing a smiling photo of whoever is speaking.";
+"%@: as que há saíram com problema. Precisa de mais." = "%@: the ones we have came out with problems. We need more.";
+"%@: só há 1 foto boa. Precisa de mais." = "%@: there’s only 1 good photo. We need more.";
+"%@: só há %@ boas. Precisa de mais." = "%@: only %@ in good shape. We need more.";
+"Com movimento, está saindo borrado a 1/%@. Aumenta a velocidade para 1/%@ ou mais." = "Movement is blurry at 1/%@. Raise the shutter speed to 1/%@ or faster.";
+"O ISO está alto (%@). Dá para baixar usando 1/%@ no lugar de 1/%@." = "ISO is high (%@). You can lower it by using 1/%@ instead of 1/%@.";
+"O ISO está alto (%@). Dá para baixar abrindo mais o diafragma, que está em f/%@." = "ISO is high (%@). You can lower it by opening the aperture, which is at f/%@.";
+"O ISO está alto (%@). Se der, procura lugares com mais luz." = "ISO is high (%@). If you can, look for spots with more light.";
+"Muitas fotos estão sem foco. Confere o ponto de foco e mira no olho." = "Many photos are out of focus. Check the focus point and aim for the eye.";
+"Muitas fotos estão escuras. Sobe um pouco a exposição." = "Many photos are dark. Raise the exposure a little.";
+"Muitas fotos estão estouradas. Baixa um pouco a exposição." = "Many photos are blown out. Lower the exposure a little.";
 
 /* EventFilter.swift */
 "Com outra versão para testar" = "With another version to try";
@@ -1300,6 +1417,7 @@
 "com pré-edição" = "with pre-edit";
 "sem pré-edição" = "no pre-edit";
 "estilo %@" = "style %@";
+"prévia %@" = "%@ preview";
 "análise rápida" = "quick analysis";
 "Como no perfil" = "Same as the profile";
 "%@ e mais %@" = "%@ and %@ more";
@@ -1313,6 +1431,7 @@
 "Foco no fundo" = "Focus on background";
 "Rosto cortado" = "Cut-off face";
 "Pelo seu critério" = "By your criteria";
+"Fora da prévia" = "Outside the preview";
 "Desfocadas" = "Out of focus";
 "Estouradas" = "Overexposed";
 "Escuras" = "Too dark";
@@ -1321,7 +1440,6 @@
 "Desligado" = "Off";
 "Mínimo" = "Minimum";
 "Tolerante" = "Lenient";
-"Normal" = "Normal";
 "Exigente" = "Strict";
 "Máximo" = "Maximum";
 "Não confere o foco." = "Doesn’t check focus.";
@@ -1361,7 +1479,6 @@
 "Também cria uma cópia do RAW com a outra versão (IMG_1234-PB.CR2) na pasta do evento. Ocupa espaço." = "Also creates a copy of the RAW with the other version (IMG_1234-PB.CR2) in the event folder. Takes up space.";
 "Bastidores" = "Backstage";
 "Palco" = "Stage";
-"Adoração" = "Worship";
 "Grupo" = "Group";
 "Detalhe" = "Detail";
 "Exposição medida no rosto e nas pessoas" = "Exposure measured on the face and the people";
@@ -1510,12 +1627,14 @@
 "Copiando %@ de %@" = "Copying %@ of %@";
 "Analisando %@ de %@" = "Analyzing %@ of %@";
 "Conferindo rajadas: %@ de %@" = "Checking bursts: %@ of %@";
+"Editando %@ de %@" = "Editing %@ of %@";
 "Selecionando e escolhendo ajustes…" = "Selecting and choosing settings…";
 "Gravando ajustes: %@ de %@" = "Saving settings: %@ of %@";
 "Lendo" = "Reading";
 "Copiando" = "Copying";
 "Analisando" = "Analyzing";
 "Conferindo" = "Checking";
+"Editando" = "Editing";
 "Selecionando" = "Selecting";
 "Gravando" = "Saving";
 "Interrompido" = "Interrupted";
@@ -1542,6 +1661,7 @@
 "Copiando %@" = "Copying %@";
 "Comparando %@ com %@ que você já editou" = "Comparing %@ with %@ you’ve already edited";
 "Preparando %@ com o preset %@" = "Preparing %@ with the preset %@";
+"Editando %@" = "Editing %@";
 "Analisando %@" = "Analyzing %@";
 "Conferindo o foco de %@ de rajadas em resolução máxima" = "Checking the focus of %@ from bursts at full resolution";
 "1 sequência" = "1 burst";
@@ -1570,8 +1690,12 @@
 "analisada" = "analyzed";
 "de 1 foto copiada" = "of 1 photo copied";
 "de %@ copiadas" = "of %@ copied";
+"de 1 foto editada" = "of 1 photo edited";
+"de %@ editadas" = "of %@ edited";
 "de 1 foto analisada" = "of 1 photo analyzed";
 "de %@ analisadas" = "of %@ analyzed";
+"foto editada" = "photo edited";
+"fotos editadas" = "photos edited";
 "foto analisada" = "photo analyzed";
 "fotos analisadas" = "photos analyzed";
 
@@ -1582,6 +1706,7 @@
 "A importação parou antes do fim. Falta terminar a seleção e a edição." = "The import stopped before the end. Selection and editing still need to finish.";
 "A importação parou antes do fim. Falta 1 foto." = "The import stopped before the end. 1 photo is left.";
 "A importação parou antes do fim. Faltam %@." = "The import stopped before the end. %@ are left.";
+"A cópia do cartão parou antes do fim. Não formate o cartão: conecte e importe de novo neste evento. O que já chegou é pulado." = "Copying from the card stopped before the end. Don’t format the card: connect it and import again into this event. What already arrived is skipped.";
 "As fotos deste evento estão num cartão, e o app não grava nele. Copie para o Mac para ter os ajustes no Lightroom." = "This event’s photos are on a card, and the app doesn’t write to it. Copy them to the Mac to get the settings in Lightroom.";
 "A pasta deste evento não está no lugar. O que você mudar aqui é gravado quando ela voltar." = "This event’s folder isn’t where it was. What you change here is saved when it’s back.";
 "Pelo que você revisou, %@." = "Based on your reviews, %@.";
@@ -1660,8 +1785,11 @@
 /* PhotoNotes.swift */
 "Não abriu" = "Didn’t open";
 "Destaque" = "Highlight";
+"Faz falta" = "Needed";
 "Escolha sua" = "Your choice";
 "%@, mas é a única do momento" = "%@, but it’s the only one of its moment";
+"Não há outra para %@" = "There’s no other for %@";
+"%@, mas não há outra para %@" = "%@, but there’s no other for %@";
 "Entre as melhores do evento" = "Among the best of the event";
 "Melhor da sequência" = "Best of the burst";
 "Única do momento" = "Only one of its moment";
@@ -1685,3 +1813,6 @@
 "Preset" = "Preset";
 "Não está mais no perfil" = "No longer in the profile";
 "Luz" = "Light";
+
+/* SelectionBoard.swift */
+"Adicionar à Seleção" = "Add to Selection";

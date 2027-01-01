@@ -9,7 +9,7 @@ public struct ImportDraft: Equatable, Sendable {
     /// O que há no cartão (nil = ainda lendo).
     public private(set) var contents: SourceContents?
 
-    public var eventName = ""
+    public var eventName = "" { didSet { suggestKind() } }
     public private(set) var eventDate = Date()
     /// Copia para uma pasta de evento. Num cartão, sempre.
     public var copies: Bool { didSet { if request.isCard { copies = true } } }
@@ -23,6 +23,8 @@ public struct ImportDraft: Equatable, Sendable {
     public var keepsDownloaded = true
     /// O nome que o app sugeriu: enquanto você não escreve outro, ele acompanha a data e o perfil.
     private var suggestedName = ""
+    /// Você escolheu o tipo: o nome não muda mais ele.
+    private var hasChosenKind = false
     /// O idioma dos eventos que já existem: "Culto Domingo Noite" continua assim
     /// com o app em inglês.
     private var namesLanguage = AppLanguage.current
@@ -39,9 +41,35 @@ public struct ImportDraft: Equatable, Sendable {
     /// Troca o perfil: as opções do evento voltam a ser as dele.
     public mutating func use(_ profile: Profile) {
         self.profile = profile
-        options = EventOptions(profile: profile, quickAnalysis: options.quickAnalysis)
+        let old = options
+        options = EventOptions(profile: profile, quickAnalysis: old.quickAnalysis)
+        (options.kind, options.previewSize, options.choosesFirst) = (old.kind, old.previewSize, old.choosesFirst)
         suggestName()
     }
+
+    /// O tipo do evento. Até você escolher, ele acompanha o nome.
+    public var kind: EventKind {
+        get { options.kind }
+        set {
+            hasChosenKind = true
+            options.kind = newValue
+        }
+    }
+
+    private mutating func suggestKind() {
+        guard !hasChosenKind else { return }
+        options.kind = EventKind.suggested(by: eventName) ?? usualKind
+    }
+
+    /// Você mudou alguma coisa nas opções (o tipo e o modo ficam na primeira tela).
+    public var hasOwnOptions: Bool {
+        var standard = EventOptions(profile: profile)
+        (standard.kind, standard.choosesFirst) = (options.kind, options.choosesFirst)
+        return options != standard
+    }
+
+    /// O tipo usado da última vez.
+    public var usualKind: EventKind = .service { didSet { suggestKind() } }
 
     public mutating func setDate(_ date: Date) {
         eventDate = date
@@ -139,6 +167,7 @@ public struct ImportDraft: Equatable, Sendable {
         if options.culling.enabled {
             parts += options.culling.differences(from: profile.culling)
         }
+        if let size = options.previewSize, size != options.kind.previewSize { parts.append(tr("prévia \(size.label.lowercased())")) }
         if options.quickAnalysis { parts.append(tr("análise rápida")) }
         guard let first = parts.first else { return tr("Como no perfil") }
         let shown = [first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst().prefix(1)
@@ -149,7 +178,9 @@ public struct ImportDraft: Equatable, Sendable {
 
     /// Tira as mudanças deste evento.
     public mutating func resetOptions() {
+        let old = options
         options = EventOptions(profile: profile)
+        (options.kind, options.choosesFirst) = (old.kind, old.choosesFirst)
     }
 
     /// O pedido pronto para o app.
@@ -183,6 +214,8 @@ public extension AppModel {
         draft.createsExportFolder = preferences.createExportFolder && preferences.exportRootPath != nil
         draft.ejects = preferences.ejectAfterImport
         draft.keepsDownloaded = preferences.keepDownloaded
+        draft.options.choosesFirst = preferences.choosesFirst
+        if let kind = EventKind(rawValue: preferences.eventKind), kind != .wedding { draft.usualKind = kind }
         return draft
     }
 
@@ -191,6 +224,10 @@ public extension AppModel {
     @discardableResult
     func startImport(_ draft: ImportDraft, folder: URL, joining event: UUID? = nil) -> UUID? {
         preferences.createExportFolder = draft.createsExportFolder
+        if draft.target == nil {
+            preferences.choosesFirst = draft.options.choosesFirst
+            preferences.eventKind = draft.options.kind.rawValue
+        }
         if draft.request.isCard { preferences.ejectAfterImport = draft.ejects }
         return startImport(draft.order(folder: folder, exportRoot: preferences.exportRoot, joining: event))
     }
