@@ -109,10 +109,15 @@ public struct PhotoLook: Equatable, Sendable {
     public init?(pixels: [UInt8]) {
         guard pixels.count == Self.side * Self.side * 3 else { return nil }
         self.pixels = pixels
+        var sum = 0.0, squares = 0.0
+        for pixel in pixels {
+            let value = Double(pixel)
+            sum += value
+            squares += value * value
+        }
         let count = Double(pixels.count)
-        let mean = pixels.reduce(0.0) { $0 + Double($1) } / count
-        self.mean = mean
-        spread = (pixels.reduce(0.0) { $0 + (Double($1) - mean) * (Double($1) - mean) } / count).squareRoot()
+        mean = sum / count
+        spread = max(0, squares / count - mean * mean).squareRoot()
     }
 
     /// Duas exportações da mesma edição mudam pouco (tamanho, qualidade, nitidez).
@@ -154,6 +159,12 @@ public struct PhotoLook: Equatable, Sendable {
     }
 
     private var luma: [Double] {
-        stride(from: 0, to: pixels.count, by: 3).map { 0.299 * Double(pixels[$0]) + 0.587 * Double(pixels[$0 + 1]) + 0.114 * Double(pixels[$0 + 2]) }
+        var values: [Double] = []
+        values.reserveCapacity(pixels.count / 3)
+        for index in stride(from: 0, to: pixels.count, by: 3) {
+            let red = Double(pixels[index]), green = Double(pixels[index + 1]), blue = Double(pixels[index + 2])
+            values.append(red * 0.299 + green * 0.587 + blue * 0.114)
+        }
+        return values
     }
 }

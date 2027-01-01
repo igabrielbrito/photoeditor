@@ -154,7 +154,9 @@ public enum ClockMatcher {
             self.theirs = theirs
             self.step = step
             self.reach = reach
-            let all = (mine.times.first ?? 0) - (theirs.times.last ?? 0)...((mine.times.last ?? 0) - (theirs.times.first ?? 0))
+            let earliest: Double = (mine.times.first ?? 0) - (theirs.times.last ?? 0)
+            let latest: Double = (mine.times.last ?? 0) - (theirs.times.first ?? 0)
+            let all = earliest...latest
             let range = range ?? all
             start = range.lowerBound
             // Relógios com anos de diferença: a conta é sobre o intervalo das fotos, que é curto.
